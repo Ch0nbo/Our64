@@ -2043,7 +2043,7 @@ static int play_game(int index)
 	 * must stay due (Not64's interupt.c; GitHub issue 53). */
 	{
 		extern int our64_count_write_due;
-		our64_count_write_due = !strncmp(fixname, "OOT+MM COMBO", 12);
+		our64_count_write_due = !strncmp((const char *)ROM_HEADER.Name, "OOT+MM COMBO", 12); /* the ROM's own name: whatever Fixes picks */
 	}
 	if (g_count_switch)
 		cpo = g_count_switch;
