@@ -230,8 +230,8 @@ int  start_legend(const start_ui *s, int type, pause_key *keys, int max);
  * remembered). Each row opens a page of choices with the one in use marked,
  * as Start-up ROM Category does (Zach: what people are used to), or asks.
  * Resolution: Native, 480p or 720p; 720p asks first with the warning and is never on
- * unless the player chose it. Fixes (2026-11-13): Auto, or a retail game
- * whose fixes a ROM hack of it gets (fixes.h), from a list A to Z. Cover: the
+ * unless the player chose it. Fixes (2026-11-13): Auto, None (2026-11-22), or a
+ * retail game whose fixes a ROM hack of it gets (fixes.h), from a list A to Z. Cover: the
  * fetched one, or an image picked with the folder finder. Delete: from Our
  * ROMs only (not while the game runs); greyed on a USB drive, which Our64
  * never writes to. ---- */
@@ -242,7 +242,7 @@ typedef struct {
 	int lines;        /* 480 or 720, GAMEOPT_NATIVE (240) for the game's own */
 	int picture_set;  /* the game has picture settings of its own (Picture reads "Custom", else "Default") */
 	int cover;        /* COVER_ */
-	const char *fixes; /* the game picked in Fixes (its title), NULL: Auto */
+	const char *fixes; /* the game picked in Fixes (its title) or "None", NULL: Auto */
 	int can_delete;   /* from Our ROMs: the Rename and Delete rows are there */
 	int delete_off;   /* on a USB drive: Rename and Delete are greyed */
 	int paused;       /* opened from the pause menu: the game is running */

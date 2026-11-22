@@ -1071,13 +1071,15 @@ static int run_gamepic(const char *file, int paused)
 	return result;
 }
 
-/* Game options > Fixes: Auto, then the games of fixes.h A to Z. In a running
- * game a change needs a restart (the fixes are set as a game starts), asked
- * as Resolution asks. 1 when the running game is to restart, -2 for HOME. */
+/* Game options > Fixes: Auto, None, then the games of fixes.h A to Z. In a
+ * running game a change needs a restart (the fixes are set as a game starts),
+ * asked as Resolution asks. 1 when the running game is to restart, -2 for HOME. */
+static int fixes_none(const char *file) { return gameopt_fixes(file) && !strcmp(gameopt_fixes(file), FIXES_NONE); }
+
 static const char *fixes_title(const char *file)
 {
 	const fixes_game *g = fixes_at(fixes_find(gameopt_fixes(file)));
-	return g ? g->title : NULL;
+	return g ? g->title : fixes_none(file) ? "None" : NULL;
 }
 
 static int options_fixes(options_ui *o, const char *file, int paused)
@@ -1085,18 +1087,21 @@ static int options_fixes(options_ui *o, const char *file, int paused)
 	static const char *names[CHOICES_MAX];
 	int n = 0;
 	names[n++] = "Auto";
+	names[n++] = "None";
 	for (int i = 0; i < fixes_count() && n < CHOICES_MAX; i++)
 		names[n++] = fixes_at(i)->title;
-	const int now = fixes_find(gameopt_fixes(file)) + 1;
+	const int now = fixes_none(file) ? 1 : fixes_find(gameopt_fixes(file)) < 0 ? 0 : fixes_find(gameopt_fixes(file)) + 2;
 	const int pick = run_choice("FIXES", NULL, names, n, now);
 	if (pick == -2)
 		return -2;
 	if (pick < 0 || pick == now)
 		return 0;
-	const fixes_game *g = fixes_at(pick - 1);
+	const fixes_game *g = fixes_at(pick - 2);
+	const int none = pick == 1;
 	if (paused) {
 		char question[96];
-		snprintf(question, sizeof(question), g ? "Use %s's fixes?" : "Go back to Auto?", g ? g->title : "");
+		snprintf(question, sizeof(question), g ? "Use %s's fixes?" : none ? "Use no other game's fixes?" : "Go back to Auto?",
+		         g ? g->title : "");
 		if (!player_ask(question, g_settings.auto_resume ? "The game restarts now." : "The game restarts from its beginning.",
 		                "Restart"))
 			return 0;
@@ -1104,14 +1109,14 @@ static int options_fixes(options_ui *o, const char *file, int paused)
 	char keep[8] = "";
 	if (gameopt_fixes(file))
 		snprintf(keep, sizeof(keep), "%s", gameopt_fixes(file));
-	if (gameopt_set_fixes(file, g ? g->code : NULL) || gameopt_save()) {
+	if (gameopt_set_fixes(file, g ? g->code : none ? FIXES_NONE : NULL) || gameopt_save()) {
 		gameopt_set_fixes(file, keep[0] ? keep : NULL);
 		write_failed();
 		return 0;
 	}
-	o->fixes = g ? g->title : NULL;
-	report_line("OPTIONS: %s gets the fixes of %s", file, g ? g->title : "its own header (Auto)");
-	snprintf(g_view.line, sizeof(g_view.line), "Fixes: %s", g ? g->title : "Auto");
+	o->fixes = g ? g->title : none ? "None" : NULL;
+	report_line("OPTIONS: %s gets the fixes of %s", file, g ? g->title : none ? "its own header alone (None)" : "Auto");
+	snprintf(g_view.line, sizeof(g_view.line), "Fixes: %s", g ? g->title : none ? "None" : "Auto");
 	return paused;
 }
 

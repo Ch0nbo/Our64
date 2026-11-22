@@ -153,22 +153,32 @@ static int g_restarted;    /* this start is that restart: the game does not open
 void player_restart_request(void) { g_restart_game = 1; }
 
 /* Game options > Fixes (fixes.h): the header this game's fixes are looked up
- * by, its own or the picked game's. Before init_memory: GLideN64 reads its
- * name at RomOpen, Not64 its EEPROM size at the PIF's first answer. */
+ * by, its own or its base game's (picked, or found by Auto). Before
+ * init_memory: GLideN64 reads its name at RomOpen, Not64 its EEPROM size at
+ * the PIF's first answer. */
 extern char our64_fix_name[21];                                       /* GLideN64's RSP.cpp */
 extern int not64_eeprom16k_of(unsigned short cart_id, unsigned char country); /* Not64's rom_gc.c */
 static void fixes_for(const char *file)
 {
-	fixes_start(ROM_HEADER.Name, ROM_HEADER.CRC1, ROM_HEADER.CRC2, ROM_HEADER.Cartridge_ID, ROM_HEADER.Country_code,
-	            gameopt_fixes(file));
+	_Static_assert(sizeof(ROM_HEADER) == 64, "the ROM header's 64 bytes, as in the ROM");
+	fixes_start((const unsigned char *)&ROM_HEADER, gameopt_fixes(file));
 	const fixes_header *h = fixes_now();
 	our64_fix_name[0] = 0;
-	if (h->picked < 0)
+	if (h->how == FIXES_NONE_PICKED)
+		report_line("FIXES: its own header (Game options > Fixes: None)");
+	if (h->game < 0)
 		return;
 	snprintf(our64_fix_name, sizeof(our64_fix_name), "%.20s", h->name);
 	ROM_SETTINGS.isEEPROM16k = not64_eeprom16k_of(h->cart_id, h->country);
-	report_line("FIXES: %s's (Game options > Fixes): \"%.20s\" %08X-%08X", fixes_at(h->picked)->title, h->name,
-	            (unsigned)h->crc1, (unsigned)h->crc2);
+	char why[64];
+	if (h->how == FIXES_PICKED)
+		snprintf(why, sizeof(why), "Game options > Fixes");
+	else if (h->how == FIXES_KNOWN_HACK)
+		snprintf(why, sizeof(why), "a hack of it by name, game code %s; Fixes: Auto", h->own_code);
+	else
+		snprintf(why, sizeof(why), "game code %s; Fixes: Auto", h->own_code);
+	report_line("FIXES: as %s (%s): \"%.20s\" %08X-%08X%s", fixes_at(h->game)->title, why, h->name, (unsigned)h->crc1,
+	            (unsigned)h->crc2, h->crc1 == h->own_crc1 && h->crc2 == h->own_crc2 ? " (its own, mupen64plus.ini lists it)" : "");
 }
 static int g_mode_before_game = -1; /* Settings' screen mode while a game with its own runs; -1 outside a game */
 static char g_rom[512]; /* the ROM folder (up to 300) + '/' + a file name (up to 127): fileBrowser_file.name holds it */
