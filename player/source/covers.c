@@ -29,16 +29,17 @@ static int unreserved(unsigned char c)
 		c == '-' || c == '_' || c == '.' || c == '~';
 }
 
-void covers_path(const char *thumb_name, char *out, unsigned size)
+/* dir, then the name percent-encoded, then ".png"; "" when it does not fit. */
+static void encoded_path(const char *dir, const char *thumb_name, char *out, unsigned size)
 {
 	static const char hex[] = "0123456789ABCDEF";
-	size_t o = sizeof COVERS_DIR - 1;
+	size_t o = strlen(dir);
 	if (size == 0)
 		return;
 	out[0] = 0;
 	if (o >= size)
 		return;
-	memcpy(out, COVERS_DIR, o);
+	memcpy(out, dir, o);
 	for (const unsigned char *p = (const unsigned char *)thumb_name; *p; p++) {
 		if (unreserved(*p)) {
 			if (o + 1 >= size)
@@ -58,6 +59,16 @@ void covers_path(const char *thumb_name, char *out, unsigned size)
 	return;
 cut:
 	out[0] = 0;
+}
+
+void covers_path(const char *thumb_name, char *out, unsigned size)
+{
+	encoded_path(COVERS_DIR, thumb_name, out, size);
+}
+
+void covers_github_url(const char *thumb_name, char *out, unsigned size)
+{
+	encoded_path(COVERS_GITHUB_DIR, thumb_name, out, size);
 }
 
 int covers_request(const char *path, char *out, unsigned size)
@@ -205,6 +216,28 @@ int covers_server_gone(int *streak, int outcome)
 	return ++*streak >= COVERS_NET_TRIES;
 }
 
+int covers_next_source(int source, int outcome, int below_http)
+{
+	return source == COVERS_GITHUB && outcome == COVERS_NET_FAILED && below_http ? COVERS_LIBRETRO : source;
+}
+
+int covers_probe_due(covers_probe *p, int outcome, int last)
+{
+	if (p->done)
+		return 0;
+	if (outcome == COVERS_GOT_PNG) {
+		p->done = 1;
+		return 0;
+	}
+	if (outcome == COVERS_NOT_FOUND)
+		p->not_found++;
+	if (p->not_found >= COVERS_PROBE_AFTER || (last && p->not_found > 0)) {
+		p->done = 1;
+		return 1;
+	}
+	return 0;
+}
+
 int covers_final(int result, int saved, int failed)
 {
 	return result == COVERS_OK && failed > 0 && saved == 0 ? COVERS_NO_SERVER : result;
@@ -227,6 +260,9 @@ void covers_summary(int result, int stopped, int saved, int not_found, int faile
 		return;
 	case COVERS_NO_START:
 		snprintf(out, size, "Couldn't start fetching covers. OUR-0403");
+		return;
+	case COVERS_EMPTY:
+		snprintf(out, size, "The cover server is empty. Try again later. OUR-0404");
 		return;
 	}
 	if (not_found > 0 && failed > 0)

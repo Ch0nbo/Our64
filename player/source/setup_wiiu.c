@@ -691,6 +691,8 @@ static void fetch_end(games_ui *g, int stopped)
 		report_line("ERROR cover server not reached: OUR-0402");
 	else if (result == COVERS_CARD_FULL)
 		report_line("ERROR cover not written: OUR-0205");
+	else if (result == COVERS_EMPTY)
+		report_line("ERROR cover server empty: OUR-0404");
 	covers_summary(result, stopped, saved, covers_not_found(), failed, g_view.line, sizeof(g_view.line));
 	games_fetched(g);
 }

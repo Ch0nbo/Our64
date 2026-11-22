@@ -91,6 +91,74 @@ static void test_path(void)
 	CHECK(!strcmp(out, "/Nintendo%20-%20Nintendo%2064/Named_Boxarts/Pok%C3%A9mon%2C%20Mario%27s%20%2B%21.png"));
 }
 
+/* 1.3.1: the same files on GitHub, the name encoded as for libretro's server */
+static void test_github_url(void)
+{
+	char out[256];
+	covers_github_url("Super Mario 64 (USA)", out, sizeof out);
+	CHECK(!strcmp(out, "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_64/master/Named_Boxarts/Super%20Mario%2064%20%28USA%29.png"));
+	char name[128];
+	covers_thumb_name("Legend of Zelda, The - Majora's Mask (USA)", name, sizeof name);
+	covers_github_url(name, out, sizeof out);
+	CHECK(!strcmp(out, COVERS_GITHUB_DIR "Legend%20of%20Zelda%2C%20The%20-%20Majora%27s%20Mask%20%28USA%29.png"));
+	covers_thumb_name("Mario & Luigi: A/B?", name, sizeof name); /* libretro's _ first, then the URL's %XX */
+	covers_github_url(name, out, sizeof out);
+	CHECK(!strcmp(out, COVERS_GITHUB_DIR "Mario%20_%20Luigi_%20A_B_.png"));
+	/* exactly fits, one byte short */
+	covers_github_url("A", out, sizeof COVERS_GITHUB_DIR "A.png");
+	CHECK(!strcmp(out, COVERS_GITHUB_DIR "A.png"));
+	covers_github_url("A", out, sizeof COVERS_GITHUB_DIR "A.png" - 1);
+	CHECK(out[0] == 0);
+	covers_github_url("A", out, 10);
+	CHECK(out[0] == 0);
+}
+
+/* GitHub first; thumbnails.libretro.com only when GitHub failed below HTTP */
+static void test_next_source(void)
+{
+	CHECK(covers_next_source(COVERS_GITHUB, COVERS_NET_FAILED, 1) == COVERS_LIBRETRO);
+	CHECK(covers_next_source(COVERS_GITHUB, COVERS_NET_FAILED, 0) == COVERS_GITHUB); /* a 503, a 429, a cut-off reply */
+	CHECK(covers_next_source(COVERS_GITHUB, COVERS_NOT_FOUND, 0) == COVERS_GITHUB);  /* a 404 never moves it */
+	CHECK(covers_next_source(COVERS_GITHUB, COVERS_GOT_PNG, 0) == COVERS_GITHUB);
+	CHECK(covers_next_source(COVERS_GITHUB, COVERS_NOT_PNG, 0) == COVERS_GITHUB);
+	CHECK(covers_next_source(COVERS_LIBRETRO, COVERS_NET_FAILED, 1) == COVERS_LIBRETRO); /* no way back */
+	CHECK(covers_next_source(COVERS_LIBRETRO, COVERS_GOT_PNG, 0) == COVERS_LIBRETRO);
+}
+
+/* 2026-11-20: an empty server read as "No covers found." The known cover is
+ * asked for after the third 404 with no cover before it, or at the end. */
+static void test_probe(void)
+{
+	covers_probe p;
+	memset(&p, 0, sizeof p);
+	CHECK(!covers_probe_due(&p, COVERS_NOT_FOUND, 0));
+	CHECK(!covers_probe_due(&p, -1, 0));                 /* on the card already: not asked */
+	CHECK(!covers_probe_due(&p, COVERS_NET_FAILED, 0));  /* the streak's to judge */
+	CHECK(!covers_probe_due(&p, COVERS_NOT_FOUND, 0));
+	CHECK(covers_probe_due(&p, COVERS_NOT_FOUND, 0));    /* the third 404 */
+	CHECK(!covers_probe_due(&p, COVERS_NOT_FOUND, 0));   /* once */
+	CHECK(!covers_probe_due(&p, COVERS_NOT_FOUND, 1));
+	/* a cover found first: the source has covers, never asked */
+	memset(&p, 0, sizeof p);
+	CHECK(!covers_probe_due(&p, COVERS_GOT_PNG, 0));
+	for (int i = 0; i < 10; i++)
+		CHECK(!covers_probe_due(&p, COVERS_NOT_FOUND, i == 9));
+	/* fewer games than COVERS_PROBE_AFTER: at the last, when one was a 404 */
+	memset(&p, 0, sizeof p);
+	CHECK(covers_probe_due(&p, COVERS_NOT_FOUND, 1));     /* Game options > Cover: one game */
+	memset(&p, 0, sizeof p);
+	CHECK(!covers_probe_due(&p, COVERS_NOT_FOUND, 0));
+	CHECK(covers_probe_due(&p, -1, 1));                   /* the last was on the card */
+	memset(&p, 0, sizeof p);
+	CHECK(!covers_probe_due(&p, -1, 0));
+	CHECK(!covers_probe_due(&p, COVERS_NET_FAILED, 1));   /* no 404: nothing to tell */
+	memset(&p, 0, sizeof p);
+	CHECK(!covers_probe_due(&p, COVERS_NOT_FOUND, 0));
+	CHECK(!covers_probe_due(&p, COVERS_GOT_PNG, 1));      /* a cover at the last */
+	CHECK(!strcmp(COVERS_KNOWN_TITLE, "Super Mario 64 (USA)"));
+	CHECK(COVERS_PROBE_AFTER == 3);
+}
+
 static void test_request(void)
 {
 	char out[512];
@@ -325,6 +393,10 @@ static void test_summary(void)
 	summary(COVERS_NO_SERVER, 0, 4, 1, 3, "Couldn't reach the cover server. Try again later. OUR-0402");
 	summary(COVERS_CARD_FULL, 1, 4, 0, 0, "Couldn't save a cover: check the SD card's lock switch or free space. OUR-0205");
 	summary(COVERS_NO_START, 0, 0, 0, 0, "Couldn't start fetching covers. OUR-0403");
+	/* 1.3.1: the known cover a 404 too: the source is empty, not the games without covers */
+	summary(COVERS_EMPTY, 0, 0, 3, 0, "The cover server is empty. Try again later. OUR-0404");
+	summary(COVERS_EMPTY, 0, 0, 3, 1, "The cover server is empty. Try again later. OUR-0404");
+	CHECK(covers_final(COVERS_EMPTY, 0, 2) == COVERS_EMPTY);
 	/* cut to the line's size */
 	char tiny[8];
 	covers_summary(COVERS_OK, 0, 9, 3, 0, tiny, sizeof tiny);
@@ -338,6 +410,9 @@ int main(void)
 	test_table_is_sorted();
 	test_thumb_name();
 	test_path();
+	test_github_url();
+	test_next_source();
+	test_probe();
 	test_request();
 	test_reply();
 	test_file_title();

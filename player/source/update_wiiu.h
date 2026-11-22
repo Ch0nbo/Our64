@@ -56,6 +56,19 @@ int  updater_launch(void);
 /* What a result reads as under a page's header, with its code; "" for UPDATE_OK. */
 void updater_summary(int result, char *out, unsigned size);
 
+/* HTTPS for the updater and Fetch covers (1.3.1): one curl and mbedTLS, the
+ * built-in certificates (third_party/cacert). updater_https_init starts curl
+ * once; the menu thread's (curl_global_init is not thread-safe, and the
+ * start-up check may still run as a fetch starts): 0 ready.
+ * updater_https_handle: a curl easy handle (CURL *) that checks the
+ * certificate and host name, https only (redirects too), User-Agent
+ * Our64/<version>, 20 s to connect, 20 s with nothing ends it, a 128 KB
+ * buffer and the socket options; the caller sets the URL and callbacks and
+ * frees it with curl_easy_cleanup. NULL before updater_https_init or with no
+ * memory. Each thread its own handle. */
+int   updater_https_init(void);
+void *updater_https_handle(void);
+
 #ifdef __cplusplus
 }
 #endif

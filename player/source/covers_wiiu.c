@@ -1,24 +1,30 @@
 /* Our64 player: Settings > Games > Fetch covers on the console. One thread,
  * low priority on core 2 (the loader's and the SD writer's: the game runs on
  * the code generation core, graphics on core 0), downloads each missing
- * cover from libretro-thumbnails over plain HTTP (covers.h) and writes it to
+ * cover from libretro-thumbnails (covers.h): from GitHub over HTTPS (the
+ * updater's curl, mbedTLS and certificates, update_wiiu.h), one connection
+ * kept for the whole fetch; and from thumbnails.libretro.com over plain HTTP
+ * once GitHub can't be reached. It writes each to
  * <root>/art/<game id>.png with savefile_write: a .tmp renamed into place,
  * so a cut-off write never leaves a cover the library would show. The menu
  * thread starts it, reads its progress each frame and stops it (B, HOME,
  * leaving the page, the system closing); covers_stop joins it.
  *
- * Every wait is cut into 100 ms slices that look at the stop flag, except
- * the name lookup (gethostbyname has no timeout of its own) and the card
+ * Every wait is cut into 100 ms slices that look at the stop flag (curl's:
+ * its progress call, about once a second and whenever data moves), except
+ * the name lookups (gethostbyname has no timeout of its own) and the card
  * writes. */
 #include "covers.h"
 #include "covertitles.h"
 #include "library.h"
 #include "report.h"
 #include "saves.h"
+#include "update_wiiu.h"
 
 #include <coreinit/mutex.h>
 #include <coreinit/thread.h>
 #include <coreinit/time.h>
+#include <curl/curl.h>
 #include <nn/ac/ac_c.h>
 #include <png.h>
 
@@ -44,7 +50,7 @@ enum { AC_STATUS_FAILED = -1, AC_STATUS_OK = 0, AC_STATUS_PROCESSING = 1 };
 extern NNResult covers_ac_status(int32_t *status) __asm__("GetConnectStatus__Q2_2nn2acFPQ3_2nn2ac6Status");
 
 static OSThread g_thread __attribute__((aligned(16)));
-static uint8_t g_stack[64 * 1024] __attribute__((aligned(16)));
+static uint8_t g_stack[256 * 1024] __attribute__((aligned(16))); /* TLS: mbedTLS's big-number work, as the updater's */
 static int g_on;               /* the thread was made and not joined yet (the menu's) */
 static volatile int g_stop;
 static OSMutex g_lock;
@@ -58,9 +64,16 @@ static int g_done, g_saved, g_not_found, g_failed, g_finished, g_result;
 static int *g_listed;          /* indices into g_games with a cover on the card now, in order */
 static int g_listed_n;
 static int g_taken;            /* the menu's: listed ids handed out so far */
+/* the thread's */
+static int g_source;           /* COVERS_GITHUB, or COVERS_LIBRETRO once GitHub was not reached */
+static CURL *g_curl;           /* GitHub's: one handle, so its connection is kept between covers */
+static unsigned g_got;         /* a GitHub reply's bytes in g_buf */
+static int g_too_big;
+static struct sockaddr_in g_addr; /* thumbnails.libretro.com's, looked up when first needed */
+static int g_addr_ok;
 
 /* What one game came to, past covers.h's outcomes. */
-enum { GAME_SAVED = 10, GAME_THERE, GAME_WRITE_FAILED, GAME_STOPPED };
+enum { GAME_SAVED = 10, GAME_THERE, GAME_WRITE_FAILED, GAME_STOPPED, GAME_NO_NETWORK };
 
 static int would_block(void) { return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINPROGRESS; }
 
@@ -142,17 +155,17 @@ out:
 	return n;
 }
 
-/* One title's cover into g_buf: COVERS_GOT_PNG with the body's place, else
- * COVERS_NOT_FOUND, COVERS_NOT_PNG, COVERS_NET_FAILED or GAME_STOPPED. */
-static int download(const char *title, const struct sockaddr_in *addr, unsigned *body, unsigned *body_n)
+/* thumbnails.libretro.com's reply for name into g_buf: COVERS_GOT_PNG with
+ * the body's place, else COVERS_NOT_FOUND, COVERS_NOT_PNG, COVERS_NET_FAILED
+ * or GAME_STOPPED. */
+static int libretro_get(const char *name, unsigned *body, unsigned *body_n)
 {
-	char name[256], path[800], req[1024];
-	covers_thumb_name(title, name, sizeof(name));
+	char path[800], req[1024];
 	covers_path(name, path, sizeof(path));
 	const int len = path[0] ? covers_request(path, req, sizeof(req)) : -1;
-	if (!name[0] || len < 0)
+	if (len < 0)
 		return COVERS_NOT_FOUND; /* a name too long to ask for */
-	const int n = http_get(addr, req, len);
+	const int n = http_get(&g_addr, req, len);
 	if (n == -2)
 		return GAME_STOPPED;
 	if (n == -3)
@@ -160,6 +173,116 @@ static int download(const char *title, const struct sockaddr_in *addr, unsigned 
 	if (n < 0)
 		return COVERS_NET_FAILED;
 	return covers_status_outcome(covers_reply(g_buf, (unsigned)n, body, body_n));
+}
+
+static size_t on_data(char *p, size_t size, size_t count, void *ctx)
+{
+	(void)ctx;
+	const size_t n = size * count;
+	if (n > COVERS_MAX_REPLY - g_got) {
+		g_too_big = 1;
+		return 0; /* ends the transfer */
+	}
+	memcpy(g_buf + g_got, p, n);
+	g_got += (unsigned)n;
+	return n;
+}
+
+static int on_progress(void *ctx, curl_off_t total, curl_off_t now, curl_off_t ut, curl_off_t un)
+{
+	(void)ctx, (void)total, (void)now, (void)ut, (void)un;
+	return g_stop ? 1 : 0;
+}
+
+/* GitHub failed below HTTP: the name not looked up, no connection, TLS or
+ * its certificate refused (the console's date, most often), or no reply in
+ * time. A reset or a cut-off body after a reply began is not: that cover
+ * only. */
+static int below_http(CURLcode rc, long http)
+{
+	switch (rc) {
+	case CURLE_COULDNT_RESOLVE_HOST:
+	case CURLE_COULDNT_CONNECT:
+	case CURLE_SSL_CONNECT_ERROR:
+	case CURLE_PEER_FAILED_VERIFICATION:
+	case CURLE_SSL_CERTPROBLEM:
+	case CURLE_SSL_CACERT_BADFILE:
+	case CURLE_SSL_ISSUER_ERROR: return 1;
+	case CURLE_OPERATION_TIMEDOUT: return http == 0;
+	default: return 0;
+	}
+}
+
+/* GitHub's reply for url into g_buf, as libretro_get; *below: it failed
+ * below HTTP (below_http, or no curl handle). */
+static int github_get(const char *url, unsigned *body, unsigned *body_n, int *below)
+{
+	char err[CURL_ERROR_SIZE] = "";
+	*below = 0;
+	if (!g_curl) {
+		g_curl = updater_https_handle();
+		if (!g_curl) {
+			report_line("COVERS: no curl handle for GitHub");
+			*below = 1;
+			return COVERS_NET_FAILED;
+		}
+		curl_easy_setopt(g_curl, CURLOPT_WRITEFUNCTION, on_data);
+		curl_easy_setopt(g_curl, CURLOPT_XFERINFOFUNCTION, on_progress);
+		curl_easy_setopt(g_curl, CURLOPT_NOPROGRESS, 0L);
+		curl_easy_setopt(g_curl, CURLOPT_FOLLOWLOCATION, 0L); /* a redirect is not a cover */
+	}
+	g_got = 0;
+	g_too_big = 0;
+	curl_easy_setopt(g_curl, CURLOPT_URL, url);
+	curl_easy_setopt(g_curl, CURLOPT_ERRORBUFFER, err);
+	const CURLcode rc = curl_easy_perform(g_curl);
+	long http = 0;
+	curl_easy_getinfo(g_curl, CURLINFO_RESPONSE_CODE, &http);
+	curl_easy_setopt(g_curl, CURLOPT_ERRORBUFFER, NULL); /* err is this call's */
+	if (g_stop)
+		return GAME_STOPPED;
+	if (g_too_big)
+		return COVERS_NOT_PNG; /* too big to be a cover */
+	if (rc != CURLE_OK) {
+		*below = below_http(rc, http);
+		report_line("COVERS: GitHub: curl %d %s, http %ld", (int)rc, err[0] ? err : curl_easy_strerror(rc), http);
+		return COVERS_NET_FAILED;
+	}
+	*body = 0;
+	*body_n = g_got;
+	return covers_status_outcome((int)http);
+}
+
+static int resolve(struct sockaddr_in *addr);
+
+/* One title's cover into g_buf from the fetch's source: COVERS_GOT_PNG with
+ * the body's place, else COVERS_NOT_FOUND, COVERS_NOT_PNG, COVERS_NET_FAILED,
+ * GAME_STOPPED, or GAME_NO_NETWORK (thumbnails.libretro.com's name not
+ * looked up either). GitHub failing below HTTP moves the fetch to
+ * thumbnails.libretro.com, which is asked for the same title. */
+static int download(const char *title, unsigned *body, unsigned *body_n)
+{
+	char name[256], url[1024];
+	covers_thumb_name(title, name, sizeof(name));
+	if (!name[0])
+		return COVERS_NOT_FOUND; /* a name too long to ask for */
+	if (g_source == COVERS_GITHUB) {
+		covers_github_url(name, url, sizeof(url));
+		if (!url[0])
+			return COVERS_NOT_FOUND;
+		int below = 0;
+		const int r = github_get(url, body, body_n, &below);
+		g_source = covers_next_source(g_source, r, below);
+		if (g_source == COVERS_GITHUB)
+			return r;
+		report_line("COVERS: GitHub not reached: " COVERS_HOST " from now on");
+	}
+	if (!g_addr_ok) {
+		if (resolve(&g_addr) != COVERS_OK)
+			return GAME_NO_NETWORK;
+		g_addr_ok = 1;
+	}
+	return libretro_get(name, body, body_n);
 }
 
 /* A PNG the loader can draw, decoded whole into a scratch buffer: from
@@ -183,7 +306,7 @@ static int png_whole(const char *path, const unsigned char *p, unsigned n)
 	return r;
 }
 
-static int one_game(const covers_game *gm, const struct sockaddr_in *addr)
+static int one_game(const covers_game *gm)
 {
 	char path[400], title[256];
 	static char titles[COVERS_TITLES][256]; /* the fetch thread's only */
@@ -208,10 +331,10 @@ static int one_game(const covers_game *gm, const struct sockaddr_in *addr)
 	/* each title until one is not a 404 (2026-11-13: by CRCs, game code, title, file name) */
 	int r = COVERS_NOT_FOUND;
 	for (int t = 0; t < n_titles && r == COVERS_NOT_FOUND; t++) {
-		snprintf(title, sizeof(title), "%s", titles[t]);
-		r = download(title, addr, &body, &body_n);
+		snprintf(title, sizeof(title), "%.255s", titles[t]);
+		r = download(title, &body, &body_n);
 	}
-	if (r == GAME_STOPPED)
+	if (r == GAME_STOPPED || r == GAME_NO_NETWORK)
 		return r;
 	if (r == COVERS_GOT_PNG && png_whole(NULL, g_buf + body, body_n) != 1)
 		r = COVERS_NOT_PNG; /* no memory to check it counts too: an unchecked cover is never saved */
@@ -268,6 +391,21 @@ static int resolve(struct sockaddr_in *addr)
 	return COVERS_OK;
 }
 
+/* Is the source empty? The known cover (covers_probe_due): COVERS_GOT_PNG
+ * when the source has it, COVERS_NOT_FOUND when it is a 404 too, else as
+ * download. */
+static int known_cover(void)
+{
+	unsigned body = 0, body_n = 0;
+	int r = download(COVERS_KNOWN_TITLE, &body, &body_n);
+	if (r == COVERS_GOT_PNG && !covers_is_png(g_buf + body, body_n))
+		r = COVERS_NOT_PNG;
+	report_line("COVERS: the known cover from %s: %s", g_source == COVERS_GITHUB ? "GitHub" : COVERS_HOST,
+	            r == COVERS_GOT_PNG ? "there" : r == COVERS_NOT_FOUND ? "not found: the source is empty"
+	            : r == COVERS_NOT_PNG ? "not a PNG" : r == GAME_STOPPED ? "stopped" : "network error");
+	return r;
+}
+
 static int worker(int argc, const char **argv)
 {
 	(void)argc;
@@ -279,19 +417,22 @@ static int worker(int argc, const char **argv)
 		report_line("COVERS: ACInitialize failed");
 	else
 		result = network_up(&ours);
-	struct sockaddr_in addr;
-	if (result == COVERS_OK && !g_stop)
-		result = resolve(&addr);
+	g_source = COVERS_GITHUB;
+	g_addr_ok = 0;
 	char dir[300];
 	snprintf(dir, sizeof(dir), "%s/art", g_root);
 	if (result == COVERS_OK && !g_stop)
 		mkdir(dir, 0777); /* a failure shows as the first cover not written */
 	int streak = 0;
+	covers_probe probe;
+	memset(&probe, 0, sizeof(probe));
 	for (int i = 0; i < g_total && result == COVERS_OK && !g_stop; i++) {
-		const int r = one_game(&g_games[i], &addr);
+		const int r = one_game(&g_games[i]);
 		if (r == GAME_STOPPED)
 			break;
-		if (r == GAME_WRITE_FAILED)
+		if (r == GAME_NO_NETWORK)
+			result = COVERS_NO_NETWORK;
+		else if (r == GAME_WRITE_FAILED)
 			result = COVERS_CARD_FULL;
 		else if (covers_server_gone(&streak, r == GAME_SAVED || r == GAME_THERE ? COVERS_GOT_PNG : r))
 			result = COVERS_NO_SERVER;
@@ -303,17 +444,30 @@ static int worker(int argc, const char **argv)
 		g_not_found += r == COVERS_NOT_FOUND;
 		g_failed += r == COVERS_NET_FAILED || r == COVERS_NOT_PNG;
 		OSUnlockMutex(&g_lock);
+		if (result == COVERS_OK && !g_stop &&
+		    covers_probe_due(&probe, r == GAME_SAVED ? COVERS_GOT_PNG : r == GAME_THERE ? -1 : r, i == g_total - 1)) {
+			const int k = known_cover();
+			if (k == COVERS_NOT_FOUND)
+				result = COVERS_EMPTY;
+			else if (k == GAME_NO_NETWORK)
+				result = COVERS_NO_NETWORK;
+		}
+	}
+	if (g_curl) {
+		curl_easy_cleanup(g_curl);
+		g_curl = NULL;
 	}
 	if (ours)
 		ACClose();
 	if (ac)
 		ACFinalize();
 	/* the counts are this thread's own to write: read without the lock */
-	report_line("COVERS: %d saved, %d not found, %d couldn't be downloaded, %d of %d tried in %.1f s%s%s", g_saved,
+	report_line("COVERS: %d saved, %d not found, %d couldn't be downloaded, %d of %d tried in %.1f s from %s%s%s", g_saved,
 	            g_not_found, g_failed, g_done, g_total,
-	            OSTicksToMilliseconds(OSGetSystemTime() - t0) / 1000.0, g_stop ? ", stopped" : "",
+	            OSTicksToMilliseconds(OSGetSystemTime() - t0) / 1000.0, g_source == COVERS_GITHUB ? "GitHub" : COVERS_HOST,
+	            g_stop ? ", stopped" : "",
 	            result == COVERS_NO_NETWORK ? ", no network" : result == COVERS_NO_SERVER ? ", server not reached"
-	            : result == COVERS_CARD_FULL ? ", card full" : "");
+	            : result == COVERS_CARD_FULL ? ", card full" : result == COVERS_EMPTY ? ", source empty" : "");
 	OSLockMutex(&g_lock);
 	g_result = result;
 	g_finished = 1;
@@ -341,6 +495,7 @@ int covers_start(const char *root, const covers_game *games, int n)
 		report_line("COVERS: no memory to start");
 		return -1;
 	}
+	updater_https_init(); /* curl, here on the menu thread; without it GitHub counts as not reached */
 	memcpy(g_games, games, sizeof(*g_games) * (size_t)n);
 	snprintf(g_root, sizeof(g_root), "%s", root);
 	g_total = n;

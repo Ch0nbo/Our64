@@ -137,35 +137,31 @@ static int on_socket(void *ctx, curl_socket_t fd, curlsocktype purpose)
 	return CURL_SOCKOPT_OK;
 }
 
-static int fetch(const char *what, const char *url, sink *s, unsigned known_size)
+/* ---- HTTPS, shared with Fetch covers (update_wiiu.h) ---- */
+
+int updater_https_init(void)
 {
-	char err[CURL_ERROR_SIZE] = "";
-	struct curl_blob ca = { (void *)cacert_pem, cacert_pem_size, CURL_BLOB_NOCOPY };
 	if (!g_curl_ready) {
 		if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
 			report_line("UPDATE: curl did not start");
-			return UPDATE_NO_START;
+			return -1;
 		}
 		g_curl_ready = 1;
 	}
+	return 0;
+}
+
+void *updater_https_handle(void)
+{
+	struct curl_blob ca = { (void *)cacert_pem, cacert_pem_size, CURL_BLOB_NOCOPY }; /* curl copies this, not the PEM */
+	if (!g_curl_ready)
+		return NULL;
 	CURL *c = curl_easy_init();
-	if (!c) {
-		report_line("UPDATE: no memory for a transfer");
-		return UPDATE_NO_START;
-	}
-	struct curl_slist *headers = curl_slist_append(NULL, "Accept: application/vnd.github+json, application/octet-stream");
-	curl_easy_setopt(c, CURLOPT_URL, url);
+	if (!c)
+		return NULL;
 	curl_easy_setopt(c, CURLOPT_USERAGENT, "Our64/" OUR64_VERSION);
-	curl_easy_setopt(c, CURLOPT_HTTPHEADER, headers);
-	curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
-	curl_easy_setopt(c, CURLOPT_MAXREDIRS, 5L);
-#ifdef OUR64_RELEASE
 	curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "https");
 	curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS_STR, "https");
-#else /* the developer's build may be pointed at a computer on the network (update-source.txt) */
-	curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "http,https");
-	curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
-#endif
 	curl_easy_setopt(c, CURLOPT_CAINFO_BLOB, &ca);
 	curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
 	curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 2L);
@@ -173,13 +169,33 @@ static int fetch(const char *what, const char *url, sink *s, unsigned known_size
 	curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 1L);
 	curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, 20L);
 	curl_easy_setopt(c, CURLOPT_BUFFERSIZE, 128L * 1024);
+	curl_easy_setopt(c, CURLOPT_SOCKOPTFUNCTION, on_socket);
+	return c;
+}
+
+static int fetch(const char *what, const char *url, sink *s, unsigned known_size)
+{
+	char err[CURL_ERROR_SIZE] = "";
+	CURL *c = updater_https_handle();
+	if (!c) {
+		report_line("UPDATE: no memory for a transfer");
+		return UPDATE_NO_START;
+	}
+	struct curl_slist *headers = curl_slist_append(NULL, "Accept: application/vnd.github+json, application/octet-stream");
+	curl_easy_setopt(c, CURLOPT_URL, url);
+	curl_easy_setopt(c, CURLOPT_HTTPHEADER, headers);
+	curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
+	curl_easy_setopt(c, CURLOPT_MAXREDIRS, 5L);
+#ifndef OUR64_RELEASE /* the developer's build may be pointed at a computer on the network (update-source.txt) */
+	curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "http,https");
+	curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+#endif
 	curl_easy_setopt(c, CURLOPT_ERRORBUFFER, err);
 	curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, on_data);
 	curl_easy_setopt(c, CURLOPT_WRITEDATA, s);
 	curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, on_progress);
 	curl_easy_setopt(c, CURLOPT_XFERINFODATA, &known_size);
 	curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
-	curl_easy_setopt(c, CURLOPT_SOCKOPTFUNCTION, on_socket);
 	const OSTime t0 = OSGetSystemTime();
 	const CURLcode rc = curl_easy_perform(c);
 	long http = 0;
@@ -544,7 +560,7 @@ static int worker(int argc, const char **argv)
 
 static int start(int job)
 {
-	if (g_job != JOB_NONE || !g_root[0])
+	if (g_job != JOB_NONE || !g_root[0] || updater_https_init())
 		return -1;
 	g_stop = g_finished = 0;
 	g_result = UPDATE_OK;

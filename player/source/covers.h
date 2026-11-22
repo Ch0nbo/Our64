@@ -1,6 +1,7 @@
-/* Our64 player: box art from libretro-thumbnails over plain HTTP, the
- * portable parts: the cover's file name and URL path, the request and the
- * reply (covers.c). Plain C. Every output is NUL-terminated inside size; one
+/* Our64 player: box art from libretro-thumbnails, the portable parts: the
+ * cover's file name, its URL on GitHub (HTTPS, the first source since
+ * 1.3.1) and its path on thumbnails.libretro.com (plain HTTP, the fallback),
+ * that server's request and reply, and the fetch's rules (covers.c). Plain C. Every output is NUL-terminated inside size; one
  * that does not fit comes out "" (a cut name or path would ask for another
  * file). */
 #ifndef OUR64_COVERS_H
@@ -11,12 +12,17 @@ extern "C" {
 #endif
 
 #define COVERS_HOST "thumbnails.libretro.com"
+/* The same files on GitHub (2026-11-22: thumbnails.libretro.com answered 404
+ * for every cover). HTTPS only: plain HTTP gets a 301. */
+#define COVERS_GITHUB_DIR "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_64/master/Named_Boxarts/"
 
 /* libretro-thumbnails' file name for a title: each of & * / : ` < > ? \ | " becomes _
  * (RetroArch's gfx_thumbnail.c). */
 void covers_thumb_name(const char *title, char *out, unsigned size);
 /* "/Nintendo%20-%20Nintendo%2064/Named_Boxarts/<percent-encoded name>.png" */
 void covers_path(const char *thumb_name, char *out, unsigned size);
+/* COVERS_GITHUB_DIR "<percent-encoded name>.png", encoded as covers_path. */
+void covers_github_url(const char *thumb_name, char *out, unsigned size);
 /* The request: GET <path> HTTP/1.0, Host: thumbnails.libretro.com,
  * User-Agent: Our64/<version>, Connection: close. Its length, or -1 when it
  * does not fit. */
@@ -56,8 +62,30 @@ int covers_is_png(const unsigned char *body, unsigned n);
  * when this one was the COVERS_NET_TRIES'th and the fetch stops. */
 int covers_server_gone(int *streak, int outcome);
 
-/* How a fetch ended. COVERS_NO_START: it never began (no memory or thread). */
-enum { COVERS_OK, COVERS_NO_NETWORK, COVERS_NO_SERVER, COVERS_CARD_FULL, COVERS_NO_START };
+/* Where covers come from (2026-11-22): GitHub first. A try that failed
+ * below HTTP there (below_http: the name not looked up, no connection, TLS
+ * or its certificate refused, no reply in time) moves the fetch to
+ * thumbnails.libretro.com, for that title again and every one after. A 404,
+ * any other status or a cut-off reply from GitHub never moves it. */
+enum { COVERS_GITHUB, COVERS_LIBRETRO };
+int covers_next_source(int source, int outcome, int below_http);
+
+/* An empty source reads as games with no covers (2026-11-20: every path a
+ * 404). So after COVERS_PROBE_AFTER games came to a 404 with no cover found
+ * first, or at the last game when one did, the fetch asks once for a cover
+ * the source has; a 404 for it too ends the fetch with COVERS_EMPTY. */
+#define COVERS_KNOWN_TITLE "Super Mario 64 (USA)"
+#define COVERS_PROBE_AFTER 3
+typedef struct { int not_found, done; } covers_probe; /* zeroed at the start */
+/* After each game (outcome as covers.h's; -1 for a game not asked, its
+ * cover on the card already; last: the fetch's last game): 1 when the
+ * known cover is to be asked for now. Once 1, or once a cover was found,
+ * never again. */
+int covers_probe_due(covers_probe *p, int outcome, int last);
+
+/* How a fetch ended. COVERS_NO_START: it never began (no memory or thread).
+ * COVERS_EMPTY: the source answered 404 for the known cover too. */
+enum { COVERS_OK, COVERS_NO_NETWORK, COVERS_NO_SERVER, COVERS_CARD_FULL, COVERS_NO_START, COVERS_EMPTY };
 /* The fetch's result with its counts: a download that failed with nothing
  * saved is the server not reached (COVERS_NO_SERVER), however few games were
  * tried. */
