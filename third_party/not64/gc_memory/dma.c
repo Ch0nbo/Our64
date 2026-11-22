@@ -343,6 +343,12 @@ void dma_sp_read()
    }
 }
 
+/* Our64: Count ticks from an SI DMA's start to its interrupt (read: 1 for
+ * a read from the PIF). NULL: Not64's 0x900 for both. The player sets it
+ * for a game that needs the hardware's times (plugins.c player_si_timing);
+ * SI_STATUS then reads DMA busy until the interrupt, as on the hardware. */
+unsigned long (*our64_si_dma_delay)(int read);
+
 void dma_si_write()
 {
    int i;
@@ -355,7 +361,8 @@ void dma_si_write()
      PIF_RAM[i] = sl(rdram[si_register.si_dram_addr/4+i]);
    update_pif_write();
    update_count();
-   add_interupt_event(SI_INT, /*0x100*/0x900);
+   add_interupt_event(SI_INT, our64_si_dma_delay ? our64_si_dma_delay(0) : /*0x100*/0x900);
+   if (our64_si_dma_delay) si_register.si_status |= 1; /* DMA busy until SI_INT, as on the hardware */
 }
 
 void dma_si_read()
@@ -366,9 +373,12 @@ void dma_si_read()
 //	printf("unknown SI use\n");
 	stop=1;
      }
+   /* Our64: timed on the packet before the PIF answers it, as ares does */
+   unsigned long delay = our64_si_dma_delay ? our64_si_dma_delay(1) : /*0x100*/0x900;
    update_pif_read();
    for (i=0; i<(64/4); i++)
      rdram[si_register.si_dram_addr/4+i] = sl(PIF_RAM[i]);
    update_count();
-   add_interupt_event(SI_INT, /*0x100*/0x900);
+   add_interupt_event(SI_INT, delay);
+   if (our64_si_dma_delay) si_register.si_status |= 1;
 }
