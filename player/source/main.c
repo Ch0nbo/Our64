@@ -2096,6 +2096,21 @@ static int play_game(int index)
 		if (our64_ram_4mb)
 			report_line("MEMORY: 4 MB, no Expansion Pak (mupen64plus.ini DisableExtraMem)");
 	}
+	/* Bomberman 64: The Second Attack! lost the stick's left and right about
+	 * 10 minutes in, every time, at Not64's SI DMA time (0x900 Count ticks,
+	 * Project64 too); ares's issue 941 closed with the hardware's times
+	 * (si_timing.h), 9% of a VI for its controller read (GitHub issue 38). */
+	{
+		static const uint32_t si_hw[][2] = {
+			{ 0x237E73B4, 0xD63B6B37 }, { 0xE73C7C4F, 0xAF93B838 }, /* The Second Attack! U, Baku Bomberman 2 J */
+		};
+		int hw = 0;
+		for (unsigned i = 0; i < sizeof(si_hw) / sizeof(si_hw[0]); i++)
+			hw |= fix->crc1 == si_hw[i][0] && fix->crc2 == si_hw[i][1];
+		player_si_timing(hw);
+		if (hw)
+			report_line("SI: the hardware's DMA times (ares's PIF timing), not Not64's 0x900");
+	}
 	/* Pokemon Stadium (not 2: "POKEMON STADIUM 2") hands the AI each buffer and
 	 * goes on mixing into it while it plays: taken whole, every one of 2267
 	 * buffers had changed after it was taken and each buffer's edge jumped

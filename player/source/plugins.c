@@ -21,6 +21,7 @@
 #include "tpak.h"
 #include "rsp_lle.h"
 #include "gb_tower_hle.h"
+#include "si_timing.h"
 #include <stdio.h>
 #include <sys/stat.h>
 #include <coreinit/event.h>
@@ -623,6 +624,20 @@ static void boot_patches_vi(void)
 			            (unsigned)(g_boot_patches[i].addr & ~3u), rdram[(g_boot_patches[i].addr & ~3u) / 4]);
 		}
 }
+
+/* SI DMA times (si_timing.h): Not64's 0x900 Count ticks, or the hardware's
+ * as ares times them. */
+extern unsigned long (*our64_si_dma_delay)(int read); /* Not64's dma.c */
+static unsigned long si_dma_delay_hardware(int read)
+{
+	if (!read)
+		return si_timing_count(SI_TIMING_WRITE_RCP);
+	int present[4];
+	for (int i = 0; i < 4; i++)
+		present[i] = Controls[i].Present;
+	return si_timing_count(si_timing_read_rcp(PIF_RAMb, present));
+}
+void player_si_timing(int hardware) { our64_si_dma_delay = hardware ? si_dma_delay_hardware : NULL; }
 
 /* Each port's Pak for this game (gamedb.h): a Rumble Pak or a Controller Pak. */
 static unsigned g_pak_traced; /* Pak reads and writes logged for this game */

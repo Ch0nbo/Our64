@@ -540,7 +540,7 @@ void gen_interupt()
       PIF_RAMb[0x3F] = 0x0;
       remove_interupt_event();
       MI_register.mi_intr_reg |= 0x02;
-      si_register.si_status |= 0x1000;
+      si_register.si_status = (si_register.si_status | 0x1000) & ~1; /* Our64: DMA no longer busy (dma.c) */
       if(!chk_status(1)) {
         return;
       }
