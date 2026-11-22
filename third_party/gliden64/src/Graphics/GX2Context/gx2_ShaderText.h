@@ -307,6 +307,9 @@ inline bool keepDiscardsInPlace(const char * _romName)
 // screen were covered in orange and red speckles; "hplow" matches the PC
 // (console GX2 replay, 12 frames, 2026-11-08). "SMASH BROTHERS" is every
 // region's header name.
+// Mario Party 2: characters, snowballs and ice slopes covered in speckles
+// (Ch0nbo/Our64 #50, the widescreen patch, which keeps the header name).
+// Mario Party 3 is confirmed fine without it (Zach, 2026-11-22): not here.
 inline bool allHighp(const char * _romName)
 {
 	return _romName != nullptr && (strstr(_romName, "Battle for Naboo") != nullptr ||
@@ -314,7 +317,8 @@ inline bool allHighp(const char * _romName)
 		strstr(_romName, "NASCAR 2000") != nullptr || strstr(_romName, "CASTLEVANIA") != nullptr ||
 		strstr(_romName, "DRACULA MOKUSHIROKU") != nullptr || // the Castlevanias in Japan
 		strstr(_romName, "Kirby64") != nullptr || strstr(_romName, "Lode Runner 3D") != nullptr ||
-		strstr(_romName, "CONKER BFD") != nullptr || strstr(_romName, "SMASH BROTHERS") != nullptr);
+		strstr(_romName, "CONKER BFD") != nullptr || strstr(_romName, "SMASH BROTHERS") != nullptr ||
+		strstr(_romName, "MarioParty2") != nullptr);
 }
 
 inline std::string highpEverywhere(std::string _ps)
