@@ -4,11 +4,13 @@
 #include <string.h>
 int main(void){
 	gameopt_parse("Super Mario 64 (USA).z64\t720p\nbad line\nX.z64\t480p\r\nStar Fox 64 (USA) (Rev 1).z64\t720p\r\n");
+	/* a game with no resolution of its own: GAMEOPT_DEFAULT (Settings > Games > Resolution applies) */
 	assert(gameopt_lines("Super Mario 64 (USA).z64")==720);
 	assert(gameopt_lines("Star Fox 64 (USA) (Rev 1).z64")==720);
-	assert(gameopt_lines("X.z64")==480 && gameopt_lines("nope")==480 && gameopt_lines(NULL)==480);
+	assert(gameopt_lines("X.z64")==480 && gameopt_lines("nope")==GAMEOPT_DEFAULT && gameopt_lines(NULL)==GAMEOPT_DEFAULT);
 	assert(gameopt_set_lines("New.z64",720)==0 && gameopt_lines("New.z64")==720);
-	assert(gameopt_set_lines("Super Mario 64 (USA).z64",480)==0 && gameopt_lines("Super Mario 64 (USA).z64")==480);
+	assert(gameopt_set_lines("Super Mario 64 (USA).z64",GAMEOPT_DEFAULT)==0 && gameopt_lines("Super Mario 64 (USA).z64")==GAMEOPT_DEFAULT);
+	assert(gameopt_set_lines("X.z64",GAMEOPT_DEFAULT)==0);
 	assert(gameopt_set_lines("a\tb.z64",720)==-1);
 	char t[512]; int n=gameopt_text(t,sizeof t); assert(n==(int)strlen(t));
 	assert(!strcmp(t,"Star Fox 64 (USA) (Rev 1).z64\t720p\nNew.z64\t720p\n"));
@@ -17,7 +19,7 @@ int main(void){
 	/* a game's own picture settings: nothing set until the player sets it, and cleared again */
 	assert(gameopt_picture("New.z64",GAMEOPT_SHAPE)==-1 && gameopt_picture("nope",GAMEOPT_MODE)==-1);
 	assert(gameopt_set_picture("Only.z64",GAMEOPT_SHAPE,1)==0 && gameopt_picture("Only.z64",GAMEOPT_SHAPE)==1);
-	assert(gameopt_lines("Only.z64")==480);
+	assert(gameopt_lines("Only.z64")==GAMEOPT_DEFAULT);
 	assert(gameopt_set_picture("New.z64",GAMEOPT_MODE,2)==0 && gameopt_set_picture("New.z64",GAMEOPT_SPEED,0)==0);
 	n=gameopt_text(t,sizeof t);
 	assert(!strcmp(t,"Star Fox 64 (USA) (Rev 1).z64\t720p\nNew.z64\t720p\tmode=2\tspeed=0\nOnly.z64\tshape=1\n"));
@@ -26,11 +28,11 @@ int main(void){
 	assert(gameopt_set_picture("Only.z64",GAMEOPT_SHAPE,-1)==0);
 	n=gameopt_text(t,sizeof t); assert(!strstr(t,"Only.z64")); /* all default again: no line */
 	gameopt_renamed("New.z64","Renamed.z64");
-	assert(gameopt_lines("Renamed.z64")==720 && gameopt_lines("New.z64")==480);
+	assert(gameopt_lines("Renamed.z64")==720 && gameopt_lines("New.z64")==GAMEOPT_DEFAULT);
 	gameopt_parse("Bad.z64\tmode=9\tspeed=x\n"); assert(gameopt_picture("Bad.z64",GAMEOPT_MODE)==-1);
 	/* Fixes: a game code, kept beside the rest, cleared with NULL, and following a rename */
 	gameopt_parse("Hack.z64\tfixes=NZLE\nBoth.z64\t720p\tfixes=NALE\nBad.z64\tfixes=nzle\nLong.z64\tfixes=NZLEX\n");
-	assert(!strcmp(gameopt_fixes("Hack.z64"),"NZLE") && gameopt_lines("Hack.z64")==480);
+	assert(!strcmp(gameopt_fixes("Hack.z64"),"NZLE") && gameopt_lines("Hack.z64")==GAMEOPT_DEFAULT);
 	assert(!strcmp(gameopt_fixes("Both.z64"),"NALE") && gameopt_lines("Both.z64")==720);
 	assert(!gameopt_fixes("Bad.z64") && !gameopt_fixes("Long.z64") && !gameopt_fixes("nope") && !gameopt_fixes(NULL));
 	assert(gameopt_set_fixes("New.z64","NKTE")==0 && !strcmp(gameopt_fixes("New.z64"),"NKTE"));
@@ -47,13 +49,33 @@ int main(void){
 	n=gameopt_text(t,sizeof t); assert(strstr(t,"Own.z64\tfixes=none\n"));
 	gameopt_parse("Own2.z64\tfixes=none\nCaps.z64\tfixes=NONE\nNo.z64\tfixes=nonE\n");
 	assert(!strcmp(gameopt_fixes("Own2.z64"),"none") && !strcmp(gameopt_fixes("Caps.z64"),"NONE") && !gameopt_fixes("No.z64"));
-	/* native (2026-11-13): written, read back, and 480p again clears it */
+	/* native (2026-11-13): written, read back, and Default again clears it */
 	gameopt_parse("Lambo.z64\tnative\n");
 	assert(gameopt_lines("Lambo.z64")==GAMEOPT_NATIVE);
 	assert(gameopt_set_lines("F1.z64",GAMEOPT_NATIVE)==0 && gameopt_lines("F1.z64")==GAMEOPT_NATIVE);
 	n=gameopt_text(t,sizeof t); assert(!strcmp(t,"Lambo.z64\tnative\nF1.z64\tnative\n"));
-	assert(gameopt_set_lines("F1.z64",480)==0 && gameopt_lines("F1.z64")==480);
+	assert(gameopt_set_lines("F1.z64",GAMEOPT_DEFAULT)==0 && gameopt_lines("F1.z64")==GAMEOPT_DEFAULT);
 	n=gameopt_text(t,sizeof t); assert(!strcmp(t,"Lambo.z64\tnative\n"));
-	assert(gameopt_set_lines("Lambo.z64",999)==0 && gameopt_lines("Lambo.z64")==480); /* anything else is 480p */
+	assert(gameopt_set_lines("Lambo.z64",999)==0 && gameopt_lines("Lambo.z64")==GAMEOPT_DEFAULT); /* anything else clears it */
+	/* 480p of its own (2026-11-22): written as "480p" now that 480p is no longer the only default */
+	assert(gameopt_set_lines("Own480.z64",480)==0 && gameopt_lines("Own480.z64")==480);
+	n=gameopt_text(t,sizeof t); assert(!strcmp(t,"Own480.z64\t480p\n"));
+	gameopt_parse(t); assert(gameopt_lines("Own480.z64")==480);
+	/* precedence: the game's own wins, else Settings > Games > Resolution */
+	gameopt_parse("Mine720.z64\t720p\nMine480.z64\t480p\nMineNative.z64\tnative\nPicOnly.z64\tshape=1\n");
+	assert(gameopt_draw_lines("Mine720.z64",480)==720 && gameopt_draw_lines("Mine720.z64",GAMEOPT_NATIVE)==720);
+	assert(gameopt_draw_lines("Mine480.z64",720)==480 && gameopt_draw_lines("MineNative.z64",720)==GAMEOPT_NATIVE);
+	assert(gameopt_draw_lines("PicOnly.z64",720)==720 && gameopt_draw_lines("Unknown.z64",720)==720);
+	assert(gameopt_draw_lines("Unknown.z64",GAMEOPT_NATIVE)==GAMEOPT_NATIVE && gameopt_draw_lines(NULL,720)==720);
+	assert(gameopt_draw_lines("Unknown.z64",480)==480 && gameopt_draw_lines("Unknown.z64",0)==480 && gameopt_draw_lines("Unknown.z64",999)==480);
+	/* back to the default: the line keeps only what else is set, and follows the default again */
+	assert(gameopt_set_lines("Mine720.z64",GAMEOPT_DEFAULT)==0 && gameopt_draw_lines("Mine720.z64",GAMEOPT_NATIVE)==GAMEOPT_NATIVE);
+	n=gameopt_text(t,sizeof t);
+	assert(!strcmp(t,"Mine480.z64\t480p\nMineNative.z64\tnative\nPicOnly.z64\tshape=1\n"));
+	/* a game-options.txt from 1.3.0: 720p and native kept, a game without either follows the default */
+	gameopt_parse("Mario.z64\t720p\tmode=1\nLambo.z64\tnative\nHack.z64\tfixes=NZLE\n");
+	assert(gameopt_draw_lines("Mario.z64",GAMEOPT_NATIVE)==720 && gameopt_draw_lines("Lambo.z64",720)==GAMEOPT_NATIVE);
+	assert(gameopt_draw_lines("Hack.z64",720)==720 && gameopt_draw_lines("Hack.z64",480)==480);
+	n=gameopt_text(t,sizeof t); assert(!strcmp(t,"Mario.z64\t720p\tmode=1\nLambo.z64\tnative\nHack.z64\tfixes=NZLE\n"));
 	(void)n;
 	puts("gameopt ok"); return 0; }

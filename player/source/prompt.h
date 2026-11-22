@@ -71,6 +71,8 @@ typedef struct {
 	                       * and by title, so hacks and translations get the original game's (off by default) */
 	int update_check;     /* "Update check = on|off": looks for a new version as Our64 starts (the default) */
 	char update_seen[24]; /* "Update seen = 1.3.0": the version Our ROMs already told the player about, "" none */
+	int resolution;       /* "Resolution = native|480p|720p": what a game without its own (Game options) draws at;
+	                       * 480, 720 or GAMEOPT_NATIVE (gameopt.h), 480 by default (2026-11-22) */
 } our_settings;
 int settings_parse(const char *text, our_settings *s);
 /* A game started: it becomes the last game and the newest recent one. */

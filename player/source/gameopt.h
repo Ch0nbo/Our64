@@ -7,8 +7,11 @@
  * native: the game draws at its own resolution, most often 320x240 (GLideN64's
  * native resolution factor; 2026-11-13: Automobili Lamborghini's letters and
  * F-1 World Grand Prix's menu line are right with it, as on the N64), and the
- * picture is enlarged after. 720p: the game draws at 720 lines (480 without
- * it). 720p is never chosen
+ * picture is enlarged after. 720p: the game draws at 720 lines, 480p at 480.
+ * Without one of the three (2026-11-22) the game follows Settings > Games >
+ * Resolution (480p unless the player picked another); an Our64 from before
+ * wrote no "480p", so its games follow it too, and those with 720p or native
+ * keep it. 720p is never chosen
  * for the player: 5 of 16 games tested held their speed with it
  * (results/res720-2026-11-11, light-2026-11-11). mode, shape, speed: this
  * game's own Screen mode (MODE_), Shape (PICTURE_) and Speed display (0 off,
@@ -23,14 +26,18 @@
 extern "C" {
 #endif
 
-enum { GAMEOPT_NATIVE = 240 }; /* gameopt_lines: the game's own resolution */
+enum { GAMEOPT_DEFAULT = 0, GAMEOPT_NATIVE = 240 }; /* gameopt_lines: Settings' applies; the game's own resolution */
 enum { GAMEOPT_MODE, GAMEOPT_SHAPE, GAMEOPT_SPEED, GAMEOPT_FILTER, GAMEOPT_PICTURE_KEYS };
 
 void gameopt_parse(const char *text);                 /* replaces what is held */
 int  gameopt_read(const char *path);                  /* games with options, 0 without a file */
 int  gameopt_text(char *out, unsigned size);          /* the file's text; its length (out NULL: only that) */
-int  gameopt_lines(const char *file);                 /* 480 or 720, GAMEOPT_NATIVE for native */
-int  gameopt_set_lines(const char *file, int lines);  /* 0, or -1 when no room is left */
+int  gameopt_lines(const char *file);                 /* the game's own: 480, 720, GAMEOPT_NATIVE; GAMEOPT_DEFAULT: none */
+int  gameopt_set_lines(const char *file, int lines);  /* GAMEOPT_DEFAULT clears it; 0, or -1 when no room is left */
+/* What the game draws at: its own, else fallback (Settings > Games >
+ * Resolution: 480, 720 or GAMEOPT_NATIVE; anything else is 480). */
+int  gameopt_draw_lines(const char *file, int fallback);
+int  gameopt_norm_lines(int lines);                   /* 480, 720 or GAMEOPT_NATIVE: anything else is 480 */
 int  gameopt_picture(const char *file, int key);      /* the game's own value, -1: Settings' applies */
 int  gameopt_set_picture(const char *file, int key, int value); /* value -1 clears it; 0, or -1 when no room is left */
 const char *gameopt_fixes(const char *file);          /* the game code picked in Fixes, "none", or NULL: Auto */

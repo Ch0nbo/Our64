@@ -29,11 +29,14 @@ static int find(const char *file)
 	return -1;
 }
 
-static int norm_lines(int lines) { return lines == 720 || lines == GAMEOPT_NATIVE ? lines : 480; }
+/* A game's own: 480, 720, native, or none (GAMEOPT_DEFAULT) */
+static int norm_lines(int lines) { return lines == 480 || lines == 720 || lines == GAMEOPT_NATIVE ? lines : GAMEOPT_DEFAULT; }
+
+int gameopt_norm_lines(int lines) { return lines == 720 || lines == GAMEOPT_NATIVE ? lines : 480; }
 
 static int is_default(int i)
 {
-	if (g_opt[i].lines != 480 || g_opt[i].fixes[0])
+	if (g_opt[i].lines != GAMEOPT_DEFAULT || g_opt[i].fixes[0])
 		return 0;
 	for (int k = 0; k < GAMEOPT_PICTURE_KEYS; k++)
 		if (g_opt[i].pic[k] >= 0)
@@ -46,7 +49,7 @@ static int add(const char *file)
 	if (g_n >= GAMEOPT_MAX || !file[0] || strlen(file) >= sizeof(g_opt[0].file) || strchr(file, '\t') || strchr(file, '\n'))
 		return -1;
 	snprintf(g_opt[g_n].file, sizeof(g_opt[g_n].file), "%s", file);
-	g_opt[g_n].lines = 480;
+	g_opt[g_n].lines = GAMEOPT_DEFAULT;
 	g_opt[g_n].fixes[0] = 0;
 	for (int k = 0; k < GAMEOPT_PICTURE_KEYS; k++)
 		g_opt[g_n].pic[k] = -1;
@@ -79,6 +82,8 @@ void gameopt_parse(const char *text)
 				*next++ = 0;
 			if (!strcmp(w, "720p"))
 				g_opt[i].lines = 720;
+			else if (!strcmp(w, "480p"))
+				g_opt[i].lines = 480;
 			else if (!strcmp(w, "native"))
 				g_opt[i].lines = GAMEOPT_NATIVE;
 			if (!strncmp(w, "fixes=", 6) && fixes_code_ok(w + 6))
@@ -119,6 +124,8 @@ int gameopt_text(char *out, unsigned size)
 		int n = snprintf(line, sizeof(line), "%s", g_opt[i].file);
 		if (g_opt[i].lines == 720)
 			n += snprintf(line + n, sizeof(line) - (size_t)n, "\t720p");
+		else if (g_opt[i].lines == 480)
+			n += snprintf(line + n, sizeof(line) - (size_t)n, "\t480p");
 		else if (g_opt[i].lines == GAMEOPT_NATIVE)
 			n += snprintf(line + n, sizeof(line) - (size_t)n, "\tnative");
 		for (int k = 0; k < GAMEOPT_PICTURE_KEYS; k++)
@@ -139,14 +146,20 @@ int gameopt_text(char *out, unsigned size)
 int gameopt_lines(const char *file)
 {
 	const int i = file ? find(file) : -1;
-	return i >= 0 ? norm_lines(g_opt[i].lines) : 480;
+	return i >= 0 ? norm_lines(g_opt[i].lines) : GAMEOPT_DEFAULT;
+}
+
+int gameopt_draw_lines(const char *file, int fallback)
+{
+	const int own = gameopt_lines(file);
+	return gameopt_norm_lines(own != GAMEOPT_DEFAULT ? own : fallback);
 }
 
 int gameopt_set_lines(const char *file, int lines)
 {
 	int i = find(file);
 	if (i < 0) {
-		if (norm_lines(lines) == 480)
+		if (norm_lines(lines) == GAMEOPT_DEFAULT)
 			return 0;
 		if ((i = add(file)) < 0)
 			return -1;

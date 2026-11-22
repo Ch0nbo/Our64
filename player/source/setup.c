@@ -363,7 +363,11 @@ int picture_legend(const picture_ui *p, int type, pause_key *keys, int max)
 /* ---- Settings > Games ---- */
 
 static const char *const g_games_row[GAMES_ROWS] = { "ROM folder", "Fetch covers", "Match changed ROMs", "Auto-Resume",
-                                                         "Start-up ROM Category" };
+                                                         "Start-up ROM Category", "Resolution" };
+
+const char *res_name(int lines) { return lines == 720 ? "720p" : lines == GAMEOPT_NATIVE ? "Native" : "480p"; }
+int res_pick(int lines) { return lines == GAMEOPT_NATIVE ? 0 : lines == 720 ? 2 : 1; }
+int res_lines(int pick) { return pick == 0 ? GAMEOPT_NATIVE : pick == 2 ? 720 : 480; }
 
 const char *games_row_name(int row) { return row >= 0 && row < GAMES_ROWS ? g_games_row[row] : ""; }
 
@@ -374,6 +378,7 @@ void games_open(games_ui *g, const char *folder, int auto_resume, int start_on, 
 	g->auto_resume = auto_resume;
 	g->start_on = start_on;
 	g->match = match;
+	g->lines = 480;
 	g->touched = -1;
 }
 
@@ -408,6 +413,7 @@ static int games_act(const games_ui *g)
 	case GAMES_RESUME: return g->auto_resume ? GACT_RESUME_OFF : GACT_RESUME_ON;
 	case GAMES_START: return GACT_START;
 	case GAMES_MATCH: return GACT_MATCH;
+	case GAMES_RES: return GACT_RES;
 	default: return GACT_FETCH;
 	}
 }
@@ -449,7 +455,8 @@ void games_value(const games_ui *g, int row, char *out, unsigned size)
 	snprintf(out, size, "%s", row == GAMES_FOLDER ? g->folder
 	                          : row == GAMES_RESUME ? (g->auto_resume ? "On" : "Off")
 	                          : row == GAMES_MATCH ? (g->match ? "On" : "Off")
-	                          : row == GAMES_START ? start_name(g->start_on) : "");
+	                          : row == GAMES_START ? start_name(g->start_on)
+	                          : row == GAMES_RES ? res_name(g->lines) : "");
 }
 
 const char *games_row_about(const games_ui *g)
@@ -459,6 +466,7 @@ const char *games_row_about(const games_ui *g)
 	case GAMES_RESUME: return "Saves where you stop and picks up there next time";
 	case GAMES_START: return "The category shown when Our64 starts";
 	case GAMES_MATCH: return "Hacks and translations get the original game's cover";
+	case GAMES_RES: return "How sharp games are drawn on a TV, unless set in Game options";
 	default: return "Fetches box art from the internet. Requires Wi-Fi";
 	}
 }
@@ -476,11 +484,19 @@ float games_fetch_progress(const games_ui *g)
 	return g->total > 0 ? (float)g->done / (float)g->total : 0.0f;
 }
 
+/* Six rows since Resolution (2026-11-22): spaced as Game options' six, the line under them clear of the legend. */
+void games_row_rect(int row, int r[4])
+{
+	settings_row_rect(row, r);
+	r[1] = 128 + row * 43;
+	r[3] = 38;
+}
+
 int games_hit(int x, int y)
 {
 	int r[4];
 	for (int row = 0; row < GAMES_ROWS; row++) {
-		settings_main_rect(row, r);
+		games_row_rect(row, r);
 		if (inside(x, y, r))
 			return row;
 	}
@@ -1010,7 +1026,8 @@ const char *options_row_name(int row) { return row >= 0 && row < OPT_ROWS ? g_op
 void options_open(options_ui *o, int lines, int picture_set, int cover, int can_delete, int delete_off, int paused)
 {
 	memset(o, 0, sizeof(*o));
-	o->lines = lines == 720 || lines == GAMEOPT_NATIVE ? lines : 480;
+	o->lines = lines == 480 || lines == 720 || lines == GAMEOPT_NATIVE ? lines : GAMEOPT_DEFAULT;
+	o->default_lines = 480;
 	o->picture_set = picture_set;
 	o->cover = cover;
 	o->can_delete = can_delete;
@@ -1060,8 +1077,14 @@ int options_event(options_ui *o, int event, int target)
 
 void options_value(const options_ui *o, int row, char *out, unsigned size)
 {
-	snprintf(out, size, "%s", row == OPT_RES ? (o->lines == 720 ? "720p" : o->lines == GAMEOPT_NATIVE ? "Native" : "480p")
-	                          : row == OPT_PICTURE ? (o->picture_set ? "Custom" : "Default")
+	if (row == OPT_RES) {
+		if (o->lines == GAMEOPT_DEFAULT)
+			snprintf(out, size, "Default (%s)", res_name(o->default_lines));
+		else
+			snprintf(out, size, "%s", res_name(o->lines));
+		return;
+	}
+	snprintf(out, size, "%s", row == OPT_PICTURE ? (o->picture_set ? "Custom" : "Default")
 	                          : row == OPT_FIXES ? (o->fixes ? o->fixes : "Auto")
 	                          : row == OPT_COVER ? (o->cover == COVER_CUSTOM ? "Custom" : o->cover == COVER_FETCHED ? "Fetched" : "None")
 	                          : "");

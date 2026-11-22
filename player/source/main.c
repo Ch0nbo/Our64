@@ -1929,7 +1929,8 @@ static int play_game(int index)
 	g_pause_at_vi = 0;
 	loading("Reading the game", 0.02f);
 	report_line("Loading %s", lg->file);
-	video_set_lines(gameopt_lines(lg->file)); /* Our ROMs > Options: 720p only where the player chose it */
+	/* Game options > Resolution, else Settings > Games > Resolution: 720p only where the player chose it */
+	video_set_lines(gameopt_draw_lines(lg->file, setup_settings()->resolution));
 	report_save();
 
 	/* Remembered as the last game and the newest recent one, and marked running until it ends. */

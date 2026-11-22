@@ -22,6 +22,7 @@
 #include "ui_draw.h"
 #include "covers.h"
 #include "fixes.h"
+#include "gameopt.h"
 #include "theme.h"
 extern "C" {
 #include "states.h"
@@ -877,12 +878,16 @@ void shots_setup()
 	sv.picture_own = 0;
 	sv.line[0] = 0;
 	{ // Game options (X on a game, or the pause menu) and its pages of choices
-		static const char * const res[2] = { "480p", "720p" };
+		static const char * const res[4] = { "Default (720p)", "Native", "480p", "720p" };
+		static const char * const res_all[3] = { "Native", "480p", "720p" };
 		static const char * const cover[3] = { "Fetched cover", "Choose an image", "Original game's cover" };
 		snprintf(sv.game, sizeof(sv.game), "Super Mario 64");
 		sv.screen = SETUP_OPTIONS;
-		options_open(&sv.options, 480, 0, COVER_FETCHED, 1, 0, 0);
+		options_open(&sv.options, GAMEOPT_DEFAULT, 0, COVER_FETCHED, 1, 0, 0);
 		shot("options", v);
+		sv.options.default_lines = 720; // Settings > Games > Resolution is 720p, the game has none of its own
+		shot("options-res-default", v);
+		sv.options.default_lines = 480;
 		sv.options.fixes = "Super Smash Bros.";
 		sv.options.row = OPT_FIXES;
 		shot("options-fixes", v);
@@ -918,9 +923,30 @@ void shots_setup()
 			sv.browse.files = 0;
 		}
 		sv.screen = SETUP_CHOICE;
-		choice_open(&sv.choice, "RESOLUTION", "720p is sharper on a TV. Many games slow down with it", res, 2, 0);
-		sv.choice.row = 1;
+		choice_open(&sv.choice, "RESOLUTION", "Native is the N64's own. 720p is sharper, but many games slow down", res, 4, 0);
+		sv.choice.row = 3;
 		shot("options-resolution", v);
+		sv.game[0] = 0; // Settings > Games > Resolution: the same page without Default
+		choice_open(&sv.choice, "RESOLUTION", "Native is the N64's own. 720p is sharper, but many games slow down", res_all, 3, 1);
+		sv.choice.row = 2;
+		shot("games-resolution-page", v);
+		v.exit_ask = 1; // 720p picked: the warning, once
+		v.exit_glyphs = INPUT_PRO;
+		snprintf(v.ask_title, sizeof(v.ask_title), "Use 720p by default?");
+		snprintf(v.ask_body, sizeof(v.ask_body), "Many games slow down or stutter with it.");
+		snprintf(v.ask_action, sizeof(v.ask_action), "Use 720p");
+		sv.screen = SETUP_GAMES;
+		games_open(&sv.games, "SD card: /wiiu/our64/roms", 1, START_RECENT, 0);
+		sv.games.row = GAMES_RES;
+		shot("games-resolution-ask", v);
+		v.exit_ask = 0;
+		v.ask_title[0] = 0;
+		sv.games.lines = 720;
+		snprintf(sv.line, sizeof(sv.line), "Resolution: 720p");
+		shot("games-resolution", v);
+		sv.line[0] = 0;
+		sv.screen = SETUP_CHOICE;
+		snprintf(sv.game, sizeof(sv.game), "Super Mario 64");
 		choice_open(&sv.choice, "COVER", "A PNG image from the SD card or a USB drive", cover, 3, 0);
 		shot("options-cover", v);
 		{ // Game options > Fixes: Auto, then the games A to Z, a list that scrolls

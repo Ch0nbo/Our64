@@ -36,7 +36,7 @@ Used as they are:
 | Controllers   | GamePad, Pro Controller, Classic Controller, Wii Remote with or without a Nunchuk; up to 4 players   | GamePad, Pro Controller, Classic Controller                                   | Wii Remote with a Nunchuk, Classic Controller, GameCube controller; the GamePad is only a screen |
 | Paks          | Controller Pak, Rumble Pak, Transfer Pak                                                             | No Controller Pak                                                             | Controller Pak, Rumble Pak                                                                        |
 | Save states   | Save states, plus an autosave you resume from                                                        | One restore point                                                             | Save states                                                                                       |
-| Picture       | 480p, 720p or the N64's own resolution, per game; Scanlines and CRT filters; TV and GamePad at once | TV and GamePad                                                                | Up to 480p (Wii mode)                                                                             |
+| Picture       | 480p, 720p or the N64's own resolution, for all games or per game; Scanlines and CRT filters; TV and GamePad at once | TV and GamePad                                                                | Up to 480p (Wii mode)                                                                             |
 | Updates       | Settings > Update, over Wi-Fi                                                                        | None: each inject keeps the emulator of its base game                         | Not64's own releases                                                                              |
 
 ## What you need
@@ -129,6 +129,8 @@ Settings > Games:
   save states stay.
 - **Start-up ROM Category:** the category shown when Our64 starts: All, Recent or Favorites. Recent opens only
   when the last game played is in it, Favorites only when you have favorites; otherwise All.
+- **Resolution:** Native, 480p (the default) or 720p for every game without its own in Game options. 720p
+  asks first: many games slow down or stutter with it.
 
 Titles come from the ROMs' file names, without the region and dump tags, so a ROM hack shows under its own
 name. The magnifier at the start of the letter bar searches titles and file names.
@@ -137,8 +139,8 @@ name. The magnifier at the start of the letter bar searches titles and file name
 
 Each game has its own options: press X on it in Our ROMs, or pause the game and choose Game options.
 
-- **Resolution:** 480p, 720p or Native for this game. 720p is sharper on a TV, but many games slow down or stutter
-  with it, so it is never on unless you choose it. The Speed display shows how a game copes. Native draws at
+- **Resolution:** Default (Settings > Games > Resolution), Native, 480p or 720p for this game. 720p is sharper on
+  a TV, but many games slow down or stutter with it, so it is never on unless you choose it. The Speed display shows how a game copes. Native draws at
   the N64's own resolution, most often 320x240, and enlarges the picture after: some games look right only this way.
 - **Picture:** this game's own Screen mode, Shape, Speed display and Filter. Default follows Settings > Picture.
 - **Fixes:** for a ROM hack. Our64 finds a game's fixes by its ROM header, which a hack often changes, so

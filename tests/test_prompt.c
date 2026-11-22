@@ -1,5 +1,6 @@
 /* PC tests for player/source/prompt.c: the screen mode prompt, its words, settings.cfg. */
 #include "prompt.h"
+#include "gameopt.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -288,6 +289,25 @@ static void auto_resume_and_start_on_round_trip(void)
 	      !strcmp(start_name(START_FAVORITES), "Favorites"));
 }
 
+/* Settings > Games > Resolution (2026-11-22): 480p unless set, written and read back. */
+static void resolution_round_trip(void)
+{
+	our_settings s, back;
+	CHECK(settings_parse("Screen mode = TV only\n", &s) == 0 && s.resolution == 480); /* a settings.cfg from before */
+	CHECK(settings_parse("Resolution = 720p\n", &s) == 0 && s.resolution == 720);
+	CHECK(settings_parse("resolution=NATIVE\n", &s) == 0 && s.resolution == GAMEOPT_NATIVE);
+	CHECK(settings_parse("Resolution = 1080p\n", &s) == SETTINGS_DAMAGED && s.resolution == 480);
+	const int all[3] = { 480, 720, GAMEOPT_NATIVE };
+	const char *const word[3] = { "\nResolution = 480p\n", "\nResolution = 720p\n", "\nResolution = native\n" };
+	char text[2048];
+	for (int i = 0; i < 3; i++) {
+		settings_parse("", &s);
+		s.resolution = all[i];
+		settings_format_all(text, sizeof(text), &s);
+		CHECK(strstr(text, word[i]) && settings_parse(text, &back) == 0 && back.resolution == all[i]);
+	}
+}
+
 /* 2026-10-16 21:40 and friends, as UTC. */
 #define DAY 86400
 #define T(d, h, m) ((time_t)1760572800 + (d) * DAY + (h) * 3600 + (m) * 60) /* 2025-10-16 00:00 + days */
@@ -435,6 +455,7 @@ int main(void)
 	test_settings();
 	test_settings_file();
 	recent_games_keep_the_last_five_played_newest_first();
+	resolution_round_trip();
 	shader_and_rom_folder_round_trip();
 	shader_and_rom_folder_defaults();
 	rom_drive_round_trips_and_may_be_missing();
