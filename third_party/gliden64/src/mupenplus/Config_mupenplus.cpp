@@ -334,7 +334,7 @@ void Config_LoadCustomConfig()
 		return;
 	char value[PATH_MAX];
 	m64p_error result;
-	std::string ROMname = RSP.romname;
+	std::string ROMname = RSP.fixname; // Our64: Game options > Fixes (the player's fixes.h)
 	const char* pathName = ConfigGetSharedDataFilepath("GLideN64.custom.ini");
 	if (pathName == nullptr)
 		return;

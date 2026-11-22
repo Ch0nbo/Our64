@@ -42,6 +42,11 @@ int main(void){
 	n=gameopt_text(t,sizeof t); assert(!strstr(t,"Hack.z64") && !strstr(t,"Never.z64"));
 	gameopt_renamed("New.z64","Moved.z64");
 	assert(!strcmp(gameopt_fixes("Moved.z64"),"NKTE") && !gameopt_fixes("New.z64"));
+	/* None (2026-11-22): fixes=none, written and read back; "NONE" stays a game code */
+	assert(gameopt_set_fixes("Own.z64","none")==0 && !strcmp(gameopt_fixes("Own.z64"),"none"));
+	n=gameopt_text(t,sizeof t); assert(strstr(t,"Own.z64\tfixes=none\n"));
+	gameopt_parse("Own2.z64\tfixes=none\nCaps.z64\tfixes=NONE\nNo.z64\tfixes=nonE\n");
+	assert(!strcmp(gameopt_fixes("Own2.z64"),"none") && !strcmp(gameopt_fixes("Caps.z64"),"NONE") && !gameopt_fixes("No.z64"));
 	/* native (2026-11-13): written, read back, and 480p again clears it */
 	gameopt_parse("Lambo.z64\tnative\n");
 	assert(gameopt_lines("Lambo.z64")==GAMEOPT_NATIVE);

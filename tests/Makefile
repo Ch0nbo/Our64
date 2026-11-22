@@ -61,9 +61,10 @@ $(BUILD)/test_update: test_update.c ../player/source/update.c ../player/source/u
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ test_update.c ../player/source/update.c -lz
 
-$(BUILD)/test_fixes: test_fixes.c ../player/source/fixes.c ../player/source/fixes.h
+FIXES_SRC := ../player/source/fixes.c ../player/source/gamedb.c ../player/source/covertitles.c ../player/source/covertitles_find.c ../player/source/covercodes.c
+$(BUILD)/test_fixes: test_fixes.c $(FIXES_SRC) ../player/source/fixes.h
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -o $@ test_fixes.c ../player/source/fixes.c
+	$(CC) $(CFLAGS) -o $@ test_fixes.c $(FIXES_SRC)
 
 $(BUILD)/test_speed: test_speed.c ../player/source/speed.h
 	@mkdir -p $(BUILD)

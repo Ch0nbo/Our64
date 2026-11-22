@@ -10,9 +10,11 @@ static int g_n;
 static const char *const g_key[GAMEOPT_PICTURE_KEYS] = { "mode=", "shape=", "speed=", "filter=" };
 static const int g_key_max[GAMEOPT_PICTURE_KEYS] = { 2, 1, 1, 3 };
 
-/* A game code: 4 letters or digits ("NZLE"). */
+/* A game code: 4 letters or digits ("NZLE"), or "none" (fixes.h's FIXES_NONE). */
 static int fixes_code_ok(const char *code)
 {
+	if (!strcmp(code, "none"))
+		return 1;
 	int n = 0;
 	while ((code[n] >= 'A' && code[n] <= 'Z') || (code[n] >= '0' && code[n] <= '9'))
 		n++;
