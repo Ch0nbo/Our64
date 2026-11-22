@@ -418,7 +418,8 @@ void RSP_Init()
 	else if (strstr(RSP.fixname, (const char *)"STARCRAFT 64") != nullptr)
 		config.generalEmulation.hacks |= hack_StarCraftBackgrounds;
 	else if (strstr(RSP.fixname, (const char *)"THE LEGEND OF ZELDA") != nullptr ||
-			 strstr(RSP.fixname, (const char *)"ZELDA MASTER QUEST") != nullptr)
+			 strstr(RSP.fixname, (const char *)"ZELDA MASTER QUEST") != nullptr ||
+			 strstr(RSP.fixname, (const char *)"OOT+MM COMBO") != nullptr) // Our64: the OoT + MM randomizer (GitHub issue 53)
 		config.generalEmulation.hacks |= hack_subscreen | hack_ZeldaMonochrome;
 	else if (strstr(RSP.fixname, (const char *)"DOUBUTSUNOMORI") != nullptr ||
 			 strstr(RSP.fixname, (const char *)"ANIMAL FOREST") != nullptr)

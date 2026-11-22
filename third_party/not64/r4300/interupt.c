@@ -268,6 +268,18 @@ int our64_events(int *types, unsigned long *ahead, int max)
 }
 #endif
 
+#ifdef __WIIU__
+/* Our64, per game (the player sets it; only the OoT + MM randomizer, "OOT+MM
+ * COMBO", GitHub issue 53): a Count write keeps an event that is already due
+ * due at once in the new base, puts COMPARE and SPECIAL on the new base and
+ * sets next_interupt from the new head. Without it an event due but not yet
+ * run when the game writes Count comes out a whole counter wrap ahead, and
+ * next_interupt stays on the old base: the combo's game switch zeroes Count
+ * with interrupts off and then polls AI_STATUS, so no VI or AI event ran
+ * until Count came round (a model of this queue, 2026-11-22). */
+int our64_count_write_due = 0;
+#endif
+
 void translate_event_queue(unsigned long base)
 {
   interupt_queue *aux;
@@ -275,15 +287,33 @@ void translate_event_queue(unsigned long base)
   remove_event(SPECIAL_INT);
   aux=q;
   while (aux != NULL) {
+#ifdef __WIIU__
+    unsigned long ahead = aux->count - Count;
+    if (our64_count_write_due && ahead >= 0x80000000)
+      ahead = 0;
+    aux->count = base + ahead;
+#else
     aux->count = (aux->count - Count)+base;
+#endif
     aux = aux->next;
   }
   /* Our64: next_vi is the VI event's count, moved with the queue: left on
    * the old base, each VI after the game wrote Count (Conker, Perfect Dark)
    * was due at once (a burst) or not for up to a counter wrap. */
+#ifdef __WIIU__
+  if (our64_count_write_due) {
+    unsigned long vi_ahead = next_vi - Count;
+    next_vi = base + (vi_ahead >= 0x80000000 ? 0 : vi_ahead);
+    Count = base; /* the caller sets it too: COMPARE and SPECIAL go on the new base */
+  } else
+#endif
   next_vi = (next_vi - Count) + base;
   add_interupt_event_count(COMPARE_INT, Compare);
   add_interupt_event_count(SPECIAL_INT, 0);
+#ifdef __WIIU__
+  if (our64_count_write_due && q != NULL)
+    next_interupt = q->count;
+#endif
 }
 
 // save the queue (for save states)

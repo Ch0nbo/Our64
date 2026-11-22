@@ -2038,6 +2038,13 @@ static int play_game(int index)
 		our64_full_code_check = !strncmp(fixname, "CASTLEVANIA", 11) ||
 		                        !strncmp(fixname, "DRACULA MOKUSHIROKU", 19);
 	}
+	/* The OoT + MM randomizer zeroes Count with interrupts off to switch games
+	 * (Happy Mask Shop), then polls AI_STATUS: an event due at that write
+	 * must stay due (Not64's interupt.c; GitHub issue 53). */
+	{
+		extern int our64_count_write_due;
+		our64_count_write_due = !strncmp(fixname, "OOT+MM COMBO", 12);
+	}
 	if (g_count_switch)
 		cpo = g_count_switch;
 	count_per_op = cpo ? cpo : 2;
