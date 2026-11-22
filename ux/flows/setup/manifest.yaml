@@ -190,9 +190,9 @@ screens:
     entered_by: "A on Games in settings"
     spec:
       shows:
-        - what: "ROM folder, with the folder in use as a full path (\"SD card: /wiiu/our64/roms\", \"USB drive <label>: /ROMs/N64\"), Fetch covers, Auto-Resume (On or Off) and Start-up ROM Category (All, Recent or Favorites) (2026-11-06; renamed from Start on by Zach)"
+        - what: "ROM folder, with the folder in use as a full path (\"SD card: /wiiu/our64/roms\", \"USB drive <label>: /ROMs/N64\"), Fetch covers, Auto-Resume (On or Off), Start-up ROM Category (All, Recent or Favorites) (2026-11-06; renamed from Start on by Zach) and Resolution (Native, 480p or 720p; 2026-11-22)"
           why: "Where the games come from is always visible; each setting shows its value"
-        - what: "Under the rows: \"Where we find your games\", \"Fetches box art from the internet. Requires Wi-Fi\", \"Saves where you stop and picks up there next time\" or \"The category shown when Our64 starts\""
+        - what: "Under the rows: \"Where we find your games\", \"Fetches box art from the internet. Requires Wi-Fi\", \"Saves where you stop and picks up there next time\", \"The category shown when Our64 starts\" or \"How sharp games are drawn on a TV, unless set in Game options\""
           why: "Fetch covers needs the internet: said before A"
         - what: "After a fetch, its result under the header (\"Fetched 6 covers.\", \"All games have covers.\", or a failure with OUR-0401, 0402, 0403 or 0205)"
           why: "The outcome stays visible after the progress screen closes"
@@ -207,6 +207,8 @@ screens:
           result: "On at once, nothing asked; written as \"Auto-resume = on\""
         - do: "A on Start-up ROM Category"
           result: "The Start-up ROM Category page opens"
+        - do: "A on Resolution"
+          result: "Game options' RESOLUTION page with Native, 480p, 720p, the one in use marked. 720p asks \"Use 720p by default? Many games slow down or stutter with it.\" first (Cancel focused). Written to config/settings.cfg as \"Resolution = native|480p|720p\"; header \"Resolution: <choice>\" (\", from the next start\" from the pause menu). Every game without its own Resolution in Game options draws at it from its next start"
       states:
         - "Opening this page reads no game: the reading is on the fetch screen"
         - "Auto-Resume Off: no resume point is read at launch or written (no pause, exit, power-down or in-game-save captures); a game starts fresh and running, not paused; in-game saves go to the SD at once"

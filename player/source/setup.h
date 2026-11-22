@@ -83,20 +83,24 @@ int  picture_legend(const picture_ui *p, int type, pause_key *keys, int max);
  * page: All, Recent or Favorites, A picks one and goes back. Match changed
  * ROMs (2026-11-15, off by default) switches with A: Fetch covers also looks
  * covers up by game code and title, so hacks and translations get the
- * original game's (Zach: a setting, not always on). ---- */
-enum { GAMES_FOLDER, GAMES_COVERS, GAMES_MATCH, GAMES_RESUME, GAMES_START, GAMES_ROWS };
+ * original game's (Zach: a setting, not always on). Resolution (2026-11-22,
+ * asked by players many times): Native, 480p or 720p for every game without
+ * its own in Game options, on a page of choices as Game options' own; 720p
+ * asks first with the same warning. Six rows sit as Game options' six. ---- */
+enum { GAMES_FOLDER, GAMES_COVERS, GAMES_MATCH, GAMES_RESUME, GAMES_START, GAMES_RES, GAMES_ROWS };
 typedef struct {
 	int row;
 	char folder[400];     /* "SD card: /wiiu/our64/roms", "USB drive OUR64 EXFAT: /ROMs/N64" (usbfs_folder_label) */
 	int auto_resume;      /* on: resume points written and loaded */
 	int start_on;         /* START_ (prompt.h) */
 	int match;            /* Match changed ROMs on */
+	int lines;            /* Resolution: 480 or 720, GAMEOPT_NATIVE (240); 480 as it opens */
 	int running, done, total; /* a fetch in progress: SETUP_FETCH */
 	int reading;          /* running, and done of total are headers read, not covers */
 	int touched;
 } games_ui;
 /* GACT_RESUME_OFF: ask, then turn it off; GACT_RESUME_ON: turn it on; GACT_START: the Start on page */
-enum { GACT_NONE, GACT_BACK, GACT_HOME, GACT_FOLDER, GACT_FETCH, GACT_STOP, GACT_RESUME_OFF, GACT_RESUME_ON, GACT_START, GACT_MATCH };
+enum { GACT_NONE, GACT_BACK, GACT_HOME, GACT_FOLDER, GACT_FETCH, GACT_STOP, GACT_RESUME_OFF, GACT_RESUME_ON, GACT_START, GACT_MATCH, GACT_RES };
 void games_open(games_ui *g, const char *folder, int auto_resume, int start_on, int match);
 int  games_event(games_ui *g, int event, int target);
 void games_reading(games_ui *g, int read, int total); /* the headers being read for the fetch */
@@ -107,7 +111,12 @@ void games_value(const games_ui *g, int row, char *out, unsigned size);
 const char *games_row_about(const games_ui *g);
 void games_fetch_step(const games_ui *g, char *out, unsigned size); /* under the bar: "Reading your games: 80 of 200", "12 of 40" */
 float games_fetch_progress(const games_ui *g);                    /* 0..1 */
+void games_row_rect(int row, int r[4]);         /* row == GAMES_ROWS: the about line's place */
 int  games_hit(int x, int y);                   /* row, or -1 */
+/* "Native", "480p", "720p" (Resolution's choices, in that order: res_pick), and back */
+const char *res_name(int lines);
+int  res_pick(int lines);
+int  res_lines(int pick);
 int  games_legend(const games_ui *g, int type, pause_key *keys, int max); /* running: HOME, Stop */
 
 /* ---- Settings > Update (2026-11-15): Our64 updates itself from its
@@ -229,7 +238,8 @@ int  start_legend(const start_ui *s, int type, pause_key *keys, int max);
  * (Zach: reachable while the game is loaded, and found by reading, not
  * remembered). Each row opens a page of choices with the one in use marked,
  * as Start-up ROM Category does (Zach: what people are used to), or asks.
- * Resolution: Native, 480p or 720p; 720p asks first with the warning and is never on
+ * Resolution: Default (Settings > Games > Resolution, named beside it:
+ * "Default (480p)"), Native, 480p or 720p; 720p asks first with the warning and is never on
  * unless the player chose it. Fixes (2026-11-13): Auto, or a retail game
  * whose fixes a ROM hack of it gets (fixes.h), from a list A to Z. Cover: the
  * fetched one, or an image picked with the folder finder. Delete: from Our
@@ -239,7 +249,8 @@ enum { OPT_RES, OPT_PICTURE, OPT_FIXES, OPT_COVER, OPT_RENAME, OPT_DELETE, OPT_R
 enum { COVER_NONE, COVER_FETCHED, COVER_CUSTOM };
 typedef struct {
 	int row;
-	int lines;        /* 480 or 720, GAMEOPT_NATIVE (240) for the game's own */
+	int lines;        /* the game's own: 480 or 720, GAMEOPT_NATIVE (240); GAMEOPT_DEFAULT (0): Settings' */
+	int default_lines; /* Settings > Games > Resolution, for "Default (480p)"; 480 as it opens */
 	int picture_set;  /* the game has picture settings of its own (Picture reads "Custom", else "Default") */
 	int cover;        /* COVER_ */
 	const char *fixes; /* the game picked in Fixes (its title), NULL: Auto */

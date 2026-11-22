@@ -1,5 +1,6 @@
 /* Our64 player: the screen mode prompt and its words (see prompt.h). */
 #include "prompt.h"
+#include "gameopt.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -55,6 +56,7 @@ int settings_parse(const char *text, our_settings *s)
 	s->cover_match = 0;
 	s->update_check = 1;
 	s->update_seen[0] = 0;
+	s->resolution = 480;
 	int recent_line = 0;
 	int result = SETTINGS_MISSING;
 	char line[1024]; /* a full Recent games line is up to 5 x 131 bytes */
@@ -133,6 +135,9 @@ int settings_parse(const char *text, our_settings *s)
 		} else if (!strcasecmp(k, "Update check")) {
 			if (!strcasecmp(v, "on") || !strcasecmp(v, "off"))
 				found = s->update_check = !strcasecmp(v, "on");
+		} else if (!strcasecmp(k, "Resolution")) {
+			if (!strcasecmp(v, "480p") || !strcasecmp(v, "720p") || !strcasecmp(v, "native"))
+				found = s->resolution = !strcasecmp(v, "720p") ? 720 : !strcasecmp(v, "native") ? GAMEOPT_NATIVE : 480;
 		} else if (!strcasecmp(k, "Update seen")) {
 			snprintf(s->update_seen, sizeof(s->update_seen), "%s", v);
 			found = 1;
@@ -204,14 +209,16 @@ int settings_format_all(char *out, unsigned size, const our_settings *s)
 	return snprintf(out, size, "# Our64 settings. Screen mode: TV only, TV + GamePad or GamePad only. "
 	                           "Picture: 4:3 or 16:9 stretched. Theme: Standard or Comrade. Our ROMs: Covers or List. "
 	                           "Filter: Off, Scanlines, CRT or CRT Curved. Auto-resume: on or off. "
-	                           "Start on: all, recent or favorites. Speed display, Match changed ROMs, Update check: on or off.\n"
+	                           "Start on: all, recent or favorites. Speed display, Match changed ROMs, Update check: on or off. "
+	                           "Resolution: native, 480p or 720p.\n"
 	                           "Screen mode = %s\nPicture = %s\nTheme = %s\nOur ROMs = %s\nShader = %s\nROM folder = %s\nROM drive = %s\nLast game = %s\nRecent games = %s\n"
-	                           "Rumble = %s, %s, %s, %s\nAuto-resume = %s\nStart on = %s\nSpeed display = %s\nMatch changed ROMs = %s\nUpdate check = %s\nUpdate seen = %s\n",
+	                           "Rumble = %s, %s, %s, %s\nAuto-resume = %s\nStart on = %s\nSpeed display = %s\nMatch changed ROMs = %s\nUpdate check = %s\nUpdate seen = %s\nResolution = %s\n",
 	                s->mode >= 0 ? mode_name(s->mode) : mode_name(MODE_BOTH), picture_name(s->picture), theme_name(s->theme), layout_name(s->layout), shader_name(s->shader), s->rom_folder, s->rom_drive, s->last_game,
 	                recent, s->rumble[0] ? "on" : "off", s->rumble[1] ? "on" : "off", s->rumble[2] ? "on" : "off",
 	                s->rumble[3] ? "on" : "off", s->auto_resume ? "on" : "off",
 	                g_start_key[s->start_on >= 0 && s->start_on < STARTS ? s->start_on : START_RECENT],
-	                s->speed ? "on" : "off", s->cover_match ? "on" : "off", s->update_check ? "on" : "off", s->update_seen);
+	                s->speed ? "on" : "off", s->cover_match ? "on" : "off", s->update_check ? "on" : "off", s->update_seen,
+	                s->resolution == 720 ? "720p" : s->resolution == GAMEOPT_NATIVE ? "native" : "480p");
 }
 
 int settings_parse_mode(const char *text)

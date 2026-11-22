@@ -1,6 +1,7 @@
 /* PC tests for player/source/setup.c: Our Settings, Our Controllers, Change
  * order and Edit buttons (ux/flows/setup; rulings in docs/ux/requirements/2026-10-16-setup.md). */
 #include "setup.h"
+#include "gameopt.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -926,13 +927,13 @@ static void games_taps_select_then_act(void)
 	games_ui g;
 	games_open(&g, "SD card: /wiiu/our64/roms", 1, START_RECENT, 0);
 	int r[4];
-	settings_main_rect(GAMES_COVERS, r);
+	games_row_rect(GAMES_COVERS, r);
 	const int t = games_hit(r[0] + 5, r[1] + 5);
 	CHECK(t == GAMES_COVERS && games_hit(5, 5) == -1);
 	CHECK(tap_games(&g, t) == GACT_NONE && g.row == GAMES_COVERS); /* a tap selects */
 	CHECK(tap_games(&g, t) == GACT_FETCH);                          /* a tap on the selected acts */
 	games_fetching(&g, 1, 3);
-	settings_main_rect(GAMES_FOLDER, r);
+	games_row_rect(GAMES_FOLDER, r);
 	CHECK(tap_games(&g, games_hit(r[0] + 5, r[1] + 5)) == GACT_NONE && g.row == GAMES_COVERS); /* not while it runs */
 }
 
@@ -942,16 +943,18 @@ static void auto_resume_and_start_on_rows(void)
 	games_ui g;
 	games_open(&g, "SD card: /wiiu/our64/roms", 1, START_RECENT, 0);
 	CHECK(!strcmp(games_row_name(GAMES_RESUME), "Auto-Resume") && !strcmp(games_row_name(GAMES_START), "Start-up ROM Category"));
-	CHECK(GAMES_MATCH == GAMES_COVERS + 1 && GAMES_RESUME == GAMES_MATCH + 1 && GAMES_START == GAMES_RESUME + 1 && GAMES_ROWS == 5);
+	CHECK(GAMES_MATCH == GAMES_COVERS + 1 && GAMES_RESUME == GAMES_MATCH + 1 && GAMES_START == GAMES_RESUME + 1 &&
+	      GAMES_RES == GAMES_START + 1 && GAMES_ROWS == 6);
 	char v[64];
 	games_value(&g, GAMES_RESUME, v, sizeof(v));
 	CHECK(!strcmp(v, "On"));
 	games_value(&g, GAMES_START, v, sizeof(v));
 	CHECK(!strcmp(v, "Recent"));
-	for (int i = 0; i < 5; i++)
+	for (int i = 0; i < 6; i++)
 		games_event(&g, PEV_DOWN, -1);
-	CHECK(g.row == GAMES_START); /* stops at the last row */
-	CHECK(!strcmp(games_row_about(&g), "The category shown when Our64 starts"));
+	CHECK(g.row == GAMES_RES); /* stops at the last row */
+	games_event(&g, PEV_UP, -1);
+	CHECK(g.row == GAMES_START && !strcmp(games_row_about(&g), "The category shown when Our64 starts"));
 	CHECK(games_event(&g, PEV_OK, -1) == GACT_START);
 	games_event(&g, PEV_UP, -1);
 	CHECK(g.row == GAMES_RESUME && !strcmp(games_row_about(&g), "Saves where you stop and picks up there next time"));
@@ -968,7 +971,7 @@ static void auto_resume_and_start_on_rows(void)
 	games_value(&g, GAMES_START, v, sizeof(v));
 	CHECK(!strcmp(v, "Favorites"));
 	int r[4];
-	settings_main_rect(GAMES_START, r);
+	games_row_rect(GAMES_START, r);
 	const int t = games_hit(r[0] + 5, r[1] + 5);
 	CHECK(t == GAMES_START && tap_games(&g, t) == GACT_NONE && tap_games(&g, t) == GACT_START);
 }
@@ -989,6 +992,74 @@ static void match_changed_roms_row(void)
 	games_open(&g, "SD card: /wiiu/our64/roms", 1, START_RECENT, 1);
 	games_value(&g, GAMES_MATCH, v, sizeof(v));
 	CHECK(!strcmp(v, "On"));
+}
+
+/* Resolution (2026-11-22): the last row, 480p until picked; A opens its page (the caller asks before 720p). */
+static void games_resolution_row(void)
+{
+	games_ui g;
+	games_open(&g, "SD card: /wiiu/our64/roms", 1, START_RECENT, 0);
+	CHECK(!strcmp(games_row_name(GAMES_RES), "Resolution") && g.lines == 480);
+	char v[64];
+	games_value(&g, GAMES_RES, v, sizeof(v));
+	CHECK(!strcmp(v, "480p"));
+	g.lines = 720;
+	games_value(&g, GAMES_RES, v, sizeof(v));
+	CHECK(!strcmp(v, "720p"));
+	g.lines = GAMEOPT_NATIVE;
+	games_value(&g, GAMES_RES, v, sizeof(v));
+	CHECK(!strcmp(v, "Native"));
+	g.row = GAMES_RES;
+	CHECK(games_event(&g, PEV_OK, -1) == GACT_RES);
+	CHECK(!strcmp(games_row_about(&g), "How sharp games are drawn on a TV, unless set in Game options"));
+	pause_key k[6];
+	CHECK(games_legend(&g, INPUT_PRO, k, 6) == 4 && !k[3].dim);
+	/* its page: Native, 480p, 720p */
+	for (int pick = 0; pick < 3; pick++)
+		CHECK(res_pick(res_lines(pick)) == pick);
+	CHECK(res_lines(0) == GAMEOPT_NATIVE && res_lines(1) == 480 && res_lines(2) == 720 && res_pick(0) == 1);
+	/* six rows, apart, the line under them above the legend; a tap on the last selects it, the next opens it */
+	int r[4], prev[4], under[4];
+	for (int row = 1; row < GAMES_ROWS; row++) {
+		games_row_rect(row - 1, prev);
+		games_row_rect(row, r);
+		CHECK(r[1] >= prev[1] + prev[3]);
+	}
+	games_row_rect(GAMES_ROWS, under);
+	CHECK(under[1] >= r[1] + r[3] && under[1] + 24 <= 420);
+	games_open(&g, "SD card: /wiiu/our64/roms", 1, START_RECENT, 0);
+	games_row_rect(GAMES_RES, r);
+	const int t = games_hit(r[0] + 5, r[1] + 5);
+	CHECK(t == GAMES_RES && tap_games(&g, t) == GACT_NONE && tap_games(&g, t) == GACT_RES);
+}
+
+/* Game options > Resolution follows Settings' until the game has its own (2026-11-22). */
+static void options_resolution_shows_the_default(void)
+{
+	options_ui o;
+	char v[64];
+	options_open(&o, GAMEOPT_DEFAULT, 0, COVER_NONE, 1, 0, 0);
+	CHECK(o.lines == GAMEOPT_DEFAULT && o.default_lines == 480);
+	options_value(&o, OPT_RES, v, sizeof(v));
+	CHECK(!strcmp(v, "Default (480p)"));
+	o.default_lines = 720;
+	options_value(&o, OPT_RES, v, sizeof(v));
+	CHECK(!strcmp(v, "Default (720p)"));
+	o.default_lines = GAMEOPT_NATIVE;
+	options_value(&o, OPT_RES, v, sizeof(v));
+	CHECK(!strcmp(v, "Default (Native)"));
+	options_open(&o, 480, 0, COVER_NONE, 1, 0, 0); /* its own 480p, whatever Settings' is */
+	o.default_lines = 720;
+	options_value(&o, OPT_RES, v, sizeof(v));
+	CHECK(!strcmp(v, "480p"));
+	options_open(&o, 720, 0, COVER_NONE, 1, 0, 0);
+	options_value(&o, OPT_RES, v, sizeof(v));
+	CHECK(!strcmp(v, "720p"));
+	options_open(&o, GAMEOPT_NATIVE, 0, COVER_NONE, 1, 0, 0);
+	options_value(&o, OPT_RES, v, sizeof(v));
+	CHECK(!strcmp(v, "Native"));
+	options_open(&o, 999, 0, COVER_NONE, 1, 0, 0);
+	CHECK(o.lines == GAMEOPT_DEFAULT);
 }
 
 static void start_on_picks_all_recent_or_favorites(void)
@@ -1209,6 +1280,8 @@ int main(void)
 	RUN(games_taps_select_then_act);
 	RUN(auto_resume_and_start_on_rows);
 	RUN(match_changed_roms_row);
+	RUN(games_resolution_row);
+	RUN(options_resolution_shows_the_default);
 	RUN(start_on_picks_all_recent_or_favorites);
 	RUN(browser_opens_drives_then_folders_and_uses_one);
 	RUN(browser_scrolls_long_lists);
