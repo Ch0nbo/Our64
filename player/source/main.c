@@ -2163,6 +2163,11 @@ static int play_game(int index)
 		                               !strncmp(fixname, "BATMAN OF THE FUTURE", 20) ||
 		                               !strncmp(fixname, "LT DUCK DODGERS", 15)
 		                           ? 2
+		                           /* Knife Edge - Nose Gunner ("KNIFE EDGE", every region): 3. At 2 the
+		                            * speed was right but play was choppy and uneven; at 3 it plays much
+		                            * better (Zach on the console, 2026-11-22). Every emulator runs it as
+		                            * if fast-forwarded. */
+		                           : !strncmp(fixname, "KNIFE EDGE", 10) ? 3
 		                           : 0;
 		if (g_floor_switch)
 			player_frame_floor((unsigned)g_floor_switch, "the frame-floor switch");
