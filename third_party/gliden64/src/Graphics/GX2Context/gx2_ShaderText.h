@@ -270,9 +270,14 @@ inline std::string fetchTexelFilter(const std::string & _ps, bool _all = false, 
 // (retail Master Quest keeps "THE LEGEND OF ZELDA"). "OOT+MM COMBO" is the
 // OoT + MM randomizer, OoT's code and scenes (GitHub issue 53): its MM half
 // gets them in place too, which nothing has tried on the console yet.
+// Paper Mario: the status bar (HP, FP, coins) was speckled on the console
+// only; a console GX2 Replay of 4 captured frames drew it clean with its
+// discards in place ("earlydiscard"), matching the PC (results/pmhud-replay-
+// 2026-11-22, d7; Zach, 2026-11-22). "MARIO STORY" is Japan's name.
 inline bool keepDiscardsInPlace(const char * _romName)
 {
 	return _romName != nullptr && (strstr(_romName, "THE LEGEND OF ZELDA") != nullptr ||
+		strstr(_romName, "PAPER MARIO") != nullptr || strstr(_romName, "MARIO STORY") != nullptr ||
 		strstr(_romName, "ZELDA MASTER QUEST") != nullptr || strstr(_romName, "OOT+MM COMBO") != nullptr ||
 		strstr(_romName, "Indiana Jones") != nullptr || strstr(_romName, "Battle for Naboo") != nullptr);
 }
