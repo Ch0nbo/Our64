@@ -2039,6 +2039,12 @@ static int play_game(int index)
 	 * console, 2026-11-12; 1.2.0 still lags). */
 	if (!strncmp(fixname, "NIGHTMARE CREATURES", 19))
 		cpo = 1;
+	/* Duck Dodgers: mupen64plus.ini's factor 1 runs it too fast; the speech
+	 * of the opening conversation overlapped at factor 1 and still at 2, and
+	 * stopped overlapping at factor 2 with a frame floor of 2 (below; Zach on
+	 * the console, 2026-11-22). */
+	if (!strncmp(fixname, "LT DUCK DODGERS", 15))
+		cpo = 2;
 	/* Castlevania and Legacy of Darkness ("CASTLEVANIA2") swap code overlays
 	 * at 0x0F000000 that begin with the same instructions: the recompiler
 	 * checks whole functions there (Wrappers.c), or the main thread runs an old
@@ -2150,8 +2156,12 @@ static int play_game(int index)
 	 * 30, "closer to how the game would behave on console"). The frame-floor
 	 * switch sets every game's floor while it is on the card. */
 	{
+		/* Duck Dodgers (USA, "LT DUCK DODGERS"): 2 as well, with factor 2
+		 * (above): its opening conversation's speech overlapped without it
+		 * (Zach on the console, 2026-11-22). */
 		const unsigned game_floor = !strncmp(fixname, "BATMAN BEYOND RETURN", 20) ||
-		                               !strncmp(fixname, "BATMAN OF THE FUTURE", 20)
+		                               !strncmp(fixname, "BATMAN OF THE FUTURE", 20) ||
+		                               !strncmp(fixname, "LT DUCK DODGERS", 15)
 		                           ? 2
 		                           : 0;
 		if (g_floor_switch)
