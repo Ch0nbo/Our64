@@ -312,8 +312,16 @@ inline bool keepDiscardsInPlace(const char * _romName)
 // Mario Party 2: characters, snowballs and ice slopes covered in speckles
 // (Ch0nbo/Our64 #50, the widescreen patch, which keeps the header name).
 // Mario Party 3 is confirmed fine without it (Zach, 2026-11-22): not here.
-// Batman Beyond: Return of the Joker needs it too (Zach on the console,
-// 2026-11-22). "BATMAN BEYOND RETURN" is its header name.
+// Whole texels from every texture (the debug word "fetchall", per game):
+// Batman Beyond: Return of the Joker had speckles on Batman; all highp moved
+// them onto the whole environment instead, whole texels cleared both (Zach on
+// the console, 2026-11-22). Not for every game: Castlevania's fire glow got
+// dark speckles with it (2026-11-08). "BATMAN BEYOND RETURN" is its header name.
+inline bool fetchAllTexels(const char * _romName)
+{
+	return _romName != nullptr && strstr(_romName, "BATMAN BEYOND") != nullptr;
+}
+
 inline bool allHighp(const char * _romName)
 {
 	return _romName != nullptr && (strstr(_romName, "Battle for Naboo") != nullptr ||
@@ -322,7 +330,7 @@ inline bool allHighp(const char * _romName)
 		strstr(_romName, "DRACULA MOKUSHIROKU") != nullptr || // the Castlevanias in Japan
 		strstr(_romName, "Kirby64") != nullptr || strstr(_romName, "Lode Runner 3D") != nullptr ||
 		strstr(_romName, "CONKER BFD") != nullptr || strstr(_romName, "SMASH BROTHERS") != nullptr ||
-		strstr(_romName, "MarioParty2") != nullptr || strstr(_romName, "BATMAN BEYOND") != nullptr);
+		strstr(_romName, "MarioParty2") != nullptr);
 }
 
 inline std::string highpEverywhere(std::string _ps)

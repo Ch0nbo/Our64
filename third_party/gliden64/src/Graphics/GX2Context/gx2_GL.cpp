@@ -824,7 +824,7 @@ void APIENTRY glLinkProgram(GLuint program)
 	if (our64_gx2_debug != nullptr && strstr(our64_gx2_debug, "highpdepth") != nullptr)
 		psText = highpDepth(psText);
 	if (our64_gx2_debug == nullptr || strstr(our64_gx2_debug, "samplerfilter") == nullptr)
-		psText = fetchTexelFilter(psText, our64_gx2_debug != nullptr && strstr(our64_gx2_debug, "fetchall") != nullptr,
+		psText = fetchTexelFilter(psText, (our64_gx2_debug != nullptr && strstr(our64_gx2_debug, "fetchall") != nullptr) || fetchAllTexels(RSP.fixname),
 			our64_gx2_debug == nullptr ? 4 : strstr(our64_gx2_debug, "fetchtex") ? 2 : strstr(our64_gx2_debug, "fetchsel") ? 1 :
 			strstr(our64_gx2_debug, "fetchedge") ? 0 : strstr(our64_gx2_debug, "fetchclamp") ? 3 : 4);
 	j->ps = early ? psText : deferDiscards(psText);
