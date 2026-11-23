@@ -2918,12 +2918,22 @@ int main(int argc, char **argv)
 	if (root) /* the earlier starts stay above this one's lines, about the last 10-20 games */
 		report_continue(48 * 1024);
 #else
-	if (root) { /* the previous run's log stays as player-log-prev.txt */
-		char now[256], prev[256];
-		snprintf(now, sizeof(now), "%s/player-log.txt", root);
-		snprintf(prev, sizeof(prev), "%s/player-log-prev.txt", root);
-		remove(prev);
-		rename(now, prev);
+	if (root) { /* the last 10 runs' logs stay: player-log-prev.txt (the run before), then -prev2 to -prev9 (Zach,
+	           * 2026-11-22: a console test batch is many launches, the logs are read after it) */
+		char from[256], to[256];
+		snprintf(to, sizeof(to), "%s/player-log-prev9.txt", root);
+		remove(to);
+		for (int n = 8; n >= 1; n--) {
+			if (n == 1)
+				snprintf(from, sizeof(from), "%s/player-log-prev.txt", root);
+			else
+				snprintf(from, sizeof(from), "%s/player-log-prev%d.txt", root, n);
+			snprintf(to, sizeof(to), "%s/player-log-prev%d.txt", root, n + 1);
+			rename(from, to);
+		}
+		snprintf(from, sizeof(from), "%s/player-log.txt", root);
+		snprintf(to, sizeof(to), "%s/player-log-prev.txt", root);
+		rename(from, to);
 	}
 #endif
 	crash_handlers_install();
