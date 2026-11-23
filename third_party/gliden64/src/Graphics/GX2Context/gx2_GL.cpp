@@ -819,6 +819,8 @@ void APIENTRY glLinkProgram(GLuint program)
 	const bool early = (our64_gx2_debug != nullptr && strstr(our64_gx2_debug, "earlydiscard") != nullptr) ||
 		keepDiscardsInPlace(RSP.fixname);
 	std::string psText = debugRewrite(*psSource);
+	if (lowpHighp(RSP.fixname) && (our64_gx2_debug == nullptr || strstr(our64_gx2_debug, "nogamehighp") == nullptr))
+		replaceAll(psText, "lowp ", "highp ");
 	if (allHighp(RSP.fixname) && (our64_gx2_debug == nullptr || strstr(our64_gx2_debug, "nogamehighp") == nullptr))
 		psText = highpEverywhere(psText);
 	if (our64_gx2_debug != nullptr && strstr(our64_gx2_debug, "highpdepth") != nullptr)

@@ -326,6 +326,18 @@ inline bool fetchAllTexels(const char * _romName)
 		strstr(_romName, "PAPER MARIO") != nullptr || strstr(_romName, "MARIO STORY") != nullptr);
 }
 
+// Every lowp value made highp (the debug word "hplow"; mediump stays), per
+// game. Paper Mario: its status bar (HP, FP, coins) was speckled on the
+// console only; a console GX2 Replay of the captured HUD drew it clean with
+// hplow (not with hpmed), and live play kept the whole-texel shadows clean
+// (Zach, 2026-11-22). Its discards in place also cleared the HUD but brought
+// the shadow speckles and texture flicker back. "MARIO STORY" is Japan's name.
+inline bool lowpHighp(const char * _romName)
+{
+	return _romName != nullptr && (strstr(_romName, "PAPER MARIO") != nullptr ||
+		strstr(_romName, "MARIO STORY") != nullptr);
+}
+
 inline bool allHighp(const char * _romName)
 {
 	return _romName != nullptr && (strstr(_romName, "Battle for Naboo") != nullptr ||
