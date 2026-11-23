@@ -2022,7 +2022,7 @@ public:
 		// at native resolution. The GPU uses the Bayer matrix for every mode.
 		const bool dither = config.generalEmulation.rdramImageDitheringMode != Config::BufferDitheringMode::bdmDisable &&
 			(config.generalEmulation.enableDitheringPattern == 0 || config.frameBufferEmulation.nativeResFactor != 1);
-		const bool ok = packLayout(*t, _w, _h, k, dither, _dst, "color");
+		const bool ok = packLayout(*t, _w, _h, k, dither, _dst, "color", subscreenRule());
 		restoreAfterClear();
 		return ok;
 	}
@@ -2232,15 +2232,20 @@ private:
 	}
 
 	// _src packed to N64 RGBA5551 into the buffer at _dst (see renderLayout).
-	bool packLayout(Texture & _src, u32 _w, u32 _h, u32 _k, bool _dither, void * _dst, const char * _what) {
+	struct PackProgram { GLuint name = 0; GLint dither = -1, swap = -1, layout = -1, target = -1; };
+
+	// _subscreen: with Paper Mario's rule for blue (packProgram); the self-test packs without it.
+	bool packLayout(Texture & _src, u32 _w, u32 _h, u32 _k, bool _dither, void * _dst, const char * _what,
+	                bool _subscreen = false) {
 		testPack16();
-		if (m_packFormat == GX2_SURFACE_FORMAT_INVALID || (m_packProgram == 0 && !createPackProgram()))
+		const PackProgram * pp = packProgram(_subscreen);
+		if (pp == nullptr)
 			return false;
 		Program * previous = currentProgram();
-		glUseProgram(m_packProgram);
-		glUniform1f(m_packDitherLocation, _dither ? 1.0f : 0.0f);
-		glUniform1f(m_packSwapLocation, m_packSwap ? 1.0f : 0.0f);
-		const bool ok = renderLayout(_src, _w, _w * _h, _k, m_packLayoutLocation, m_packTargetLocation, _dst, _what);
+		glUseProgram(pp->name);
+		glUniform1f(pp->dither, _dither ? 1.0f : 0.0f);
+		glUniform1f(pp->swap, m_packSwap ? 1.0f : 0.0f);
+		const bool ok = renderLayout(_src, _w, _w * _h, _k, pp->layout, pp->target, _dst, _what);
 		glUseProgram(previous != nullptr ? previous->name : 0);
 		return ok;
 	}
@@ -2487,7 +2492,8 @@ private:
 	const GX2Surface * pack16(Texture & _src) {
 		testPack16();
 		Program * previous = currentProgram();
-		if (m_packFormat == GX2_SURFACE_FORMAT_INVALID || (m_packProgram == 0 && !createPackProgram())) {
+		const PackProgram * pp = packProgram(subscreenRule());
+		if (pp == nullptr) {
 			glUseProgram(previous != nullptr ? previous->name : 0);
 			return nullptr;
 		}
@@ -2499,22 +2505,34 @@ private:
 			if (!m_packTarget.allocated)
 				return nullptr;
 		}
-		glUseProgram(m_packProgram);
+		glUseProgram(pp->name);
 		// GLideN64 dithers 16-bit RDRAM images unless the dithering pattern is on
 		// at native resolution. The GPU uses the Bayer matrix for every mode.
 		const bool dither = config.generalEmulation.rdramImageDitheringMode != Config::BufferDitheringMode::bdmDisable &&
 			(config.generalEmulation.enableDitheringPattern == 0 || config.frameBufferEmulation.nativeResFactor != 1);
-		glUniform1f(m_packDitherLocation, dither ? 1.0f : 0.0f);
-		glUniform1f(m_packSwapLocation, m_packSwap ? 1.0f : 0.0f);
-		glUniform4i(m_packLayoutLocation, 0, 0, 0, 0); // one texel a pixel
-		glUniform2f(m_packTargetLocation, f32(ss.width), f32(ss.height));
+		glUniform1f(pp->dither, dither ? 1.0f : 0.0f);
+		glUniform1f(pp->swap, m_packSwap ? 1.0f : 0.0f);
+		glUniform4i(pp->layout, 0, 0, 0, 0); // one texel a pixel
+		glUniform2f(pp->target, f32(ss.width), f32(ss.height));
 		drawCopy(*currentProgram(), _src, *colorBufferOf(m_packTarget));
 		glUseProgram(previous != nullptr ? previous->name : 0);
 		GX2Invalidate(GX2_INVALIDATE_MODE_COLOR_BUFFER, m_packTarget.tex.surface.image, m_packTarget.tex.surface.imageSize);
 		return &m_packTarget.tex.surface;
 	}
 
-	bool createPackProgram() {
+	// Paper Mario (hack_paper_mario_subscreen) packs with GLideN64's subscreen
+	// rule for blue, as _RGBAtoRGBA16 does on the CPU; other games never build
+	// that program.
+	static bool subscreenRule() { return (config.generalEmulation.hacks & hack_paper_mario_subscreen) != 0; }
+
+	const PackProgram * packProgram(bool _subscreen) {
+		PackProgram & pp = m_pack[_subscreen ? 1 : 0];
+		if (m_packFormat == GX2_SURFACE_FORMAT_INVALID || (pp.name == 0 && !createPackProgram(_subscreen, pp)))
+			return nullptr;
+		return &pp;
+	}
+
+	bool createPackProgram(bool _subscreen, PackProgram & _pp) {
 		// GLideN64's thresholdMapBayer, indexed [x & 3][y & 3].
 		std::string ps = "#version 330\nuniform sampler2D uTex0;\nuniform float uDither;\n"
 			"const float bayer[16] = float[16](-4.0, 2.0, -3.0, 4.0, 0.0, -2.0, 2.0, -1.0, -3.0, 3.0, -4.0, 3.0, 1.0, -1.0, 1.0, -2.0);\n";
@@ -2524,13 +2542,19 @@ private:
 			"  ivec2 s = sourcePixel(p);\n"
 			"  vec4 c = floor(texelFetch(uTex0, s, 0) * 255.0 + 0.5);\n"
 			"  ivec2 d = s & 3;\n"
-			"  float t = bayer[d.x * 4 + d.y] * uDither;\n"
-			"  ivec3 rgb = ivec3(floor(clamp(c.rgb + t, 0.0, 255.0) / 8.0));\n"
-			"  int v = (rgb.r << 11) | (rgb.g << 6) | (rgb.b << 1) | (c.a > 0.0 ? 1 : 0);\n";
+			"  float t = bayer[d.x * 4 + d.y] * uDither;\n";
+		if (_subscreen)
+			// Blue from 1 to 0xFB gains 4 after the dither, before the cut to 5 bits.
+			ps += "  vec3 e = clamp(c.rgb + t, 0.0, 255.0);\n"
+				"  e.b += (e.b > 0.0 && e.b <= 251.0) ? 4.0 : 0.0;\n"
+				"  ivec3 rgb = ivec3(floor(e / 8.0));\n";
+		else
+			ps += "  ivec3 rgb = ivec3(floor(clamp(c.rgb + t, 0.0, 255.0) / 8.0));\n";
+		ps += "  int v = (rgb.r << 11) | (rgb.g << 6) | (rgb.b << 1) | (c.a > 0.0 ? 1 : 0);\n";
 		ps += packEpilogue();
-		if (!linkPackProgram(ps, m_packProgram, m_packLayoutLocation, m_packTargetLocation, m_packSwapLocation))
+		if (!linkPackProgram(ps, _pp.name, _pp.layout, _pp.target, _pp.swap))
 			return false;
-		m_packDitherLocation = glGetUniformLocation(m_packProgram, "uDither");
+		_pp.dither = glGetUniformLocation(_pp.name, "uDither");
 		return true;
 	}
 
@@ -2880,8 +2904,8 @@ private:
 	bool m_packTested = false;
 	GX2SurfaceFormat m_packFormat = GX2_SURFACE_FORMAT_INVALID; // N64 RGBA5551 as a GX2 format
 	bool m_packSwap = false;
-	GLuint m_packProgram = 0;
-	GLint m_packDitherLocation = -1, m_packSwapLocation = -1, m_packLayoutLocation = -1, m_packTargetLocation = -1;
+	// The 16-bit pack programs: [0] plain, [1] with Paper Mario's subscreen rule (packProgram).
+	PackProgram m_pack[2];
 	Texture m_packTarget;
 	// Copies into N64 memory
 	GLuint m_depthPackProgram = 0, m_patternProgram = 0;

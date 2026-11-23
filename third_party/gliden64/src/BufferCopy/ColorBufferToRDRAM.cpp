@@ -224,8 +224,10 @@ void ColorBufferToRDRAM::_copy(u32 _startAddress, u32 _endAddress, bool _sync)
 	const u32 height = std::min(max_height, 1u + y1 - y0);
 
 	// Our64: a backend that converts 16-bit pixels on the GPU leaves only a copy here.
-	if (m_pCurFrameBuffer->m_size == G_IM_SIZ_16b && !gDP.m_subscreen &&
-			(config.generalEmulation.hacks & hack_paper_mario_subscreen) == 0) {
+	// Paper Mario's subscreen rule for blue (_RGBAtoRGBA16) is in the GX2 pack
+	// shader too: on the CPU its 320x240 copy took 10 ms of the graphics core's
+	// 15 a task on the console (#52).
+	if (m_pCurFrameBuffer->m_size == G_IM_SIZ_16b && !gDP.m_subscreen) {
 		// A whole-buffer asynchronous copy the GPU can write straight into
 		// RDRAM: nothing is copied here. The buffer counts as valid until the
 		// copies settle (FrameBuffer_SettleRdramCopies), where it takes its
