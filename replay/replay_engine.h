@@ -168,6 +168,9 @@ public:
 	}
 
 	const char *error() const { return m_error; }
+	// The VI shows this address instead (the GX2 replay's gx2-drawn switch:
+	// the buffer the task drew, not the one the capture's VI displayed).
+	void set_origin(unsigned origin) { m_regs[16 + 1] = origin; }
 
 private:
 	Plugin m_p = {};
