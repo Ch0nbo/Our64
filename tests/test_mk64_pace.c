@@ -92,7 +92,7 @@ static unsigned pace(unsigned vis)
 	unsigned last_end = 0, before = 0, ends = 0;
 	for (unsigned poll = 1; poll < 32 * 60 && ends < 10; poll++) {
 		const unsigned vi = poll / 32;
-		if (!mk64_held(vis, vi, last_end)) {
+		if (!pace_held(vis, vi, last_end)) {
 			before = last_end;
 			last_end = vi;
 			ends++;
@@ -110,9 +110,9 @@ static void frames_take_their_vis(void)
 
 static void the_vi_count_wraps(void)
 {
-	CHECK(mk64_held(3, 1, 0xFFFFFFFF));  /* 2 VIs after the end */
-	CHECK(!mk64_held(3, 2, 0xFFFFFFFF)); /* 3 */
-	CHECK(!mk64_held(0, 0, 0));
+	CHECK(pace_held(3, 1, 0xFFFFFFFF));  /* 2 VIs after the end */
+	CHECK(!pace_held(3, 2, 0xFFFFFFFF)); /* 3 */
+	CHECK(!pace_held(0, 0, 0));
 }
 
 int main(void)

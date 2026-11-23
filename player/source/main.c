@@ -31,6 +31,7 @@
 #include "report.h"
 #include "capture.h"
 #include "player.h"
+#include "frame_pace.h"
 #include "speed.h"
 #include "gameopt.h"
 #include "writer.h"
@@ -562,6 +563,7 @@ static int g_probe_overlap;        /* sd:/wiiu/our64/probe-overlap exists: no wa
 static int g_capture_at_start;     /* sd:/wiiu/our64/capture-at-start exists: a capture as each game starts or resets */
 static int g_tlb_links_switch;     /* sd:/wiiu/our64/tlb-links exists: every game links its TLB code */
 static int g_count_switch;         /* sd:/wiiu/our64/count-per-op holds 1-4: every game's counter factor */
+static int g_floor_switch;         /* sd:/wiiu/our64/frame-floor holds 1-6: every game's frame floor in VIs (frame_pace.h) */
 /* sd:/wiiu/our64/task-test holds up to 8 numbers: each game start takes the next (round robin) as its
  * graphics task cap in emulated ms, 0 none, -1 the CPU waits for every task (issue 28 test) */
 static int g_task_test[8], g_task_test_n, g_task_test_run;
@@ -1501,7 +1503,7 @@ static void crash_handlers_install(void)
 
 
 /* Switches on the SD card for testing: sd:/wiiu/our64/threads.txt,
- * interpreter, sync-gfx, no-jr-cache, capture-at-start, tlb-links, count-per-op. */
+ * interpreter, sync-gfx, no-jr-cache, capture-at-start, tlb-links, count-per-op, frame-floor. */
 static void read_test_switches(const char *root)
 {
 	char path[256];
@@ -1605,6 +1607,15 @@ static void read_test_switches(const char *root)
 		if (fscanf(f, "%d", &g_count_switch) != 1 || g_count_switch < 1 || g_count_switch > 4)
 			g_count_switch = 0;
 		fclose(f);
+	}
+	snprintf(path, sizeof(path), "%s/frame-floor", root);
+	g_floor_switch = 0;
+	if ((f = fopen(path, "r"))) {
+		if (fscanf(f, "%d", &g_floor_switch) != 1 || g_floor_switch < 1 || g_floor_switch > FLOOR_MAX_VIS)
+			g_floor_switch = 0;
+		fclose(f);
+		if (!g_floor_switch)
+			report_line("PACE: sd:/wiiu/our64/frame-floor holds no number from 1 to %d: no floor from it", FLOOR_MAX_VIS);
 	}
 }
 
@@ -2133,6 +2144,21 @@ static int play_game(int index)
 	 * gTickSpeed VIs a frame on the N64, its RDP's time (mk64_pace.h). Every
 	 * region is "MARIOKART64"; plugins.c checks the build's code first. */
 	player_mk64_pace(!strncmp(fixname, "MARIOKART64", 11));
+	/* Batman Beyond: Return of the Joker (Europe: Batman of the Future) drew
+	 * a frame in two VIs on the N64, menus too: 30 frames a second. Every
+	 * emulator runs it at 60, double speed (tasvideos.org/10288S caps it at
+	 * 30, "closer to how the game would behave on console"). The frame-floor
+	 * switch sets every game's floor while it is on the card. */
+	{
+		const unsigned game_floor = !strncmp(fixname, "BATMAN BEYOND RETURN", 20) ||
+		                               !strncmp(fixname, "BATMAN OF THE FUTURE", 20)
+		                           ? 2
+		                           : 0;
+		if (g_floor_switch)
+			player_frame_floor((unsigned)g_floor_switch, "the frame-floor switch");
+		else
+			player_frame_floor(game_floor, "this game's: the N64's RDP took that long");
+	}
 	/* Pokemon Stadium (not 2: "POKEMON STADIUM 2") hands the AI each buffer and
 	 * goes on mixing into it while it plays: taken whole, every one of 2267
 	 * buffers had changed after it was taken and each buffer's edge jumped
