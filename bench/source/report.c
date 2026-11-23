@@ -156,7 +156,20 @@ static char g_save_buf[sizeof(g_buf)];
 static OSMutex g_save_lock;
 static bool g_save_lock_ready;
 
-bool report_save(void)
+/* While a save runs: when it took the save lock and on which core (0: none).
+ * Set and cleared under the save lock; read without it. */
+static volatile OSTime g_save_since;
+static volatile uint32_t g_save_core;
+
+uint32_t report_save_busy_ms(uint32_t *core)
+{
+	const OSTime since = g_save_since;
+	if (core)
+		*core = g_save_core;
+	return since ? (uint32_t)OSTicksToMilliseconds(OSGetSystemTime() - since) : 0;
+}
+
+static bool save(bool _try)
 {
 	if (!report_sd_root())
 		return false;
@@ -166,7 +179,14 @@ bool report_save(void)
 		g_save_lock_ready = true;
 	}
 	OSUnlockMutex(&g_lock);
-	OSLockMutex(&g_save_lock);
+	if (_try) {
+		if (!OSTryLockMutex(&g_save_lock))
+			return false;
+	} else {
+		OSLockMutex(&g_save_lock);
+	}
+	g_save_core = OSGetCoreId();
+	g_save_since = OSGetSystemTime();
 	lock();
 	size_t len = g_len;
 	size_t from = g_saved_len && g_saved_len <= len ? g_saved_len : 0;
@@ -194,12 +214,19 @@ bool report_save(void)
 		g_append = true;
 	}
 	OSUnlockMutex(&g_lock);
+	g_save_since = 0;
 	OSUnlockMutex(&g_save_lock);
 	double ms = OSTicksToMicroseconds(OSGetSystemTime() - t0) / 1e3;
 	if (ms > 100) /* in the next save: a slow card holds up the thread that saves the log */
 		report_line("LOG: %s %u KB of this log took %.0f ms", from ? "appending" : "writing", (unsigned)((len - from) / 1024), ms);
 	return f != NULL || len == from;
 }
+
+bool report_save(void) { return save(false); }
+
+/* The same, unless another thread's save holds the save lock: then nothing
+ * waits and it returns false. For a thread that must not stop (the watchdog). */
+bool report_try_save(void) { return save(true); }
 
 /* One file across starts: what earlier starts wrote stays, the oldest starts
  * dropped whole (at a line beginning "Our64 ") once the file passes _keep

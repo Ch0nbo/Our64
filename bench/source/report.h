@@ -9,6 +9,8 @@
 
 void report_line(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 bool report_save(void);
+bool report_try_save(void); /* report_save, unless another save holds the lock: false then, without waiting */
+uint32_t report_save_busy_ms(uint32_t *core); /* how long the save under way has held the save lock (0: none), and its core */
 void report_continue(size_t keep); /* one file across starts, the oldest dropped past keep bytes */
 void report_restart(void); /* saves, then empties the buffer; later saves append to the file (the sweep: no 256 KB cap) */
 const char *report_sd_root(void); /* "<sd mount>/wiiu/our64", or NULL when no SD */

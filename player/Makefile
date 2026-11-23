@@ -76,7 +76,7 @@ OFILES		:=	$(addprefix $(BUILD)/not64/,$(NOT64_SRC:.c=.o)) \
 			$(BUILD)/source/prompt.o $(BUILD)/source/notices.o $(BUILD)/source/ui_wiiu.o $(BUILD)/source/tv_pass.o $(BUILD)/source/ui_draw.o $(BUILD)/source/theme.o $(BUILD)/source/pause.o $(BUILD)/source/pause_wiiu.o \
 			$(BUILD)/source/library.o $(BUILD)/source/library_wiiu.o $(BUILD)/source/setup.o $(BUILD)/source/setup_wiiu.o $(BUILD)/source/gamedb.o $(BUILD)/source/covertitles.o $(BUILD)/source/covertitles_find.o $(BUILD)/source/covercodes.o $(BUILD)/source/covers.o $(BUILD)/source/covers_wiiu.o $(BUILD)/source/gameopt.o $(BUILD)/source/fixes.o $(BUILD)/source/keyboard_wiiu.o \
 			$(BUILD)/source/update.o $(BUILD)/source/update_wiiu.o $(BUILD)/cacert_pem.o \
-			$(BUILD)/source/tpak.o $(BUILD)/source/tpak_wiiu.o $(BUILD)/source/mocha_wiiu.o $(BUILD)/source/usbfs.o $(BUILD)/source/usbfs_wiiu.o $(BUILD)/source/cpuprof.o $(BUILD)/minilzo.o $(BUILD)/cxd4.o $(BUILD)/source/gb_tower_hle.o \
+			$(BUILD)/source/tpak.o $(BUILD)/source/tpak_wiiu.o $(BUILD)/source/mocha_wiiu.o $(BUILD)/source/usbfs.o $(BUILD)/source/usbfs_wiiu.o $(BUILD)/source/cpuprof.o $(BUILD)/source/blackbox.o $(BUILD)/minilzo.o $(BUILD)/cxd4.o $(BUILD)/source/gb_tower_hle.o \
 			$(BUILD)/replay/core_wiiu.o \
 			$(addprefix $(BUILD)/gliden64/,$(GLIDEN64_CORE:.cpp=.o) $(GLIDEN64_C:.c=.o))
 
@@ -105,6 +105,10 @@ GCFLAGS		:=	$(GCOMMON) -std=gnu11 -w
 CXXFLAGS	:=	$(GCOMMON) -std=gnu++17 -w
 
 LDFLAGS		:=	-g $(MACHDEP) $(RPXSPECS) -Wl,-Map,$(BUILD)/$(TARGET).map -Wl,--wrap=doRspCycles -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free
+# Dev build: who holds malloc's lock and since when (alloc_stats.c, for the black box).
+ifneq ($(RELEASE),1)
+LDFLAGS		+=	-Wl,--wrap=__malloc_lock,--wrap=__malloc_unlock
+endif
 LIBPATHS	:=	-L$(CAFEGLSL)/lib $(foreach dir,$(PORTLIBS) $(WUT_ROOT),-L$(dir)/lib)
 LIBS		:=	-lcafeglsl -lturbojpeg -lfreetype -lpng16 -lbz2 -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz -lwut -lm -lstdc++
 LIBGUI_FLAGS	:=	-g -O2 -ffunction-sections $(MACHDEP) -D__WIIU__ -D__WUT__ -DOUR64 -std=gnu++17 -w \

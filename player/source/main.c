@@ -603,6 +603,53 @@ double player_ahead_us(void)
 static int g_writer_ok; /* the SD writer thread runs: saves and autosaves work */
 static void save_log(void) { report_save(); }
 
+#ifndef OUR64_RELEASE
+/* Dev build: how much memory is left to take, each 10 s (stats) and in the
+ * black box. wut's newlib heap (malloc, and MEMAllocFromDefaultHeap, so every
+ * GX2 surface) grows by sbrk inside one block that took all of MEM2's free
+ * space at start; the limit is that block's size. What MEM2's own heap still
+ * has and MEM1's are what system code that allocates there directly finds. */
+#include <coreinit/memheap.h>
+#include <coreinit/memexpheap.h>
+#include <coreinit/memfrmheap.h>
+extern char *__malloc_sbrk_base;                 /* newlib: the first sbrk */
+extern unsigned long __malloc_max_sbrked_mem;    /* newlib: the most ever taken by sbrk */
+extern struct mallinfo __malloc_current_mallinfo; /* newlib: .arena is kept current, without the lock */
+extern volatile unsigned our64_gx2_surf_made, our64_gx2_surf_failed, our64_gx2_surf_last_fail_bytes;
+extern volatile unsigned long long our64_gx2_surf_bytes;
+static uint32_t g_sbrk_limit; /* bytes; 0 until found */
+static volatile unsigned g_bb_inuse_kb, g_bb_free_kb, g_bb_mem2_kb, g_bb_mem1_kb; /* the last 10 s stats' readings */
+
+static void find_sbrk_block(void *block, MEMHeapHandle heap, void *ctx)
+{
+	(void)ctx;
+	const uintptr_t b = (uintptr_t)block, base = (uintptr_t)__malloc_sbrk_base;
+	const uint32_t size = MEMGetSizeForMBlockExpHeap(block);
+	if (base >= b && base < b + size)
+		g_sbrk_limit = size - (uint32_t)(base - b);
+}
+
+static void memory_headroom(unsigned inuse, unsigned arena, unsigned fordblks)
+{
+	const MEMHeapHandle mem2 = MEMGetBaseHeapHandle(MEM_BASE_HEAP_MEM2), mem1 = MEMGetBaseHeapHandle(MEM_BASE_HEAP_MEM1);
+	if (!g_sbrk_limit && __malloc_sbrk_base != (char *)-1 && mem2)
+		MEMVisitAllocatedForExpHeap(mem2, find_sbrk_block, NULL);
+	const unsigned mem2_free = mem2 ? MEMGetTotalFreeSizeForExpHeap(mem2) / 1024 : 0;
+	const unsigned mem2_big = mem2 ? MEMGetAllocatableSizeForExpHeapEx(mem2, 4) / 1024 : 0;
+	const unsigned mem1_free = mem1 ? MEMGetAllocatableSizeForFrmHeapEx(mem1, 4) / 1024 : 0;
+	g_bb_inuse_kb = inuse / 1024;
+	g_bb_free_kb = fordblks / 1024;
+	g_bb_mem2_kb = mem2_free;
+	g_bb_mem1_kb = mem1_free;
+	const unsigned limit_kb = g_sbrk_limit / 1024, arena_kb = arena / 1024;
+	report_line("  memory left: heap limit %u KB, taken %u KB (most %u KB), %u KB left to take and %u KB free inside; "
+	            "MEM2 heap %u KB free (largest %u KB); MEM1 %u KB; GX2 surfaces made %u (%u MB), %u found no memory (last %u bytes)",
+	            limit_kb, arena_kb, (unsigned)(__malloc_max_sbrked_mem / 1024), limit_kb > arena_kb ? limit_kb - arena_kb : 0,
+	            fordblks / 1024, mem2_free, mem2_big, mem1_free, our64_gx2_surf_made,
+	            (unsigned)(our64_gx2_surf_bytes >> 20), our64_gx2_surf_failed, our64_gx2_surf_last_fail_bytes);
+}
+#endif
+
 /* The frame check between two readings (video.cpp g_vi_marks): did the TV
  * show every emulated VI for one vsync, as the N64 would? */
 static video_stats_t g_fc_window, g_fc_game; /* at the last stats line; at the game's start */
@@ -745,6 +792,9 @@ static void stats(double t)
 		            our64_jit_cache_bytes() / 1024,
 		            our64_jit_cache_funcs(), live, slots, our64_heap_allocs - allocs0, our64_heap_failures, free_kb, pieces,
 		            our64_jit_releases - releases0, our64_jit_released - released0, our64_lru_resets);
+#ifndef OUR64_RELEASE
+		memory_headroom((unsigned)mi.uordblks, (unsigned)mi.arena, (unsigned)mi.fordblks);
+#endif
 		allocs0 = our64_heap_allocs;
 		releases0 = our64_jit_releases;
 		released0 = our64_jit_released;
@@ -1150,6 +1200,20 @@ static void probes_start(void)
  * going and which stops. Harvest Moon 64 slowed for 10 s and then everything
  * stopped, the watchdog and the FTP server too, with nothing logged
  * (2026-11-10). Below 40 VIs in a second, where the CPU and audio threads are. */
+static volatile unsigned g_hb_count;   /* heartbeats finished (black box) */
+static volatile OSTime g_hb_start_t, g_hb_end_t; /* when the last one began and ended */
+extern volatile OSThread *our64_ml_owner; /* alloc_stats.c: malloc's lock, its holder and since when */
+extern volatile unsigned our64_ml_core, our64_ml_lr;
+extern volatile OSTime our64_ml_since;
+/* How long another thread has held malloc's lock (0: nobody, or this thread). */
+static unsigned malloc_lock_held_ms(void)
+{
+	const OSTime since = our64_ml_since;
+	if (!since || our64_ml_owner == (volatile OSThread *)OSGetCurrentThread())
+		return 0;
+	return (unsigned)OSTicksToMilliseconds(OSGetSystemTime() - since);
+}
+
 static void heartbeat(void)
 {
 	static uint32_t vis;
@@ -1222,6 +1286,17 @@ static void heartbeat(void)
 	 * of its last seconds, nor a watchdog line in the 2 minutes after (Harvest
 	 * Moon 64, 2026-11-14). Saved before the heap is read (mallinfo takes
 	 * malloc's lock, which a stuck thread may hold) and again after. */
+	/* The watchdog must never wait here: its 5 s check that shows a crash's
+	 * text comes after this, and a save that waits on another thread's save
+	 * (the save lock) or on malloc's lock (fopen, mallinfo) stopped it for good,
+	 * with nothing more on the card (the freezes of 2026-11-19 and 11-22 fit
+	 * that). So these saves are skipped while either is held, and say so. They
+	 * go to the SD writer on core 0, not from here on core 2: SD jobs on core 2
+	 * froze the console about once in 540 (Harvest Moon 64, 2026-11-10), and
+	 * the second in which the pause menu closes is often a slow one, so a
+	 * resume from HOME often made one (OoTMM froze within 10 s of a resume,
+	 * 2026-11-22; whether that second was slow is not in its log).
+	 * The black box (blackbox.c) covers a writer that is stuck. */
 	static unsigned slow_saves;
 	if (!g_paused && dv < 40 && slow_saves < 300) {
 		slow_saves++;
@@ -1229,11 +1304,87 @@ static void heartbeat(void)
 		player_core_state(state, sizeof(state));
 		report_line("  SLOW: graphics core passed %s:%d last (command type %u); %s", (const char *)our64_at_file,
 		            our64_at_line, cmd, state);
-		report_save();
-		struct mallinfo mi = mallinfo();
-		report_line("  SLOW: heap %u KB in use of %u KB taken from the system, %u KB free in it",
-		            (unsigned)(mi.uordblks / 1024), (unsigned)(mi.arena / 1024), (unsigned)(mi.fordblks / 1024));
-		report_save();
+		const unsigned ml = malloc_lock_held_ms();
+		uint32_t save_core = 0;
+		const uint32_t save_ms = report_save_busy_ms(&save_core);
+		if (ml > 200 || save_ms > 200) {
+			report_line("  SLOW: not saved: malloc's lock held %u ms (core %u, called from %08X), a log save under way %u ms (core %u)",
+			            ml, ml ? our64_ml_core : 0, ml ? our64_ml_lr : 0, (unsigned)save_ms, (unsigned)save_core);
+		} else {
+			struct mallinfo mi = mallinfo();
+			report_line("  SLOW: heap %u KB in use of %u KB taken from the system, %u KB free in it",
+			            (unsigned)(mi.uordblks / 1024), (unsigned)(mi.arena / 1024), (unsigned)(mi.fordblks / 1024));
+			if (g_writer_ok)
+				writer_post(WRITER_LOG, save_log);
+			else
+				report_try_save();
+		}
+	}
+}
+
+/* The black box's record (blackbox.c), once a second on core 0: only reads,
+ * integers, no lock taken and no allocation, so it is written whatever else
+ * waits. "-" for a field that does not apply. */
+static unsigned ms_since(OSTime t) { return t ? (unsigned)OSTicksToMilliseconds(OSGetSystemTime() - t) : 0; }
+static int thread_brief(char *out, unsigned size, const char *what, const OSThread *t)
+{
+	if (!t)
+		return snprintf(out, size, " | %s -", what);
+	const OSThreadState st = t->state;
+	if (st & OS_THREAD_STATE_RUNNING)
+		return snprintf(out, size, " | %s running", what);
+	return snprintf(out, size, " | %s %s pc %08X lr %08X", what, st & OS_THREAD_STATE_READY ? "ready" : "waiting",
+	                (unsigned)t->context.srr0, (unsigned)t->context.lr);
+}
+void player_blackbox_line(char *out, unsigned size, unsigned seq)
+{
+	extern double audio_task_running_s(void);
+	extern unsigned our64_tex_cache_count, our64_tex_cache_kb;
+	extern unsigned our64_jit_cache_bytes(void);
+	int n = snprintf(out, size, "BB %u at %u ms: VI %u%s%s", seq, (unsigned)OSTicksToMilliseconds(OSGetSystemTime()),
+	                 (unsigned)g_bench.vis, g_paused ? " paused" : "", g_running ? "" : " no game");
+	/* the heartbeat (watchdog thread, core 2): how many, since the last ended, and one under way */
+	const OSTime hs = g_hb_start_t, he = g_hb_end_t;
+	n += snprintf(out + n, size - n, " | HB %u, %u ms ago%s", g_hb_count, ms_since(he), hs > he ? ", one under way" : "");
+	if (hs > he && ms_since(hs) > 1500)
+		n += snprintf(out + n, size - n, " for %u ms", ms_since(hs));
+	if (n < (int)size)
+		n += thread_brief(out + n, size - n, "watchdog", &g_watch_thread);
+	if (n < (int)size)
+		n += thread_brief(out + n, size - n, "CPU", g_emu_thread);
+	unsigned cmd = 0;
+	const double busy = video_busy_s(&cmd);
+	const char *f = (const char *)our64_at_file, *b = f ? strrchr(f, '/') : NULL;
+	if (n < (int)size)
+		n += snprintf(out + n, size - n, " | graphics core %u ms in a command (type %u), at %s:%d; GPU submitted %llu done %llu",
+		              (unsigned)(busy * 1e3), cmd, b ? b + 1 : (f ? f : "-"), our64_at_line,
+		              (unsigned long long)GX2GetLastSubmittedTimeStamp(), (unsigned long long)GX2GetRetiredTimeStamp());
+	uint32_t save_core = 0;
+	const uint32_t save_ms = report_save_busy_ms(&save_core);
+	const OSTime ml = our64_ml_since;
+	const OSThread *owner = (const OSThread *)our64_ml_owner;
+	const char *oname = ml && owner ? OSGetThreadName((OSThread *)owner) : NULL;
+	if (n < (int)size)
+		n += snprintf(out + n, size - n, " | audio task %u ms; writer slot %d for %u ms; log save %u ms (core %u)",
+		              (unsigned)(audio_task_running_s() * 1e3), writer_job_slot(), (unsigned)writer_job_ms(),
+		              (unsigned)save_ms, (unsigned)save_core);
+	if (n < (int)size)
+		n += snprintf(out + n, size - n, " | malloc lock %u ms, core %u, %s, from %08X", ms_since(ml),
+		              ml ? our64_ml_core : 0, ml ? (oname ? oname : "?") : "-", ml ? our64_ml_lr : 0);
+	const unsigned limit_kb = g_sbrk_limit / 1024, arena_kb = (unsigned)(__malloc_current_mallinfo.arena / 1024);
+	if (n < (int)size)
+		n += snprintf(out + n, size - n, " | heap taken %u KB of %u KB (in use %u KB, free inside %u KB at the last stats); "
+		              "MEM2 %u KB, MEM1 %u KB; textures %u, %u KB; GX2 surfaces %u, %u failed; code %u KB",
+		              arena_kb, limit_kb, g_bb_inuse_kb, g_bb_free_kb, g_bb_mem2_kb, g_bb_mem1_kb, our64_tex_cache_count,
+		              our64_tex_cache_kb, our64_gx2_surf_made, our64_gx2_surf_failed, our64_jit_cache_bytes() / 1024);
+	if (n < (int)size)
+		n += snprintf(out + n, size - n, " | spin us %u %u %u", (unsigned)g_probe_us[0], (unsigned)g_probe_us[1],
+		              (unsigned)g_probe_us[2]);
+	/* a crash whose report is under way (crash_after): its first line, in case nothing else reaches the card */
+	if (g_crash_t && n < (int)size) {
+		const char *nl = strchr(g_crash_text, '\n');
+		const int len = nl ? (int)(nl - g_crash_text) : (int)strlen(g_crash_text);
+		snprintf(out + n, size - n, " | crash %u ms ago: %.*s", ms_since(g_crash_t), len < 300 ? len : 300, g_crash_text);
 	}
 }
 #endif
@@ -1274,10 +1425,17 @@ static int watchdog(int argc, const char **argv)
 			report_save();
 		}
 #ifndef OUR64_RELEASE
+		/* The crash check below, first too: the heartbeat logs and saves, and
+		 * a crash's report may hold what those wait on (see heartbeat). */
+		if (g_crash_t && OSGetSystemTime() - g_crash_t > OSSecondsToTicks(5))
+			OSFatal(g_crash_text);
 		{
 			const OSTime hb_t0 = OSGetSystemTime();
+			g_hb_start_t = hb_t0;
 			heartbeat();
-			g_hb_us = (uint32_t)OSTicksToMicroseconds(OSGetSystemTime() - hb_t0);
+			g_hb_end_t = OSGetSystemTime();
+			g_hb_count++;
+			g_hb_us = (uint32_t)OSTicksToMicroseconds(g_hb_end_t - hb_t0);
 		}
 #endif
 		if (++tick % 5)
@@ -2978,6 +3136,12 @@ int main(int argc, char **argv)
 	}
 #endif
 	crash_handlers_install();
+#ifndef OUR64_RELEASE
+	{
+		extern void blackbox_start(const char *root);
+		blackbox_start(root);
+	}
+#endif
 	uint32_t core = OSGetCodegenCore();
 	/* Cemu gives code generation core 0: graphics then go to core 2, so Our64's screens can be checked there. */
 	unsigned gfx_core = core == GRAPHICS_CORE ? 2 : GRAPHICS_CORE;
@@ -3044,6 +3208,12 @@ int main(int argc, char **argv)
 		updater_finish();
 	}
 	usbfs_stop(); /* every thread that read a USB file is done */
+#ifndef OUR64_RELEASE
+	{
+		extern void blackbox_stop(void);
+		blackbox_stop();
+	}
+#endif
 	audio_stop();
 	report_save();
 

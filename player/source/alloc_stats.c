@@ -52,3 +52,43 @@ void __wrap_free(void *ptr)
 	__real_free(ptr);
 	count(t);
 }
+
+#ifndef OUR64_RELEASE
+/* Dev build only (the Makefile wraps __malloc_lock and __malloc_unlock when
+ * RELEASE is not 1): who holds newlib's malloc lock and since when, for the
+ * black box (blackbox.c). Every malloc, free, memalign (MEMAllocFromDefaultHeap,
+ * so every GX2 surface), mallinfo and fopen takes this one lock; a thread that
+ * stops inside it stops every thread that allocates, the watchdog's saves too.
+ * The lock is recursive: the fields are set on the first take and cleared on
+ * the last release, by the holder only, so a reader sees a holder or none. */
+#include <coreinit/thread.h>
+struct _reent;
+void __real___malloc_lock(struct _reent *r);
+void __real___malloc_unlock(struct _reent *r);
+
+volatile OSThread *our64_ml_owner;
+volatile unsigned our64_ml_core, our64_ml_lr, our64_ml_depth;
+volatile OSTime our64_ml_since; /* 0: nobody holds it */
+
+void __wrap___malloc_lock(struct _reent *r)
+{
+	__real___malloc_lock(r);
+	if (our64_ml_depth++ == 0) {
+		our64_ml_owner = OSGetCurrentThread();
+		our64_ml_core = OSGetCoreId();
+		/* the caller of malloc (or memalign, free, ...): level 0 is newlib's own */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wframe-address"
+		our64_ml_lr = (unsigned)(uintptr_t)__builtin_return_address(1); /* PPC: read off the back chain, which every frame has */
+#pragma GCC diagnostic pop
+		our64_ml_since = OSGetSystemTime();
+	}
+}
+
+void __wrap___malloc_unlock(struct _reent *r)
+{
+	if (our64_ml_depth && --our64_ml_depth == 0)
+		our64_ml_since = 0;
+	__real___malloc_unlock(r);
+}
+#endif

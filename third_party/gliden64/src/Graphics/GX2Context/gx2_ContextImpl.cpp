@@ -72,6 +72,11 @@ void (*our64_gx2_present)(GX2ColorBuffer * _screen) = nullptr;
 void (*our64_gx2_shader_progress)(unsigned _done, unsigned _total) = nullptr;
 // Time spent waiting for the GPU at frame ends (microseconds), for the player's log.
 extern "C" volatile double our64_gx2_frame_wait_us = 0;
+// Our64's freeze hunt (2026-11-23): GX2 surfaces made for GLideN64 (textures,
+// depth buffers) and how many found no memory, for the player's 10 s stats and
+// black box. Counters only; nothing changes what is drawn.
+extern "C" { volatile unsigned our64_gx2_surf_made, our64_gx2_surf_failed, our64_gx2_surf_last_fail_bytes; }
+extern "C" { volatile unsigned long long our64_gx2_surf_bytes; }
 // In wut's import library but not its headers: the GPU writes its clock to
 // the address once all earlier work is done.
 extern "C" void GX2SampleBottomGPUCycle(uint64_t * _sample);
@@ -1599,6 +1604,12 @@ private:
 		// image frees them too.
 		const u32 bytes = textureBytes(tex.surface);
 		tex.surface.image = MEMAllocFromDefaultHeapEx(bytes, tex.surface.alignment);
+		our64_gx2_surf_made++;
+		our64_gx2_surf_bytes += bytes;
+		if (tex.surface.image == nullptr) {
+			our64_gx2_surf_failed++;
+			our64_gx2_surf_last_fail_bytes = bytes;
+		}
 		if (tex.surface.image == nullptr)
 			gx2::log("CHECK: out of memory for a %ux%u texture (%u bytes)\n", _width, _height, bytes);
 		else if (_mips > 1)
@@ -1637,6 +1648,12 @@ private:
 		if (_width == 0 || _height == 0 || _width > 8192 || _height > 8192)
 			gx2::log("CHECK: depth buffer of %ux%u\n", _width, _height);
 		s.image = MEMAllocFromDefaultHeapEx(s.imageSize, s.alignment);
+		our64_gx2_surf_made++;
+		our64_gx2_surf_bytes += s.imageSize;
+		if (s.image == nullptr) {
+			our64_gx2_surf_failed++;
+			our64_gx2_surf_last_fail_bytes = s.imageSize;
+		}
 		if (s.image == nullptr)
 			gx2::log("CHECK: out of memory for a %ux%u depth buffer\n", _width, _height);
 		if (s.image != nullptr)
