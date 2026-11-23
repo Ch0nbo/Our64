@@ -107,6 +107,7 @@ void report_commands(const std::string & game, double total_ms, size_t frames)
 // and the one frame the variant applies to ("frame=<name>"; empty: all).
 std::string g_variant_suffix, g_variant_frame;
 const char * g_variant_debug = nullptr;
+bool g_drawn = false; // sd:/wiiu/our64/gx2-drawn, see replay_game
 // sd:/wiiu/our64/gx2-hold.txt, "<frame name> <seconds>": that frame stays on the
 // TV that long after it is drawn (each pass with a debug variant).
 std::string g_hold_frame;
@@ -241,6 +242,14 @@ void replay_game(const std::string & root, const std::string & game, const std::
 			const double t0 = now_ms();
 			ProcessDList();
 			const double t1 = now_ms();
+#ifdef OUR64_GX2_GFX
+			// sd:/wiiu/our64/gx2-drawn: each image shows the buffer the task drew
+			// (its last color image, one line in, as the VI origins are), not the
+			// buffer the VI displayed, which the replay loads from the capture's
+			// RDRAM: the console's own picture from live play.
+			if (g_drawn && gDP.colorImage.address != 0)
+				host.set_origin(gDP.colorImage.address + gDP.colorImage.width * 2);
+#endif
 			UpdateScreen();
 #ifdef OUR64_GX2_GFX
 			if (pass == 0) save_screen(root, frames[i].name);
@@ -354,6 +363,11 @@ int replay_thread(int, const char **)
 			g_tvfx_height = height;
 		}
 		fclose(f);
+	}
+	{
+		struct stat drawn;
+		g_drawn = stat((r + "/gx2-drawn").c_str(), &drawn) == 0;
+		if (g_drawn) report_line("gx2-drawn: images show the buffer each task drew");
 	}
 	if (FILE * f = fopen((r + "/gx2-hold.txt").c_str(), "r")) {
 		char name[128] = {};
