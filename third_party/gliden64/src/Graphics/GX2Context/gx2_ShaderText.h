@@ -317,9 +317,13 @@ inline bool keepDiscardsInPlace(const char * _romName)
 // them onto the whole environment instead, whole texels cleared both (Zach on
 // the console, 2026-11-22). Not for every game: Castlevania's fire glow got
 // dark speckles with it (2026-11-08). "BATMAN BEYOND RETURN" is its header name.
+// Paper Mario: see-through textures and the speckled shadows under the
+// characters were clean with it (#52; Zach on the console, 2026-11-22).
+// "PAPER MARIO" (USA, Europe), "MARIO STORY" (Japan).
 inline bool fetchAllTexels(const char * _romName)
 {
-	return _romName != nullptr && strstr(_romName, "BATMAN BEYOND") != nullptr;
+	return _romName != nullptr && (strstr(_romName, "BATMAN BEYOND") != nullptr ||
+		strstr(_romName, "PAPER MARIO") != nullptr || strstr(_romName, "MARIO STORY") != nullptr);
 }
 
 inline bool allHighp(const char * _romName)
