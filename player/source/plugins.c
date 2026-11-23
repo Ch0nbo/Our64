@@ -22,6 +22,8 @@
 #include "rsp_lle.h"
 #include "gb_tower_hle.h"
 #include "si_timing.h"
+#include "mk64_pace.h"
+#include "main/savestates.h"
 #include <stdio.h>
 #include <sys/stat.h>
 #include <coreinit/event.h>
@@ -101,6 +103,12 @@ static uint32_t g_task_counts_n;
  * interrupts come no later than an N64's would (gfx_set_task_cap_ms). */
 static double g_task_cap_ms;
 static uint32_t g_task_capped; /* tasks the CPU waited for at the cap */
+/* Mario Kart 64's split screen (mk64_pace.h): VIs each task's frame takes on
+ * the N64 (0: no hold), the VI the last task ended at, and the build found. */
+static uint8_t g_task_vis[VIDEO_RESULTS];
+static unsigned g_task_end_vi;
+static int g_mk64_on, g_mk64_build = -1, g_mk64_told;
+static unsigned task_vis(void);
 
 static unsigned gfx_poll_delay(void)
 {
@@ -115,6 +123,12 @@ static int gfx_finish_done(void)
 	int raised = 0;
 	/* A yielded task's interrupts wait until the game resumes it. */
 	for (; g_gfx_finished != done && g_gfx_yield != GFX_YIELDED; g_gfx_finished++) {
+		/* Mario Kart 64: held until its frame's VIs have passed, unless a
+		 * capture waits (it needs a VI with no task in flight). */
+		if (mk64_held(g_task_vis[g_gfx_finished % VIDEO_RESULTS], player_vis(), g_task_end_vi) &&
+		    !(savestates_job & SAVESTATE))
+			break;
+		g_task_end_vi = player_vis();
 		uint32_t set, clear;
 		g_gfx_yield = GFX_RUNNING;
 		int dp, running;
@@ -264,6 +278,36 @@ double gfx_event_wait_us(void) { return g_gfx_event_wait_us; }
 void gfx_set_task_cap_ms(double ms) { g_task_cap_ms = ms; }
 uint32_t gfx_tasks_capped(void) { return g_task_capped; }
 
+static uint32_t mk64_rd(uint32_t a, void *ctx)
+{
+	(void)ctx;
+	return (uint32_t)rd32(a);
+}
+
+/* The VIs the task being posted holds for (mk64_pace.h); 0 for every other game. */
+static unsigned task_vis(void)
+{
+	if (!g_mk64_on)
+		return 0;
+	if (g_mk64_build < 0)
+		g_mk64_build = mk64_find(mk64_rd, NULL);
+	const unsigned vis = mk64_frame_vis(mk64_rd, NULL, g_mk64_build);
+	if (vis && !g_mk64_told) {
+		g_mk64_told = 1;
+		report_line("PACE: Mario Kart 64 (%s): a split-screen frame's graphics task ends after gTickSpeed VIs, as the "
+		            "N64's RDP (%u from VI %u)", k_mk64_builds[g_mk64_build].build, vis, player_vis());
+	}
+	return vis;
+}
+
+void player_mk64_pace(int on)
+{
+	g_mk64_on = on;
+	g_mk64_build = -1;
+	g_mk64_told = 0;
+	memset(g_task_vis, 0, sizeof(g_task_vis));
+}
+
 void gfx_task_times(double *ms, double *max_ms, uint32_t *n)
 {
 	const double per = vi_register.vi_delay ? 1000.0 / 60.0 / vi_register.vi_delay : 0.0; /* ms of emulated time a count */
@@ -304,6 +348,7 @@ static void gfx_task(int resume)
 	}
 	video_submit_task();
 	g_task_post[g_gfx_tasks % VIDEO_RESULTS] = reg_cop0[9];
+	g_task_vis[g_gfx_tasks % VIDEO_RESULTS] = (uint8_t)(resume ? 0 : task_vis());
 	g_gfx_tasks++;
 	if (!resume)
 		g_zsort_start = reg_cop0[9];

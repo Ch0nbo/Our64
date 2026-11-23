@@ -2129,6 +2129,10 @@ static int play_game(int index)
 		if (hw)
 			report_line("SI: the hardware's DMA times (ares's PIF timing), not Not64's 0x900");
 	}
+	/* Mario Kart 64: 3-4 player races (and a few 2P/3P courses) take
+	 * gTickSpeed VIs a frame on the N64, its RDP's time (mk64_pace.h). Every
+	 * region is "MARIOKART64"; plugins.c checks the build's code first. */
+	player_mk64_pace(!strncmp(fixname, "MARIOKART64", 11));
 	/* Pokemon Stadium (not 2: "POKEMON STADIUM 2") hands the AI each buffer and
 	 * goes on mixing into it while it plays: taken whole, every one of 2267
 	 * buffers had changed after it was taken and each buffer's edge jumped
