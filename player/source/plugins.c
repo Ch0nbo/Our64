@@ -23,6 +23,7 @@
 #include "gb_tower_hle.h"
 #include "si_timing.h"
 #include "mk64_pace.h"
+#include "frame_pace.h"
 #include "main/savestates.h"
 #include <stdio.h>
 #include <sys/stat.h>
@@ -103,11 +104,15 @@ static uint32_t g_task_counts_n;
  * interrupts come no later than an N64's would (gfx_set_task_cap_ms). */
 static double g_task_cap_ms;
 static uint32_t g_task_capped; /* tasks the CPU waited for at the cap */
-/* Mario Kart 64's split screen (mk64_pace.h): VIs each task's frame takes on
- * the N64 (0: no hold), the VI the last task ended at, and the build found. */
+/* A game's frame pace (frame_pace.h): VIs each task's frame takes on the
+ * N64 (0: no hold), the VI the last task ended at; Mario Kart 64's split
+ * screen (mk64_pace.h) and its build found; the frame floor. */
 static uint8_t g_task_vis[VIDEO_RESULTS];
 static unsigned g_task_end_vi;
 static int g_mk64_on, g_mk64_build = -1, g_mk64_told;
+static frame_floor g_floor;
+static int g_floor_told;
+static const char *g_floor_why;
 static unsigned task_vis(void);
 
 static unsigned gfx_poll_delay(void)
@@ -123,9 +128,9 @@ static int gfx_finish_done(void)
 	int raised = 0;
 	/* A yielded task's interrupts wait until the game resumes it. */
 	for (; g_gfx_finished != done && g_gfx_yield != GFX_YIELDED; g_gfx_finished++) {
-		/* Mario Kart 64: held until its frame's VIs have passed, unless a
-		 * capture waits (it needs a VI with no task in flight). */
-		if (mk64_held(g_task_vis[g_gfx_finished % VIDEO_RESULTS], player_vis(), g_task_end_vi) &&
+		/* Mario Kart 64 and the frame floor: held until its frame's VIs have
+		 * passed, unless a capture waits (it needs a VI with no task in flight). */
+		if (pace_held(g_task_vis[g_gfx_finished % VIDEO_RESULTS], player_vis(), g_task_end_vi) &&
 		    !(savestates_job & SAVESTATE))
 			break;
 		g_task_end_vi = player_vis();
@@ -284,20 +289,54 @@ static uint32_t mk64_rd(uint32_t a, void *ctx)
 	return (uint32_t)rd32(a);
 }
 
-/* The VIs the task being posted holds for (mk64_pace.h); 0 for every other game. */
+/* The VIs the task being posted holds for (frame_pace.h): Mario Kart 64's
+ * gTickSpeed, else the frame floor's; 0 for every other game. */
 static unsigned task_vis(void)
 {
-	if (!g_mk64_on)
-		return 0;
-	if (g_mk64_build < 0)
-		g_mk64_build = mk64_find(mk64_rd, NULL);
-	const unsigned vis = mk64_frame_vis(mk64_rd, NULL, g_mk64_build);
-	if (vis && !g_mk64_told) {
-		g_mk64_told = 1;
-		report_line("PACE: Mario Kart 64 (%s): a split-screen frame's graphics task ends after gTickSpeed VIs, as the "
-		            "N64's RDP (%u from VI %u)", k_mk64_builds[g_mk64_build].build, vis, player_vis());
+	unsigned vis = 0;
+	if (g_mk64_on) {
+		if (g_mk64_build < 0)
+			g_mk64_build = mk64_find(mk64_rd, NULL);
+		vis = mk64_frame_vis(mk64_rd, NULL, g_mk64_build);
+		if (vis && !g_mk64_told) {
+			g_mk64_told = 1;
+			report_line("PACE: Mario Kart 64 (%s): a split-screen frame's graphics task ends after gTickSpeed VIs, as the "
+			            "N64's RDP (%u from VI %u)", k_mk64_builds[g_mk64_build].build, vis, player_vis());
+		}
+	}
+	if (g_floor.n) {
+		const unsigned held_vis = floor_task(&g_floor); /* counted on a Mario Kart 64 frame too */
+		if (held_vis && !g_floor_told) {
+			g_floor_told = 1;
+			report_line("PACE: frame floor (%s): a frame's graphics work ends %u VIs or more after the last, as the "
+			            "N64's RDP (from VI %u)", g_floor_why, held_vis, player_vis());
+		}
+		if (!vis)
+			vis = held_vis;
 	}
 	return vis;
+}
+
+void player_frame_floor(unsigned vis, const char *why)
+{
+	floor_start(&g_floor, vis);
+	g_floor_told = 0;
+	g_floor_why = why;
+	if (g_floor.n)
+		report_line("PACE: frame floor %u VIs (%s)", g_floor.n, why);
+}
+
+/* Each VI: the frame floor counts new pictures (frame_pace.h floor_vi). */
+static void floor_watch_vi(void)
+{
+	if (!g_floor.n)
+		return;
+	const unsigned before = g_floor.per_frame;
+	if (floor_vi(&g_floor, vi_register.vi_origin, vi_register.vi_width, vi_register.vi_status))
+		report_line("PACE: frame floor: %u tasks a frame (was %u; %u tasks, %u new pictures in the %u VIs to VI %u), "
+		            "%u tasks held so far",
+		            g_floor.per_frame, before, g_floor.last_tasks,
+		            g_floor.last_swaps, (unsigned)FLOOR_WINDOW, player_vis(), (unsigned)g_floor.held);
 }
 
 void player_mk64_pace(int on)
@@ -1684,6 +1723,7 @@ void gfx_watch_vi(unsigned vi)
 	}
 	boot_patches_vi();
 	pak_watch_vi(vi);
+	floor_watch_vi();
 	if (gb_poll() | audio_poll())
 		check_interupt();
 	if (g_stall_reports >= 4)

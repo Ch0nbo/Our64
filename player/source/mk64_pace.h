@@ -20,6 +20,7 @@
  * only: tests/test_mk64_pace.c checks it. */
 #pragma once
 #include <stdint.h>
+#include "frame_pace.h" /* pace_held: the hold plugins.c gives these frames and the frame floor's */
 
 typedef struct {
 	const char *build;
@@ -73,10 +74,4 @@ static inline unsigned mk64_frame_vis(mk64_read32 rd, void *ctx, int build)
 		return 0;
 	const uint32_t tick = rd(b->tick, ctx);
 	return tick == 3 || tick == 4 ? tick : 0;
-}
-
-/* 1 while a task of a frame that takes `vis` VIs waits: fewer than that since the last task ended. */
-static inline int mk64_held(unsigned vis, unsigned now_vi, unsigned last_end_vi)
-{
-	return vis && now_vi - last_end_vi < vis;
 }
