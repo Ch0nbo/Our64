@@ -270,11 +270,16 @@ inline std::string fetchTexelFilter(const std::string & _ps, bool _all = false, 
 // (retail Master Quest keeps "THE LEGEND OF ZELDA"). "OOT+MM COMBO" is the
 // OoT + MM randomizer, OoT's code and scenes (GitHub issue 53): its MM half
 // gets them in place too, which nothing has tried on the console yet.
+// Rogue Squadron (2026-11-25): with exact texture coordinates (its ini, for the
+// sky's seams) the title screen's photo was speckled all over on the console
+// only; in place, the console GX2 replay matched the PC (results/rogue-replay-
+// 2026-11-25, d5; hplow, rw2 and fetchall did not help).
 inline bool keepDiscardsInPlace(const char * _romName)
 {
 	return _romName != nullptr && (strstr(_romName, "THE LEGEND OF ZELDA") != nullptr ||
 		strstr(_romName, "ZELDA MASTER QUEST") != nullptr || strstr(_romName, "OOT+MM COMBO") != nullptr ||
-		strstr(_romName, "Indiana Jones") != nullptr || strstr(_romName, "Battle for Naboo") != nullptr);
+		strstr(_romName, "Indiana Jones") != nullptr || strstr(_romName, "Battle for Naboo") != nullptr ||
+		strstr(_romName, "Rogue Squadron") != nullptr);
 }
 
 // Battle for Naboo's snowy hills lost pixels on the console only, in diagonal
