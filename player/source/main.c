@@ -1281,6 +1281,19 @@ static void heartbeat(void)
 		audio_backtrace(where, sizeof(where));
 		report_line("  %s", where);
 	}
+	/* One graphics command for over a second while the game runs on at full
+	 * speed: the picture stops, no second is slow, so nothing above logs it.
+	 * OoTMM, 2026-11-25: 7.6 s on one command at about 6110 s, cause unknown.
+	 * Where the graphics core is, each second it stays (40 a launch). */
+	static unsigned stuck_traces;
+	if (busy >= 1.0 && stuck_traces < 40) {
+		stuck_traces++;
+		extern void video_backtrace(char *out, unsigned size);
+		char where[512];
+		video_backtrace(where, sizeof(where));
+		report_line("  STUCK: graphics core %.1f s on one command (type %u), passed %s:%d last; %s", busy, cmd,
+		            (const char *)our64_at_file, our64_at_line, where);
+	}
 	/* A slow second's lines go to the card at once: the log is saved every
 	 * 10 s by the SD writer, and a game that stuttered to a stop left nothing
 	 * of its last seconds, nor a watchdog line in the 2 minutes after (Harvest
