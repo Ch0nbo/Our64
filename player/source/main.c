@@ -2419,6 +2419,22 @@ static int play_game(int index)
 			player_pak_by_caller();
 			report_line("PAK: Turok: Rage Wars: the code asking for a Rumble Pak picks the Pak");
 		}
+	/* Armorines, every version: it asks only whether a Rumble Pak is in
+	 * (0xFE at 0x8000), never reads a Controller Pak's data first, and with a
+	 * Rumble Pak in it stops at startup asking for a Controller Pak (Zach,
+	 * 2026-11-25). So a Controller Pak in every port from the start, kept
+	 * there: its saves work, its rumble does not. */
+	static const uint32_t armorines[][2] = {
+		{0x1FB5D932, 0x3BA9481B}, /* USA */
+		{0x3CC77150, 0x21CDB987}, /* Europe */
+		{0xC0F6DB17, 0x80E0D532}, /* Germany */
+	};
+	for (unsigned i = 0; i < sizeof(armorines) / sizeof(armorines[0]); i++)
+		if (fix->crc1 == armorines[i][0] && fix->crc2 == armorines[i][1]) {
+			for (int p = 0; p < 4; p++)
+				player_set_pak(p, PAK_CONTROLLER);
+			report_line("PAK: Armorines: a Controller Pak in every port");
+		}
 	if ((g_game_paks & GAMEDB_RUMBLE) && !strncmp(fixname, "Chameleon Twist ", 16))
 		player_pak_rumble_only(); /* not Chameleon Twist 2 */
 	/* A Transfer Pak game: a Game Boy game's save from RetroArch, a Virtual
