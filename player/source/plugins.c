@@ -814,10 +814,19 @@ static uint32_t pak_probe_return(uint32_t offset)
  * Controller Pak, which stays through the save until the next probe. No
  * return address there (another version laid out otherwise): a Controller
  * Pak, so it always saves. */
+static uint32_t g_pak_rumble_below = 0x00400000; /* player_pak_by_caller's line */
 static void pak_choose_by_caller(int port)
 {
 	const uint32_t ret = pak_probe_return(0xF0);
-	const int rumble = ret && ret < 0x00400000;
+	const int rumble = ret && ret < g_pak_rumble_below;
+	/* Each probe's caller, the first 60 a game (Armorines, 2026-11-25: which
+	 * code asks for which Pak is still being learned). */
+	static unsigned asked;
+	if (g_pak_traced == 0)
+		asked = 0;
+	if (asked++ < 60)
+		report_line("PAK: VI %u port %d probe asked by %08lX (return at +0xF0), %s", player_vis(), port + 1,
+		            (unsigned long)ret, rumble ? "Rumble Pak" : "Controller Pak");
 	const int want = rumble ? PLUGIN_RUMBLE_PAK : PLUGIN_MEMPAK;
 	if (Controls[port].Plugin == want)
 		return;
@@ -830,9 +839,10 @@ static void pak_choose_by_caller(int port)
 
 /* A game whose probes' callers pick the Pak (pak_choose_by_caller): the
  * automatic swap is off for it. After player_set_paks. */
-void player_pak_by_caller(void)
+void player_pak_by_caller(uint32_t rumble_below)
 {
 	g_pak_by_caller = 1;
+	g_pak_rumble_below = rumble_below;
 	for (int i = 0; i < 4; i++)
 		g_pak_auto[i] = 0;
 }

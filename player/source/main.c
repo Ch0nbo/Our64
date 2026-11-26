@@ -2416,14 +2416,17 @@ static int play_game(int index)
 	};
 	for (unsigned i = 0; i < sizeof(rage_wars) / sizeof(rage_wars[0]); i++)
 		if (fix->crc1 == rage_wars[i][0] && fix->crc2 == rage_wars[i][1]) {
-			player_pak_by_caller();
+			player_pak_by_caller(0x00400000);
 			report_line("PAK: Turok: Rage Wars: the code asking for a Rumble Pak picks the Pak");
 		}
-	/* Armorines, every version: it asks only whether a Rumble Pak is in
-	 * (0xFE at 0x8000), never reads a Controller Pak's data first, and with a
-	 * Rumble Pak in it stops at startup asking for a Controller Pak (Zach,
-	 * 2026-11-25). So a Controller Pak in every port from the start, kept
-	 * there: its saves work, its rumble does not. */
+	/* Armorines, every version (Turok 2's engine, as Rage Wars): it asks only
+	 * whether a Rumble Pak is in (0xFE at 0x8000) and looks for its Controller
+	 * Pak only when the answer is no: with a Rumble Pak at startup it asked for
+	 * a Controller Pak, with a Controller Pak kept in it never rumbled (Zach,
+	 * 2026-11-25). So, as Rage Wars: the code asking picks the Pak, its main
+	 * code (below 0x00400000) a Rumble Pak, the rest a Controller Pak; a
+	 * Controller Pak until the first probe. The line is Rage Wars' and still
+	 * unchecked for Armorines: each probe's caller is logged. */
 	static const uint32_t armorines[][2] = {
 		{0x1FB5D932, 0x3BA9481B}, /* USA */
 		{0x3CC77150, 0x21CDB987}, /* Europe */
@@ -2433,7 +2436,8 @@ static int play_game(int index)
 		if (fix->crc1 == armorines[i][0] && fix->crc2 == armorines[i][1]) {
 			for (int p = 0; p < 4; p++)
 				player_set_pak(p, PAK_CONTROLLER);
-			report_line("PAK: Armorines: a Controller Pak in every port");
+			player_pak_by_caller(0x00400000);
+			report_line("PAK: Armorines: the code asking for a Rumble Pak picks the Pak");
 		}
 	if ((g_game_paks & GAMEDB_RUMBLE) && !strncmp(fixname, "Chameleon Twist ", 16))
 		player_pak_rumble_only(); /* not Chameleon Twist 2 */

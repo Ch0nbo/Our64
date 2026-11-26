@@ -151,7 +151,7 @@ void player_pak_rumble_only(void); /* plugins.c: a Rumble Pak game whose Pak che
 void player_si_timing(int hardware); /* plugins.c: 1: SI DMAs take the hardware's time (si_timing.h), 0: Not64's */
 void player_mk64_pace(int on);       /* plugins.c: 1: Mario Kart 64's split-screen frames take gTickSpeed VIs (mk64_pace.h) */
 void player_frame_floor(unsigned vis, const char *why); /* plugins.c: each frame takes at least vis VIs, 0 none (frame_pace.h); why: for the log */
-void player_pak_by_caller(void);   /* plugins.c: each Pak probe's N64 caller picks the Pak (Turok: Rage Wars) */
+void player_pak_by_caller(uint32_t rumble_below); /* plugins.c: each Pak probe's N64 caller picks the Pak, a Rumble Pak below the address (Turok: Rage Wars, Armorines) */
 /* For menus, after input_read: per controller (0 the GamePad, 1-4 Wii Remote
  * channels), its INPUT_ type or -1, and SRC_ bits pressed by that read (the
  * left stick counts as SRC_LSTICK_ directions). Touch is on the UI canvas. */
