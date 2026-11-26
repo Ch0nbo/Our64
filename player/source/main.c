@@ -2368,13 +2368,18 @@ static int play_game(int index)
 		 * of Conker's busy CPU core and 45% of GoldenEye's (7% linked); linked,
 		 * Conker played 15 minutes over three runs with a resume, no missed
 		 * timer and its best frame test (2026-11-06). Conker's crash with
-		 * links on 2026-10-20 was GLideN64's mip tile bug (be7206d). */
+		 * links on 2026-10-20 was GLideN64's mip tile bug (be7206d).
+		 * Armorines (Turok 2's engine, code at 0x0024xxxx-0x0029xxxx): unlinked
+		 * its busy seconds took 600-920 ms of game emulation, 36-57 VI/s and
+		 * 87-180 audio underruns in 2 min; linked 135-700 ms, 59.2-59.9 VI/s,
+		 * 4 underruns, "works well" (Zach, 2026-11-25). */
 		our64_tlb_links = g_tlb_links_switch || !strncmp(fixname, "GAUNTLET LEGENDS", 16) ||
 		                  !strncmp(fixname, "CONKER BFD", 10) ||
 		                  !strncmp(fixname, "GOLDENEYE", 9) ||
 		                  !strncmp(fixname, "Indiana Jones", 13) ||
 		                  !strncmp(fixname, "Battle for Naboo", 16) ||
-		                  !strncasecmp(fixname, "Perfect Dark", 12);
+		                  !strncasecmp(fixname, "Perfect Dark", 12) ||
+		                  !strncmp(fixname, "Armorines", 9);
 		if (our64_tlb_links)
 			report_line("CPU: code at TLB addresses is linked; a TLB write cuts the links into its pages (tlb-links)");
 		{ /* Page-edge code (Not64's genEdgeGuard and linked pad, 2026-11-11): on with
