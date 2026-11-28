@@ -368,7 +368,7 @@ static void apply_mode(int mode)
 static int picture_set_any(const char *file);
 
 /* Settings > Picture. Opened from a game with picture settings of its own
- * (Game options > Picture), the line under the header warns that the game
+ * (This Game's Settings > Picture, Resolution included), the line under the header warns that the game
  * keeps them, whatever is changed here (Zach, 2026-11-15: the defaults were
  * changed for it without a word). */
 static int run_picture(void)
@@ -378,7 +378,8 @@ static int run_picture(void)
 	frame_input f;
 	memset(&f, 0, sizeof(f));
 	input_menu_state(&f.m);
-	picture_open(p, ui_mode(), g_settings.picture, g_settings.shader, g_settings.speed, f.m.type[0] >= 0);
+	picture_open(p, ui_mode(), g_settings.picture, g_settings.shader, g_settings.speed, gameopt_norm_lines(g_settings.resolution),
+	             f.m.type[0] >= 0);
 	g_view.screen = SETUP_PICTURE;
 	g_view.line[0] = 0;
 	int touching = 0, target = -1;
@@ -422,6 +423,31 @@ static int run_picture(void)
 					player_speed_display(p->speed);
 					snprintf(g_view.line, sizeof(g_view.line), "Speed display: %s", p->speed ? "On" : "Off");
 				}
+				break;
+			}
+			case PICT_RES: {
+				/* Every game without its own (This Game's Settings > Picture). 720p
+				 * asks first, with the warning, once, as it is picked. A running game
+				 * keeps what it draws at until it starts again. */
+				const int lines = res_lines(p->pick[PIC_RES]);
+				if (lines == 720 && !player_ask("Use 720p by default?", "Many games slow down or stutter with it.", "Use 720p")) {
+					p->pick[PIC_RES] = p->res;
+					i = f.n; /* presses after A were the question's */
+					break;
+				}
+				const int keep = g_settings.resolution;
+				g_settings.resolution = lines;
+				if (setup_save_settings()) {
+					g_settings.resolution = keep;
+					p->pick[PIC_RES] = p->res;
+					write_failed();
+				} else {
+					picture_applied(p);
+					report_line("RESOLUTION: %s for games without their own", res_name(lines));
+					snprintf(g_view.line, sizeof(g_view.line), "Resolution: %s%s", res_name(lines),
+					         g_from_pause ? ", from the next start" : "");
+				}
+				i = f.n;
 				break;
 			}
 			case PICT_SHAPE:
@@ -800,7 +826,7 @@ static int run_start(games_ui *g)
 	}
 }
 
-/* ---- Game options (X on a game in Our ROMs, Game options in the pause
+/* ---- This Game's Settings (X on a game in Our ROMs, This Game's Settings in the pause
  * menu): this game's own settings ---- */
 
 static int options_hit_now(int x, int y) { return options_hit(&g_view.options, x, y); }
@@ -819,20 +845,19 @@ static int gameopt_save(void)
 	return r;
 }
 
-/* Sets the game's lines and writes the file; on a failed write the old value stays. */
-static void options_set_lines(options_ui *o, const char *file, int lines)
+/* Sets the game's lines and writes the file; on a failed write the old value stays (-1). */
+static int set_game_lines(const char *file, int lines)
 {
-	const int keep = o->lines;
+	const int keep = gameopt_lines(file);
 	if (lines == keep)
-		return;
+		return 0;
 	if (gameopt_set_lines(file, lines) || gameopt_save()) {
 		gameopt_set_lines(file, keep);
 		write_failed();
-		return;
+		return -1;
 	}
-	o->lines = lines;
 	if (lines == GAMEOPT_DEFAULT) {
-		report_line("OPTIONS: %s follows Settings > Games > Resolution (%s)", file, res_name(g_settings.resolution));
+		report_line("OPTIONS: %s follows Settings > Picture > Resolution (%s)", file, res_name(g_settings.resolution));
 		snprintf(g_view.line, sizeof(g_view.line), "Resolution: Default (%s)", res_name(g_settings.resolution));
 	} else if (lines == GAMEOPT_NATIVE) {
 		report_line("OPTIONS: %s draws at its own resolution", file);
@@ -841,12 +866,10 @@ static void options_set_lines(options_ui *o, const char *file, int lines)
 		report_line("OPTIONS: %s draws at %dp", file, lines);
 		snprintf(g_view.line, sizeof(g_view.line), "Resolution: %dp", lines);
 	}
+	return 0;
 }
 
-/* Resolution's page, in Game options and Settings > Games alike. */
-#define RES_ABOUT "Native is the N64's own. 720p is sharper, but many games slow down"
-
-/* A page of choices over Game options: the row picked, -1 for B, -2 for HOME (confirmed, or the pause menu's). */
+/* A page of choices over This Game's Settings: the row picked, -1 for B, -2 for HOME (confirmed, or the pause menu's). */
 static int run_choice(const char *title, const char *about, const char *const *names, int count, int in_use)
 {
 	choice_ui *c = &g_view.choice;
@@ -1011,27 +1034,29 @@ static int run_pick_image(char *out, unsigned size)
 	return result;
 }
 
-/* Game options > Picture: this game's own Screen mode, Shape and Speed
- * display. Stored at once; in a paused game they also apply at once (Shape as
- * the page closes: each change rebuilds frame buffers). -2 for HOME. */
+/* This Game's Settings > Picture: this game's own Screen mode, Shape, Speed
+ * display, Filter and Resolution. Stored at once; in a paused game they also
+ * apply at once (Shape as the page closes: each change rebuilds frame
+ * buffers), but Resolution: a change of what the game draws at asks to
+ * restart it. 0 for Back, -2 for HOME, 1 to restart the game. */
 static int gamepic_hit_now(int x, int y) { return gamepic_hit(x, y); }
 
 static int picture_set_any(const char *file)
 {
-	return gameopt_picture(file, GAMEOPT_MODE) >= 0 || gameopt_picture(file, GAMEOPT_SHAPE) >= 0 ||
+	return gameopt_lines(file) != GAMEOPT_DEFAULT || gameopt_picture(file, GAMEOPT_MODE) >= 0 || gameopt_picture(file, GAMEOPT_SHAPE) >= 0 ||
 	       gameopt_picture(file, GAMEOPT_SPEED) >= 0 || gameopt_picture(file, GAMEOPT_FILTER) >= 0;
 }
 
 static int run_gamepic(const char *file, int paused)
 {
-	static const int key_of[PIC_ROWS] = { GAMEOPT_MODE, GAMEOPT_SHAPE, GAMEOPT_SPEED, GAMEOPT_FILTER };
-	static const char *const row_words[PIC_ROWS] = { "Screen mode", "Shape", "Speed display", "Filter" };
+	static const int key_of[PIC_ROWS - 1] = { GAMEOPT_MODE, GAMEOPT_SHAPE, GAMEOPT_SPEED, GAMEOPT_FILTER };
+	static const char *const row_words[PIC_ROWS - 1] = { "Screen mode", "Shape", "Speed display", "Filter" };
 	gamepic_ui *g = &g_view.gamepic;
 	frame_input f;
 	memset(&f, 0, sizeof(f));
 	input_menu_state(&f.m);
 	gamepic_open(g, gameopt_picture(file, GAMEOPT_MODE), gameopt_picture(file, GAMEOPT_SHAPE),
-	             gameopt_picture(file, GAMEOPT_SPEED), gameopt_picture(file, GAMEOPT_FILTER), f.m.type[0] >= 0);
+	             gameopt_picture(file, GAMEOPT_SPEED), gameopt_picture(file, GAMEOPT_FILTER), gameopt_lines(file), f.m.type[0] >= 0);
 	const int shape_at_open = g->set[PIC_SHAPE];
 	g_view.screen = SETUP_GAMEPIC;
 	g_view.line[0] = 0;
@@ -1050,6 +1075,35 @@ static int run_gamepic(const char *file, int paused)
 					result = -2;
 				break;
 			case GPACT_SET: {
+				if (g->row == PIC_RES) {
+					/* Native (2026-11-13): the N64's own resolution, the picture enlarged
+					 * after. 720p is never on by itself: the player reads the warning
+					 * first (Default's 720p was warned about in Settings as it was picked).
+					 * In a running game a change of what it draws at needs a restart, which
+					 * the player accepts here too (Zach, 2026-11-11): it picks up from its
+					 * resume point, or from the beginning with Auto-Resume off. */
+					const int def = gameopt_norm_lines(g_settings.resolution);
+					const int own = gamepic_pick_lines(g), now = gamepic_lines(g);
+					const int was = now != GAMEOPT_DEFAULT ? now : def, will = own != GAMEOPT_DEFAULT ? own : def;
+					const int warn = own == 720 && was != 720, restart = paused && will != was;
+					const char *again = !restart ? "" : g_settings.auto_resume ? " The game restarts now."
+					                                                            : " The game restarts from its beginning.";
+					char body[160];
+					snprintf(body, sizeof(body), "%s%s", warn ? "Many games slow down or stutter with it." : "", again);
+					const int ok = (!warn && !restart) ||
+					               player_ask(own == 720 ? "Use 720p for this game?" : own == GAMEOPT_NATIVE ? "Use Native for this game?"
+					                          : own == 480 ? "Use 480p for this game?" : "Go back to Default?",
+					                          body[0] == ' ' ? body + 1 : body, warn ? "Use 720p" : "Restart");
+					if (!ok || set_game_lines(file, own)) {
+						g->pick[PIC_RES] = g->set[PIC_RES] + 1;
+					} else {
+						gamepic_applied(g);
+						if (restart)
+							result = 1;
+					}
+					i = f.n; /* presses after A were the question's */
+					break;
+				}
 				const int row = g->row, value = g->pick[row] - 1, keep = g->set[row];
 				if (gameopt_set_picture(file, key_of[row], value) || gameopt_save()) {
 					gameopt_set_picture(file, key_of[row], keep);
@@ -1079,7 +1133,7 @@ static int run_gamepic(const char *file, int paused)
 	return result;
 }
 
-/* Game options > Fixes: Auto, None, then the games of fixes.h A to Z. In a
+/* This Game's Settings > Fixes: Auto, None, then the games of fixes.h A to Z. In a
  * running game a change needs a restart (the fixes are set as a game starts),
  * asked as Resolution asks. 1 when the running game is to restart, -2 for HOME. */
 static int fixes_none(const char *file) { return gameopt_fixes(file) && !strcmp(gameopt_fixes(file), FIXES_NONE); }
@@ -1190,7 +1244,7 @@ static void cover_fetched(options_ui *o, const char *file)
 	line(o->cover == COVER_FETCHED ? "Cover: Fetched" : "Cover: None");
 }
 
-/* Game options > Cover > Original game's cover (2026-11-15, Zach: Match
+/* This Game's Settings > Cover > Original game's cover (2026-11-15, Zach: Match
  * changed ROMs also per game): this game's cover fetched now with the game
  * code and title lookups, on the Fetch covers screen ("1 of 1", B stops), over
  * the cover it has; when one is saved, a cover of its own is taken away so the
@@ -1267,8 +1321,7 @@ int game_options_run(const char *file, const char *title, int glyphs, int paused
 	g_view.line[0] = 0;
 	g_view.screen = SETUP_OPTIONS;
 	const int cover = library_cover_state(file);
-	options_open(o, gameopt_lines(file), picture_set_any(file), cover < 0 ? COVER_NONE : cover, !paused, usb, paused);
-	o->default_lines = gameopt_norm_lines(g_settings.resolution);
+	options_open(o, picture_set_any(file), cover < 0 ? COVER_NONE : cover, !paused, usb, paused);
 	o->fixes = fixes_title(file);
 	input_take_home();
 	frame_input f;
@@ -1288,44 +1341,6 @@ int game_options_run(const char *file, const char *title, int glyphs, int paused
 				if (home_ok())
 					result = 1;
 				break;
-			case OACT_RES: {
-				/* Native (2026-11-13): the N64's own resolution, the picture enlarged after.
-				 * Default (2026-11-22): Settings > Games > Resolution, named beside it. */
-				char def[24];
-				snprintf(def, sizeof(def), "Default (%s)", res_name(o->default_lines));
-				const char *const names[4] = { def, "Native", "480p", "720p" };
-				const int now = o->lines == GAMEOPT_DEFAULT ? 0 : 1 + res_pick(o->lines);
-				const int pick = run_choice("RESOLUTION", RES_ABOUT, names, 4, now);
-				if (pick == -2) {
-					result = 1;
-				} else if (pick >= 0 && pick != now) {
-					const int own = pick == 0 ? GAMEOPT_DEFAULT : res_lines(pick - 1);
-					const int was = gameopt_norm_lines(o->lines != GAMEOPT_DEFAULT ? o->lines : o->default_lines);
-					const int will = gameopt_norm_lines(own != GAMEOPT_DEFAULT ? own : o->default_lines);
-					/* 720p is never on by itself: the player reads the warning first
-					 * (Default's 720p was warned about in Settings as it was picked). In a
-					 * running game a change of what it draws at needs a restart, which the
-					 * player accepts here too (Zach, 2026-11-11): it picks up from its
-					 * resume point, or from the beginning with Auto-Resume off. */
-					const int warn = own == 720 && was != 720;
-					const int restart = paused && will != was;
-					const char *again = !restart ? "" : g_settings.auto_resume ? " The game restarts now."
-					                                                            : " The game restarts from its beginning.";
-					char body[160];
-					snprintf(body, sizeof(body), "%s%s", warn ? "Many games slow down or stutter with it." : "", again);
-					const int ok = (!warn && !restart) ||
-					               player_ask(own == 720 ? "Use 720p for this game?" : own == GAMEOPT_NATIVE ? "Use Native for this game?"
-					                          : own == 480 ? "Use 480p for this game?" : "Go back to Default?",
-					                          body[0] == ' ' ? body + 1 : body, warn ? "Use 720p" : "Restart");
-					if (ok) {
-						options_set_lines(o, file, own);
-						if (restart && o->lines == own)
-							result = 3;
-					}
-				}
-				i = f.n;
-				break;
-			}
 			case OACT_COVER: {
 				const int pick = run_choice("COVER", "A PNG image from the SD card or a USB drive", cover_names, 3,
 				                            o->cover == COVER_CUSTOM);
@@ -1356,12 +1371,16 @@ int game_options_run(const char *file, const char *title, int glyphs, int paused
 				i = f.n;
 				break;
 			}
-			case OACT_PICTURE:
-				if (run_gamepic(file, paused) == -2)
+			case OACT_PICTURE: {
+				const int r = run_gamepic(file, paused);
+				if (r == -2)
 					result = 1;
+				else if (r == 1)
+					result = 3; /* a new resolution: the running game starts again */
 				o->picture_set = picture_set_any(file);
 				i = f.n;
 				break;
+			}
 			case OACT_RENAME: {
 				/* The system keyboard, starting from the name as it reads, without its
 				 * extension; the new name keeps the extension. */
@@ -1412,7 +1431,7 @@ int game_options_run(const char *file, const char *title, int glyphs, int paused
 				break;
 			}
 			case OACT_DELETE: {
-				/* asked here: Cancel stays in Game options (Zach, 2026-11-11) */
+				/* asked here: Cancel stays in This Game's Settings (Zach, 2026-11-11) */
 				char question[96];
 				snprintf(question, sizeof(question), "Delete %s?", title);
 				if (player_ask(question, "Its saves and save states stay.", "Delete"))
@@ -1479,7 +1498,6 @@ static int run_games(void)
 {
 	games_ui *g = &g_view.games;
 	games_open(g, library_folder_label(), g_settings.auto_resume, g_settings.start_on, g_settings.cover_match); /* no game read here: Fetch covers reads them */
-	g->lines = gameopt_norm_lines(g_settings.resolution);
 	g_view.screen = SETUP_GAMES;
 	g_view.line[0] = 0;
 	frame_input f;
@@ -1527,33 +1545,6 @@ static int run_games(void)
 				report_line("COVERS: Match changed ROMs %s", g->match ? "on" : "off");
 				line(g->match ? "Match changed ROMs on." : "Match changed ROMs off.");
 				break;
-			case GACT_RES: {
-				/* Every game without its own (Game options). 720p asks first, with Game
-				 * options' warning, once, as it is picked. A running game keeps what it
-				 * draws at until it starts again. */
-				static const char *const names[3] = { "Native", "480p", "720p" };
-				const int now = res_pick(g->lines);
-				const int pick = run_choice("RESOLUTION", RES_ABOUT, names, 3, now);
-				g_view.screen = SETUP_GAMES;
-				if (pick == -2)
-					return 1;
-				const int lines = res_lines(pick);
-				if (pick >= 0 && pick != now &&
-				    (lines != 720 || player_ask("Use 720p by default?", "Many games slow down or stutter with it.", "Use 720p"))) {
-					g_settings.resolution = lines;
-					if (setup_save_settings()) {
-						g_settings.resolution = g->lines;
-						write_failed();
-					} else {
-						g->lines = lines;
-						report_line("RESOLUTION: %s for games without their own", res_name(lines));
-						snprintf(g_view.line, sizeof(g_view.line), "Resolution: %s%s", res_name(lines),
-						         g_from_pause ? ", from the next start" : "");
-					}
-				}
-				i = f.n; /* presses after A were the page's */
-				break;
-			}
 			case GACT_START: {
 				const int home = run_start(g);
 				g_view.screen = SETUP_GAMES;
@@ -1876,7 +1867,7 @@ void settings_run(int from_pause)
 	}
 done:
 	if (g_settings.picture != picture_at_open && !(from_pause && gameopt_picture(player_rom_file(), GAMEOPT_SHAPE) >= 0))
-		video_set_picture(g_settings.picture == PICTURE_WIDE); /* not over a game's own Shape (Game options > Picture) */
+		video_set_picture(g_settings.picture == PICTURE_WIDE); /* not over a game's own Shape (This Game's Settings > Picture) */
 	if (g_settings.shader != shader_at_open && !(from_pause && gameopt_picture(player_rom_file(), GAMEOPT_FILTER) >= 0))
 		video_set_shader(g_settings.shader); /* nor over its own Filter */
 	input_withhold();

@@ -1,6 +1,6 @@
 // Our64 player: text entry with the Wii U's own keyboard (nn::swkbd), the one
 // the Wii U Menu shows (Zach, 2026-11-11: what every owner already knows; for
-// Rename in Game options and the Our ROMs search). It is drawn over Our64's
+// Rename in This Game's Settings and the Our ROMs search). It is drawn over Our64's
 // last screen on the TV and the GamePad, and takes the GamePad's touch and
 // buttons and every Wii Remote and Pro Controller.
 //

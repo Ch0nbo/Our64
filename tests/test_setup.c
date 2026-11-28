@@ -353,7 +353,7 @@ static void settings_taps(void)
 static void picture_applies_what_left_right_picked(void)
 {
 	picture_ui p;
-	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 1);
+	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 480, 1);
 	CHECK(p.row == PIC_SCREEN && picture_event(&p, PEV_OK, -1) == PICT_NONE);
 	picture_event(&p, PEV_RIGHT, -1);
 	CHECK(p.pick[PIC_SCREEN] == MODE_GAMEPAD && p.mode == MODE_BOTH);
@@ -376,7 +376,7 @@ static void picture_applies_what_left_right_picked(void)
 static void shader_steps_one_value_at_a_time_and_stops_at_the_ends(void)
 {
 	picture_ui p;
-	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 1);
+	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 480, 1);
 	picture_event(&p, PEV_DOWN, -1);
 	picture_event(&p, PEV_DOWN, -1);
 	picture_event(&p, PEV_DOWN, -1);
@@ -394,7 +394,7 @@ static void shader_steps_one_value_at_a_time_and_stops_at_the_ends(void)
 static void filter_line_says_what_each_filter_is(void)
 {
 	picture_ui p;
-	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 1);
+	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 480, 1);
 	p.row = PIC_SHADER;
 	CHECK(!strcmp(picture_row_about(&p), "No filter: the picture as the game draws it"));
 	p.pick[PIC_SHADER] = SHADER_SCANLINES;
@@ -413,7 +413,7 @@ static void filter_line_says_what_each_filter_is(void)
 static void filters_can_be_chosen_in_gamepad_only_mode(void)
 {
 	picture_ui p;
-	picture_open(&p, MODE_GAMEPAD, PICTURE_43, SHADER_OFF, 0, 1);
+	picture_open(&p, MODE_GAMEPAD, PICTURE_43, SHADER_OFF, 0, 480, 1);
 	p.row = PIC_SHADER;
 	picture_event(&p, PEV_RIGHT, -1);
 	CHECK(p.pick[PIC_SHADER] == SHADER_SCANLINES && !picture_off(&p, PIC_SHADER, SHADER_SCANLINES));
@@ -423,10 +423,10 @@ static void filters_can_be_chosen_in_gamepad_only_mode(void)
 static void gamepad_only_is_skipped_without_a_gamepad_on_picture(void)
 {
 	picture_ui p;
-	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 0);
+	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 480, 0);
 	picture_event(&p, PEV_RIGHT, -1);
 	CHECK(p.pick[PIC_SCREEN] == MODE_BOTH); /* GamePad only skipped: nothing to the right */
-	picture_open(&p, MODE_TV, PICTURE_43, SHADER_OFF, 0, 0);
+	picture_open(&p, MODE_TV, PICTURE_43, SHADER_OFF, 0, 480, 0);
 	picture_event(&p, PEV_RIGHT, -1);
 	picture_event(&p, PEV_RIGHT, -1);
 	CHECK(p.pick[PIC_SCREEN] == MODE_TV); /* both GamePad modes need the GamePad, as on the prompt */
@@ -435,7 +435,7 @@ static void gamepad_only_is_skipped_without_a_gamepad_on_picture(void)
 static void leaving_a_picture_row_drops_its_unapplied_pick(void)
 {
 	picture_ui p;
-	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 1);
+	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 480, 1);
 	picture_event(&p, PEV_LEFT, -1);
 	CHECK(p.pick[PIC_SCREEN] == MODE_TV);
 	picture_event(&p, PEV_DOWN, -1);
@@ -451,7 +451,7 @@ static void leaving_a_picture_row_drops_its_unapplied_pick(void)
 static void picture_taps_and_the_cycler_arrows(void)
 {
 	picture_ui p;
-	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 1);
+	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 480, 1);
 	int r[4];
 	picture_arrow_rect(PIC_SHADER, 1, r); /* the right arrow */
 	int t = picture_hit(r[0] + 2, r[1] + 2);
@@ -459,7 +459,7 @@ static void picture_taps_and_the_cycler_arrows(void)
 	picture_event(&p, PEV_TOUCH_DOWN, t);
 	picture_event(&p, PEV_TOUCH_UP, t);
 	CHECK(p.row == PIC_SHADER && p.pick[PIC_SHADER] == SHADER_SCANLINES); /* an arrow steps at once */
-	settings_value_rect(PIC_SHAPE, PICTURE_WIDE, r);
+	picture_value_rect(PIC_SHAPE, PICTURE_WIDE, r);
 	t = picture_hit(r[0] + 2, r[1] + 2);
 	picture_event(&p, PEV_TOUCH_DOWN, t);
 	picture_event(&p, PEV_TOUCH_UP, t);
@@ -471,7 +471,7 @@ static void picture_taps_and_the_cycler_arrows(void)
 static void a_tap_on_the_shader_value_selects_then_applies(void)
 {
 	picture_ui p;
-	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 1);
+	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 480, 1);
 	int r[4];
 	picture_arrow_rect(PIC_SHADER, 0, r);
 	CHECK(picture_hit(r[0] + 2, r[1] + 2) == PIC_SHADER * 8 + PIC_ARROW_LEFT);
@@ -483,7 +483,7 @@ static void a_tap_on_the_shader_value_selects_then_applies(void)
 	picture_event(&p, PEV_RIGHT, -1);
 	picture_event(&p, PEV_TOUCH_DOWN, t);
 	CHECK(picture_event(&p, PEV_TOUCH_UP, t) == PICT_SHADER);
-	settings_row_rect(PIC_SHADER, r);
+	picture_row_rect(PIC_SHADER, r);
 	int a[4];
 	picture_arrow_rect(PIC_SHADER, 1, a);
 	CHECK(a[0] + a[2] <= r[0] + r[2] && a[1] >= r[1] && a[1] + a[3] <= r[1] + r[3]); /* the arrows inside the row */
@@ -927,13 +927,13 @@ static void games_taps_select_then_act(void)
 	games_ui g;
 	games_open(&g, "SD card: /wiiu/our64/roms", 1, START_RECENT, 0);
 	int r[4];
-	games_row_rect(GAMES_COVERS, r);
+	settings_main_rect(GAMES_COVERS, r);
 	const int t = games_hit(r[0] + 5, r[1] + 5);
 	CHECK(t == GAMES_COVERS && games_hit(5, 5) == -1);
 	CHECK(tap_games(&g, t) == GACT_NONE && g.row == GAMES_COVERS); /* a tap selects */
 	CHECK(tap_games(&g, t) == GACT_FETCH);                          /* a tap on the selected acts */
 	games_fetching(&g, 1, 3);
-	games_row_rect(GAMES_FOLDER, r);
+	settings_main_rect(GAMES_FOLDER, r);
 	CHECK(tap_games(&g, games_hit(r[0] + 5, r[1] + 5)) == GACT_NONE && g.row == GAMES_COVERS); /* not while it runs */
 }
 
@@ -944,7 +944,7 @@ static void auto_resume_and_start_on_rows(void)
 	games_open(&g, "SD card: /wiiu/our64/roms", 1, START_RECENT, 0);
 	CHECK(!strcmp(games_row_name(GAMES_RESUME), "Auto-Resume") && !strcmp(games_row_name(GAMES_START), "Start-up ROM Category"));
 	CHECK(GAMES_MATCH == GAMES_COVERS + 1 && GAMES_RESUME == GAMES_MATCH + 1 && GAMES_START == GAMES_RESUME + 1 &&
-	      GAMES_RES == GAMES_START + 1 && GAMES_ROWS == 6);
+	      GAMES_ROWS == 5); /* Resolution moved to Settings > Picture (2026-11-27) */
 	char v[64];
 	games_value(&g, GAMES_RESUME, v, sizeof(v));
 	CHECK(!strcmp(v, "On"));
@@ -952,9 +952,7 @@ static void auto_resume_and_start_on_rows(void)
 	CHECK(!strcmp(v, "Recent"));
 	for (int i = 0; i < 6; i++)
 		games_event(&g, PEV_DOWN, -1);
-	CHECK(g.row == GAMES_RES); /* stops at the last row */
-	games_event(&g, PEV_UP, -1);
-	CHECK(g.row == GAMES_START && !strcmp(games_row_about(&g), "The category shown when Our64 starts"));
+	CHECK(g.row == GAMES_START && /* stops at the last row */ !strcmp(games_row_about(&g), "The category shown when Our64 starts"));
 	CHECK(games_event(&g, PEV_OK, -1) == GACT_START);
 	games_event(&g, PEV_UP, -1);
 	CHECK(g.row == GAMES_RESUME && !strcmp(games_row_about(&g), "Saves where you stop and picks up there next time"));
@@ -971,7 +969,7 @@ static void auto_resume_and_start_on_rows(void)
 	games_value(&g, GAMES_START, v, sizeof(v));
 	CHECK(!strcmp(v, "Favorites"));
 	int r[4];
-	games_row_rect(GAMES_START, r);
+	settings_main_rect(GAMES_START, r);
 	const int t = games_hit(r[0] + 5, r[1] + 5);
 	CHECK(t == GAMES_START && tap_games(&g, t) == GACT_NONE && tap_games(&g, t) == GACT_START);
 }
@@ -994,72 +992,124 @@ static void match_changed_roms_row(void)
 	CHECK(!strcmp(v, "On"));
 }
 
-/* Resolution (2026-11-22): the last row, 480p until picked; A opens its page (the caller asks before 720p). */
-static void games_resolution_row(void)
+static int tap_picture(picture_ui *p, int target)
 {
-	games_ui g;
-	games_open(&g, "SD card: /wiiu/our64/roms", 1, START_RECENT, 0);
-	CHECK(!strcmp(games_row_name(GAMES_RES), "Resolution") && g.lines == 480);
-	char v[64];
-	games_value(&g, GAMES_RES, v, sizeof(v));
-	CHECK(!strcmp(v, "480p"));
-	g.lines = 720;
-	games_value(&g, GAMES_RES, v, sizeof(v));
-	CHECK(!strcmp(v, "720p"));
-	g.lines = GAMEOPT_NATIVE;
-	games_value(&g, GAMES_RES, v, sizeof(v));
-	CHECK(!strcmp(v, "Native"));
-	g.row = GAMES_RES;
-	CHECK(games_event(&g, PEV_OK, -1) == GACT_RES);
-	CHECK(!strcmp(games_row_about(&g), "How sharp games are drawn on a TV, unless set in Game options"));
-	pause_key k[6];
-	CHECK(games_legend(&g, INPUT_PRO, k, 6) == 4 && !k[3].dim);
-	/* its page: Native, 480p, 720p */
+	picture_event(p, PEV_TOUCH_DOWN, target);
+	return picture_event(p, PEV_TOUCH_UP, target);
+}
+
+/* Resolution (2026-11-27, moved from Settings > Games): Settings > Picture's
+ * fifth row, Native, 480p or 720p, applied with A (the caller asks before 720p). */
+static void picture_resolution_row(void)
+{
+	picture_ui p;
+	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 480, 1);
+	CHECK(PIC_RES == PIC_SHADER + 1 && PIC_ROWS == 5 && !strcmp(picture_row_name(PIC_RES), "Resolution"));
+	CHECK(picture_values(PIC_RES) == 3 && !picture_cycler(PIC_RES) && picture_in_use(&p, PIC_RES) == 1);
+	CHECK(!strcmp(picture_value_name(PIC_RES, 0), "Native") && !strcmp(picture_value_name(PIC_RES, 1), "480p") &&
+	      !strcmp(picture_value_name(PIC_RES, 2), "720p"));
+	for (int i = 0; i < 6; i++)
+		picture_event(&p, PEV_DOWN, -1);
+	CHECK(p.row == PIC_RES); /* the last row */
+	CHECK(!strcmp(picture_row_about(&p), "Native is the N64's own. 720p is sharper, but many games slow down"));
+	CHECK(picture_event(&p, PEV_OK, -1) == PICT_NONE); /* 480p is in use */
+	picture_event(&p, PEV_RIGHT, -1);
+	CHECK(p.pick[PIC_RES] == 2 && picture_event(&p, PEV_OK, -1) == PICT_RES);
+	picture_event(&p, PEV_UP, -1); /* a pick not applied is dropped */
+	CHECK(p.pick[PIC_RES] == 1 && p.res == 1);
+	picture_event(&p, PEV_DOWN, -1);
+	picture_event(&p, PEV_LEFT, -1);
+	picture_event(&p, PEV_LEFT, -1);
+	CHECK(picture_event(&p, PEV_OK, -1) == PICT_RES);
+	picture_applied(&p);
+	CHECK(p.res == 0 && res_lines(p.res) == GAMEOPT_NATIVE);
+	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 720, 1);
+	CHECK(p.res == 2);
+	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, GAMEOPT_NATIVE, 1);
+	CHECK(p.res == 0);
 	for (int pick = 0; pick < 3; pick++)
 		CHECK(res_pick(res_lines(pick)) == pick);
 	CHECK(res_lines(0) == GAMEOPT_NATIVE && res_lines(1) == 480 && res_lines(2) == 720 && res_pick(0) == 1);
-	/* six rows, apart, the line under them above the legend; a tap on the last selects it, the next opens it */
+	/* five rows in the room of four, apart; the line under them above the legend */
 	int r[4], prev[4], under[4];
-	for (int row = 1; row < GAMES_ROWS; row++) {
-		games_row_rect(row - 1, prev);
-		games_row_rect(row, r);
+	for (int row = 1; row < PIC_ROWS; row++) {
+		picture_row_rect(row - 1, prev);
+		picture_row_rect(row, r);
 		CHECK(r[1] >= prev[1] + prev[3]);
 	}
-	games_row_rect(GAMES_ROWS, under);
+	picture_row_rect(PIC_ROWS, under);
 	CHECK(under[1] >= r[1] + r[3] && under[1] + 24 <= 420);
-	games_open(&g, "SD card: /wiiu/our64/roms", 1, START_RECENT, 0);
-	games_row_rect(GAMES_RES, r);
-	const int t = games_hit(r[0] + 5, r[1] + 5);
-	CHECK(t == GAMES_RES && tap_games(&g, t) == GACT_NONE && tap_games(&g, t) == GACT_RES);
+	/* each value inside its row; a tap on 720p selects it, the next applies */
+	picture_value_rect(PIC_RES, 2, r);
+	picture_row_rect(PIC_RES, under);
+	CHECK(r[1] > under[1] && r[1] + r[3] < under[1] + under[3] && r[0] + r[2] <= under[0] + under[2]);
+	picture_open(&p, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 480, 1);
+	const int t = picture_hit(r[0] + 5, r[1] + 5);
+	CHECK(t == PIC_RES * 8 + 3 && tap_picture(&p, t) == PICT_NONE && p.row == PIC_RES && p.pick[PIC_RES] == 2);
+	CHECK(tap_picture(&p, t) == PICT_RES);
 }
 
-/* Game options > Resolution follows Settings' until the game has its own (2026-11-22). */
-static void options_resolution_shows_the_default(void)
+/* This Game's Settings (2026-11-27): Picture first, no Resolution row (it is on the Picture page). */
+static void options_rows_without_resolution(void)
 {
 	options_ui o;
 	char v[64];
-	options_open(&o, GAMEOPT_DEFAULT, 0, COVER_NONE, 1, 0, 0);
-	CHECK(o.lines == GAMEOPT_DEFAULT && o.default_lines == 480);
-	options_value(&o, OPT_RES, v, sizeof(v));
-	CHECK(!strcmp(v, "Default (480p)"));
-	o.default_lines = 720;
-	options_value(&o, OPT_RES, v, sizeof(v));
-	CHECK(!strcmp(v, "Default (720p)"));
-	o.default_lines = GAMEOPT_NATIVE;
-	options_value(&o, OPT_RES, v, sizeof(v));
-	CHECK(!strcmp(v, "Default (Native)"));
-	options_open(&o, 480, 0, COVER_NONE, 1, 0, 0); /* its own 480p, whatever Settings' is */
-	o.default_lines = 720;
-	options_value(&o, OPT_RES, v, sizeof(v));
-	CHECK(!strcmp(v, "480p"));
-	options_open(&o, 720, 0, COVER_NONE, 1, 0, 0);
-	options_value(&o, OPT_RES, v, sizeof(v));
-	CHECK(!strcmp(v, "720p"));
-	options_open(&o, GAMEOPT_NATIVE, 0, COVER_NONE, 1, 0, 0);
-	options_value(&o, OPT_RES, v, sizeof(v));
-	CHECK(!strcmp(v, "Native"));
-	options_open(&o, 999, 0, COVER_NONE, 1, 0, 0);
-	CHECK(o.lines == GAMEOPT_DEFAULT);
+	options_open(&o, 0, COVER_NONE, 1, 0, 0);
+	CHECK(OPT_PICTURE == 0 && OPT_ROWS == 5 && options_rows(&o) == 5 && !strcmp(options_row_name(OPT_PICTURE), "Picture"));
+	options_value(&o, OPT_PICTURE, v, sizeof(v));
+	CHECK(!strcmp(v, "Default"));
+	CHECK(o.row == OPT_PICTURE && options_event(&o, PEV_OK, -1) == OACT_PICTURE);
+	CHECK(!strcmp(options_row_about(&o), "Settings > Picture for this game alone"));
+	options_open(&o, 1, COVER_NONE, 1, 0, 0);
+	options_value(&o, OPT_PICTURE, v, sizeof(v));
+	CHECK(!strcmp(v, "Custom"));
+	int r[4], prev[4], under[4];
+	for (int row = 1; row < options_rows(&o); row++) {
+		options_row_rect(&o, row - 1, prev);
+		options_row_rect(&o, row, r);
+		CHECK(r[1] >= prev[1] + prev[3]);
+	}
+	options_row_rect(&o, options_rows(&o), under);
+	CHECK(under[1] >= r[1] + r[3] && under[1] + 24 <= 420);
+	options_open(&o, 0, COVER_NONE, 0, 0, 1); /* from the pause menu: no Rename or Delete */
+	CHECK(options_rows(&o) == 3);
+}
+
+/* This Game's Settings > Picture > Resolution: Default (Settings'), Native, 480p, 720p. */
+static void gamepic_resolution_row(void)
+{
+	gamepic_ui g;
+	gamepic_open(&g, -1, -1, -1, -1, GAMEOPT_DEFAULT, 1);
+	CHECK(GAMEPIC_ROWS == 5 && g.set[PIC_RES] == -1 && gamepic_lines(&g) == GAMEOPT_DEFAULT);
+	CHECK(gamepic_columns(PIC_RES) == 4 && !strcmp(gamepic_column_name(PIC_RES, 0), "Default") &&
+	      !strcmp(gamepic_column_name(PIC_RES, 1), "Native") && !strcmp(gamepic_column_name(PIC_RES, 3), "720p"));
+	for (int i = 0; i < 6; i++)
+		gamepic_event(&g, PEV_DOWN, -1);
+	CHECK(g.row == PIC_RES && gamepic_event(&g, PEV_OK, -1) == GPACT_NONE); /* Default is in use */
+	gamepic_event(&g, PEV_RIGHT, -1);
+	gamepic_event(&g, PEV_RIGHT, -1);
+	gamepic_event(&g, PEV_RIGHT, -1);
+	CHECK(gamepic_pick_lines(&g) == 720 && gamepic_event(&g, PEV_OK, -1) == GPACT_SET);
+	gamepic_applied(&g);
+	CHECK(gamepic_lines(&g) == 720 && g.set[PIC_RES] == 2);
+	gamepic_open(&g, -1, -1, -1, -1, 480, 1);
+	CHECK(gamepic_lines(&g) == 480);
+	gamepic_event(&g, PEV_UP, -1);
+	for (int i = 0; i < 6; i++)
+		gamepic_event(&g, PEV_DOWN, -1);
+	gamepic_event(&g, PEV_LEFT, -1);
+	gamepic_event(&g, PEV_LEFT, -1);
+	CHECK(gamepic_pick_lines(&g) == GAMEOPT_DEFAULT && gamepic_event(&g, PEV_OK, -1) == GPACT_SET); /* Default clears it */
+	gamepic_open(&g, -1, -1, -1, -1, GAMEOPT_NATIVE, 1);
+	CHECK(gamepic_lines(&g) == GAMEOPT_NATIVE);
+	gamepic_open(&g, -1, -1, -1, -1, 999, 1);
+	CHECK(gamepic_lines(&g) == GAMEOPT_DEFAULT);
+	/* the four columns fit in the row; a tap on 720p selects it */
+	int r[4], row[4];
+	gamepic_value_rect(PIC_RES, 3, r);
+	picture_row_rect(PIC_RES, row);
+	CHECK(r[0] + r[2] <= row[0] + row[2] && r[1] > row[1] && r[1] + r[3] < row[1] + row[3]);
+	CHECK(gamepic_hit(r[0] + 5, r[1] + 5) == PIC_RES * 8 + 4);
 }
 
 static void start_on_picks_all_recent_or_favorites(void)
@@ -1280,8 +1330,9 @@ int main(void)
 	RUN(games_taps_select_then_act);
 	RUN(auto_resume_and_start_on_rows);
 	RUN(match_changed_roms_row);
-	RUN(games_resolution_row);
-	RUN(options_resolution_shows_the_default);
+	RUN(picture_resolution_row);
+	RUN(options_rows_without_resolution);
+	RUN(gamepic_resolution_row);
 	RUN(start_on_picks_all_recent_or_favorites);
 	RUN(browser_opens_drives_then_folders_and_uses_one);
 	RUN(browser_scrolls_long_lists);

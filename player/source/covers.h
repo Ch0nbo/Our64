@@ -106,7 +106,7 @@ typedef struct {
 	char code[5];     /* the header's game code ("NZSE"), "" when unknown */
 	char file[128];   /* the ROM's file name: the second title */
 	int wide;         /* Match changed ROMs (2026-11-15): also by game code and by title */
-	int replace;      /* a cover on the card is replaced when another is found (Game options > Cover) */
+	int replace;      /* a cover on the card is replaced when another is found (This Game's Settings > Cover) */
 } covers_game;
 
 /* The titles to try for a game, in order, each once (2026-11-13): the name

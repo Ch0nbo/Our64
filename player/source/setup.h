@@ -41,30 +41,36 @@ int  settings_hit(int x, int y);               /* the row, or -1 */
 int  settings_legend(const settings_ui *s, int type, pause_key *keys, int max);
 
 /* ---- Settings > Picture (2026-11-04): Screen mode, Shape (the old Picture
- * row) and Shader, each applied with A, on the Settings rows' layout. Shader
- * shows one value between arrows: five do not fit as boxes. ---- */
+ * row) and Shader, each applied with A. Shader shows one value between
+ * arrows: five do not fit as boxes. Resolution (2026-11-27, Zach: the fifth
+ * row here, not in Settings > Games): Native, 480p or 720p for every game
+ * without its own; 720p asks first with the slowdown warning. Five rows sit
+ * in the room of four, as Our Settings' own (picture_row_rect). ---- */
 
-enum { PIC_SCREEN, PIC_SHAPE, PIC_SPEED, PIC_SHADER, PIC_ROWS }; /* Speed display (2026-11-11): Off or On; Filter: the TV shaders */
+enum { PIC_SCREEN, PIC_SHAPE, PIC_SPEED, PIC_SHADER, PIC_RES, PIC_ROWS }; /* Speed display (2026-11-11): Off or On; Filter: the TV shaders */
 #define GAMEPIC_ROWS PIC_ROWS /* a game's own Picture page: the same rows */
 enum { PIC_ARROW_LEFT = 6, PIC_ARROW_RIGHT = 7 }; /* touch targets: row * 8 + these */
 typedef struct {
 	int row;
 	int mode, shape, shader, speed;   /* in use */
+	int res;                  /* Resolution in use: res_pick (0 Native, 1 480p, 2 720p) */
 	int pick[PIC_ROWS];       /* the value left/right is on, per row; A applies it */
 	int gamepad;              /* a GamePad is connected: GamePad only can be picked */
 	int touched;
 } picture_ui;
-enum { PICT_NONE, PICT_BACK, PICT_HOME, PICT_MODE, PICT_SHAPE, PICT_SHADER, PICT_SPEED };
-void picture_open(picture_ui *p, int mode, int shape, int shader, int speed, int gamepad);
-int  picture_event(picture_ui *p, int event, int target); /* PICT_MODE/_SHAPE/_SHADER/_SPEED: apply pick[], then picture_applied */
+enum { PICT_NONE, PICT_BACK, PICT_HOME, PICT_MODE, PICT_SHAPE, PICT_SHADER, PICT_SPEED, PICT_RES };
+void picture_open(picture_ui *p, int mode, int shape, int shader, int speed, int lines, int gamepad); /* lines: 480, 720, GAMEOPT_NATIVE */
+int  picture_event(picture_ui *p, int event, int target); /* PICT_MODE/_SHAPE/_SHADER/_SPEED/_RES: apply pick[], then picture_applied */
 void picture_applied(picture_ui *p);
 int  picture_values(int row);
 int  picture_cycler(int row);                    /* 1: one value between arrows */
 int  picture_in_use(const picture_ui *p, int row);
 int  picture_off(const picture_ui *p, int row, int i); /* greyed: shown, A does nothing */
 const char *picture_value_name(int row, int i);
-const char *picture_row_name(int row);           /* "Screen mode", "Shape", "Speed display", "Filter" */
+const char *picture_row_name(int row);           /* "Screen mode", "Shape", "Speed display", "Filter", "Resolution" */
 const char *picture_row_about(const picture_ui *p);
+void picture_row_rect(int row, int r[4]);        /* row == PIC_ROWS: the about line's place */
+void picture_value_rect(int row, int i, int r[4]);
 void picture_arrow_rect(int row, int right, int r[4]);
 void picture_cycler_rect(int row, int r[4]);     /* the value between the arrows */
 /* row * 8 + value + 1, row * 8 + PIC_ARROW_, row * 8 (the row, and a cycler's value); -1 */
@@ -83,24 +89,21 @@ int  picture_legend(const picture_ui *p, int type, pause_key *keys, int max);
  * page: All, Recent or Favorites, A picks one and goes back. Match changed
  * ROMs (2026-11-15, off by default) switches with A: Fetch covers also looks
  * covers up by game code and title, so hacks and translations get the
- * original game's (Zach: a setting, not always on). Resolution (2026-11-22,
- * asked by players many times): Native, 480p or 720p for every game without
- * its own in Game options, on a page of choices as Game options' own; 720p
- * asks first with the same warning. Six rows sit as Game options' six. ---- */
-enum { GAMES_FOLDER, GAMES_COVERS, GAMES_MATCH, GAMES_RESUME, GAMES_START, GAMES_RES, GAMES_ROWS };
+ * original game's (Zach: a setting, not always on). Resolution moved to
+ * Settings > Picture (2026-11-27). ---- */
+enum { GAMES_FOLDER, GAMES_COVERS, GAMES_MATCH, GAMES_RESUME, GAMES_START, GAMES_ROWS };
 typedef struct {
 	int row;
 	char folder[400];     /* "SD card: /wiiu/our64/roms", "USB drive OUR64 EXFAT: /ROMs/N64" (usbfs_folder_label) */
 	int auto_resume;      /* on: resume points written and loaded */
 	int start_on;         /* START_ (prompt.h) */
 	int match;            /* Match changed ROMs on */
-	int lines;            /* Resolution: 480 or 720, GAMEOPT_NATIVE (240); 480 as it opens */
 	int running, done, total; /* a fetch in progress: SETUP_FETCH */
 	int reading;          /* running, and done of total are headers read, not covers */
 	int touched;
 } games_ui;
 /* GACT_RESUME_OFF: ask, then turn it off; GACT_RESUME_ON: turn it on; GACT_START: the Start on page */
-enum { GACT_NONE, GACT_BACK, GACT_HOME, GACT_FOLDER, GACT_FETCH, GACT_STOP, GACT_RESUME_OFF, GACT_RESUME_ON, GACT_START, GACT_MATCH, GACT_RES };
+enum { GACT_NONE, GACT_BACK, GACT_HOME, GACT_FOLDER, GACT_FETCH, GACT_STOP, GACT_RESUME_OFF, GACT_RESUME_ON, GACT_START, GACT_MATCH };
 void games_open(games_ui *g, const char *folder, int auto_resume, int start_on, int match);
 int  games_event(games_ui *g, int event, int target);
 void games_reading(games_ui *g, int read, int total); /* the headers being read for the fetch */
@@ -111,7 +114,6 @@ void games_value(const games_ui *g, int row, char *out, unsigned size);
 const char *games_row_about(const games_ui *g);
 void games_fetch_step(const games_ui *g, char *out, unsigned size); /* under the bar: "Reading your games: 80 of 200", "12 of 40" */
 float games_fetch_progress(const games_ui *g);                    /* 0..1 */
-void games_row_rect(int row, int r[4]);         /* row == GAMES_ROWS: the about line's place */
 int  games_hit(int x, int y);                   /* row, or -1 */
 /* "Native", "480p", "720p" (Resolution's choices, in that order: res_pick), and back */
 const char *res_name(int lines);
@@ -233,25 +235,23 @@ int  start_event(start_ui *s, int event, int target);
 int  start_hit(int x, int y);                   /* row, or -1 */
 int  start_legend(const start_ui *s, int type, pause_key *keys, int max);
 
-/* ---- Game options (2026-11-11): what is set for one game alone. Opened
- * with X on a game in Our ROMs, and with Game options in the pause menu
- * (Zach: reachable while the game is loaded, and found by reading, not
- * remembered). Each row opens a page of choices with the one in use marked,
- * as Start-up ROM Category does (Zach: what people are used to), or asks.
- * Resolution: Default (Settings > Games > Resolution, named beside it:
- * "Default (480p)"), Native, 480p or 720p; 720p asks first with the warning and is never on
- * unless the player chose it. Fixes (2026-11-13): Auto, None (2026-11-22), or a
+/* ---- This Game's Settings (2026-11-11 as This Game's Settings; renamed 2026-11-27,
+ * Zach: clearer): what is set for one game alone. Opened with X on a game in
+ * Our ROMs, and with This Game's Settings in the pause menu (Zach: reachable
+ * while the game is loaded, and found by reading, not remembered). Each row
+ * opens a page of choices with the one in use marked, as Start-up ROM
+ * Category does (Zach: what people are used to), or asks. Picture: Settings >
+ * Picture's rows for this game, Resolution among them (2026-11-27, Zach: set
+ * from the same Picture screen; it was a row of its own). Fixes (2026-11-13): Auto, None (2026-11-22), or a
  * retail game whose fixes a ROM hack of it gets (fixes.h), from a list A to Z. Cover: the
  * fetched one, or an image picked with the folder finder. Delete: from Our
  * ROMs only (not while the game runs); greyed on a USB drive, which Our64
  * never writes to. ---- */
-enum { OPT_RES, OPT_PICTURE, OPT_FIXES, OPT_COVER, OPT_RENAME, OPT_DELETE, OPT_ROWS }; /* Zach's order, 2026-11-11; Fixes 2026-11-13 */
+enum { OPT_PICTURE, OPT_FIXES, OPT_COVER, OPT_RENAME, OPT_DELETE, OPT_ROWS }; /* Zach's order, 2026-11-11; Fixes 2026-11-13; Resolution into Picture 2026-11-27 */
 enum { COVER_NONE, COVER_FETCHED, COVER_CUSTOM };
 typedef struct {
 	int row;
-	int lines;        /* the game's own: 480 or 720, GAMEOPT_NATIVE (240); GAMEOPT_DEFAULT (0): Settings' */
-	int default_lines; /* Settings > Games > Resolution, for "Default (480p)"; 480 as it opens */
-	int picture_set;  /* the game has picture settings of its own (Picture reads "Custom", else "Default") */
+	int picture_set;  /* the game has picture settings of its own, Resolution too (Picture reads "Custom", else "Default") */
 	int cover;        /* COVER_ */
 	const char *fixes; /* the game picked in Fixes (its title) or "None", NULL: Auto */
 	int can_delete;   /* from Our ROMs: the Rename and Delete rows are there */
@@ -259,20 +259,22 @@ typedef struct {
 	int paused;       /* opened from the pause menu: the game is running */
 	int touched;
 } options_ui;
-enum { OACT_NONE, OACT_BACK, OACT_HOME, OACT_RES, OACT_PICTURE, OACT_FIXES, OACT_COVER, OACT_RENAME, OACT_DELETE };
-void options_open(options_ui *o, int lines, int picture_set, int cover, int can_delete, int delete_off, int paused);
+enum { OACT_NONE, OACT_BACK, OACT_HOME, OACT_PICTURE, OACT_FIXES, OACT_COVER, OACT_RENAME, OACT_DELETE };
+void options_open(options_ui *o, int picture_set, int cover, int can_delete, int delete_off, int paused);
 int  options_rows(const options_ui *o);
 int  options_event(options_ui *o, int event, int target);
 const char *options_row_name(int row);
 int  options_row_off(const options_ui *o, int row);   /* greyed: shown, A does nothing */
 void options_value(const options_ui *o, int row, char *out, unsigned size);
 const char *options_row_about(const options_ui *o);
-void options_row_rect(const options_ui *o, int row, int r[4]); /* six rows sit closer than Settings' four; row == rows: the about line's place */
+void options_row_rect(const options_ui *o, int row, int r[4]); /* five rows sit closer than Settings' four; row == rows: the about line's place */
 int  options_hit(const options_ui *o, int x, int y);   /* row, or -1 */
 int  options_legend(const options_ui *o, int type, pause_key *keys, int max);
 
-/* Game options > Picture (2026-11-11): Settings > Picture's three rows for one
- * game, each with Default first. Default follows Settings > Picture and is
+/* This Game's Settings > Picture (2026-11-11): Settings > Picture's rows for
+ * one game, each with Default first (Resolution since 2026-11-27: Default,
+ * Native, 480p, 720p; 720p asks first, and in a running game a change of what
+ * it draws at asks to restart). Default follows Settings > Picture and is
  * what every game has until the player picks something else here; picking
  * Default again clears it. set[]: the game's own value per row, -1 Default.
  * pick[]: the column left/right is on (0 Default, then the values); A applies
@@ -285,13 +287,15 @@ typedef struct {
 	int touched;
 } gamepic_ui;
 enum { GPACT_NONE, GPACT_BACK, GPACT_HOME, GPACT_SET };
-void gamepic_open(gamepic_ui *g, int mode, int shape, int speed, int filter, int gamepad); /* each -1 for Default */
+void gamepic_open(gamepic_ui *g, int mode, int shape, int speed, int filter, int lines, int gamepad); /* each -1 for Default; lines GAMEOPT_DEFAULT */
 int  gamepic_event(gamepic_ui *g, int event, int target);
 void gamepic_applied(gamepic_ui *g);
 int  gamepic_columns(int row);                       /* Default and the row's values */
 const char *gamepic_column_name(int row, int i);     /* "Default", "TV only", ... */
 int  gamepic_off(const gamepic_ui *g, int row, int i);
 void gamepic_value_rect(int row, int i, int r[4]);   /* four fit beside the row's name */
+int  gamepic_lines(const gamepic_ui *g);             /* Resolution's set value as lines: GAMEOPT_DEFAULT, 480, 720, GAMEOPT_NATIVE */
+int  gamepic_pick_lines(const gamepic_ui *g);        /* the same for the column picked */
 int  gamepic_hit(int x, int y);                      /* as picture_hit */
 int  gamepic_legend(const gamepic_ui *g, int type, pause_key *keys, int max);
 

@@ -102,7 +102,7 @@ Files Our64 writes, all under `sd:/wiiu/our64`:
 | `states/`        | save states and the autosave                     |
 | `config/`        | settings and button mappings                     |
 | `art/`           | covers (Fetch covers); `art/custom/` your own    |
-| `trash/`         | ROMs deleted in Game options                     |
+| `trash/`         | ROMs deleted in This Game's Settings             |
 | `player-log.txt` | which games ran and how, errors, crashes         |
 
 Error screens show a code such as `OUR-0104`. What each one means and how to fix it:
@@ -117,6 +117,10 @@ Settings > Picture:
 - **Speed display:** On shows the game's speed over the picture, as a percentage of a real N64's. Off by default.
 - **Filter:** Off, Scanlines, CRT or CRT Curved, on the TV and the GamePad. A filter also enlarges the picture
   by 3% a side, as a tube TV did, which hides the black borders most games leave around it.
+- **Resolution:** Native, 480p (the default) or 720p for every game without its own. 720p is sharper on a TV,
+  but many games slow down or stutter with it, so it asks first. The Speed display shows how a game copes.
+  Native draws at the N64's own resolution, most often 320x240, and enlarges the picture after: some games
+  look right only this way. A running game keeps its resolution until it starts again.
 
 ## Games
 
@@ -129,20 +133,17 @@ Settings > Games:
   save states stay.
 - **Start-up ROM Category:** the category shown when Our64 starts: All, Recent or Favorites. Recent opens only
   when the last game played is in it, Favorites only when you have favorites; otherwise All.
-- **Resolution:** Native, 480p (the default) or 720p for every game without its own in Game options. 720p
-  asks first: many games slow down or stutter with it.
 
 Titles come from the ROMs' file names, without the region and dump tags, so a ROM hack shows under its own
 name. The magnifier at the start of the letter bar searches titles and file names.
 
-## Game options
+## This Game's Settings
 
-Each game has its own options: press X on it in Our ROMs, or pause the game and choose Game options.
+Each game has its own settings: press X on it in Our ROMs (Game Settings), or pause the game and choose
+This Game's Settings.
 
-- **Resolution:** Default (Settings > Games > Resolution), Native, 480p or 720p for this game. 720p is sharper on
-  a TV, but many games slow down or stutter with it, so it is never on unless you choose it. The Speed display shows how a game copes. Native draws at
-  the N64's own resolution, most often 320x240, and enlarges the picture after: some games look right only this way.
-- **Picture:** this game's own Screen mode, Shape, Speed display and Filter. Default follows Settings > Picture.
+- **Picture:** this game's own Screen mode, Shape, Speed display, Filter and Resolution. Default follows
+  Settings > Picture. Changing a running game's Resolution restarts it.
 - **Fixes:** for a ROM hack. Our64 finds a game's fixes by its ROM header, which a hack often changes, so
   a hack can miss the fixes of the game it is made from (Rumble Pak, picture fixes, save size, speed). Auto
   finds that game for some hacks (GoldenEye X, Goldfinger 64, hacks that keep their game's code) and never

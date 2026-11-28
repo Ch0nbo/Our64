@@ -1,4 +1,4 @@
-/* Our64 player: Game options > Fixes (2026-11-13). Our64 finds a game's fixes
+/* Our64 player: This Game's Settings > Fixes (2026-11-13). Our64 finds a game's fixes
  * by its ROM header: the name (GLideN64's per-game hacks and
  * GLideN64.custom.ini, Our64's shader and CPU choices), the CRCs (gamedb.c's
  * Paks and counter factor, the boot patches) and the game code (Not64's

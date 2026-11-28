@@ -1392,7 +1392,7 @@ void draw_roms_list(const ui_view & v)
 	keys[n++] = pause_key{ rv.glyphs == INPUT_WIIMOTE || rv.glyphs == INPUT_NUNCHUK ? GLYPH_MINUS : GLYPH_Y,
 	                        g.favorite ? "Unfavorite" : "Favorite", 0 };
 	if (rv.glyphs != INPUT_WIIMOTE && rv.glyphs != INPUT_NUNCHUK) // X: a Wii Remote has none to spare
-		keys[n++] = pause_key{ GLYPH_X, "Options", 0 }; // the game's own (2026-11-11)
+		keys[n++] = pause_key{ GLYPH_X, "Game Settings", 0 }; // This Game's Settings (2026-11-11; "Options" until 2026-11-27: the full name does not fit)
 	draw_keys(keys, n, nullptr);
 }
 
@@ -1451,9 +1451,9 @@ void draw_roms(const ui_view & v)
 	keys[n++] = pause_key{ rv.glyphs == INPUT_WIIMOTE || rv.glyphs == INPUT_NUNCHUK ? GLYPH_MINUS : GLYPH_Y,
 	                        g.favorite ? "Unfavorite" : "Favorite", 0 };
 	keys[n++] = pause_key{ GLYPH_PLUS, "Settings", 0 };
-	// three were shown (Zach, 2026-10-30); X Options is the fourth (2026-11-11), not on a Wii Remote
+	// three were shown (Zach, 2026-10-30); X Game Settings is the fourth (2026-11-11), not on a Wii Remote
 	if (!rv.bar_focus && rv.glyphs != INPUT_WIIMOTE && rv.glyphs != INPUT_NUNCHUK)
-		keys[n++] = pause_key{ GLYPH_X, "Options", 0 };
+		keys[n++] = pause_key{ GLYPH_X, "Game Settings", 0 };
 	draw_side_keys(keys, n);
 	draw_title_pill(rv, &g);
 	draw_count_box(rv);
@@ -1545,19 +1545,19 @@ void value_box(const int vr[4], const char * value, bool in_use, bool picked, bo
 	char label[48];
 	snprintf(label, sizeof(label), "%s%s", in_use ? "✓ " : "", value);
 	const our_surface & on = in_use ? T.panel : T.bar;
-	text(vr[0] + vr[2] / 2, vr[1] + 11, label, fit(label, 20, 14, vr[2] - 24), dead ? rgb(theme_off(&on)) : rgb(on.ink),
+	text(vr[0] + vr[2] / 2, vr[1] + (vr[3] - 20) / 2 - 1, label, fit(label, 20, 14, vr[2] - 24), dead ? rgb(theme_off(&on)) : rgb(on.ink),
 	     GUI_TEXT_JUSTIFY_CENTER);
 }
 
 void value_rows(int rows, int sel, const char * (*name)(int), int (*values)(int), const char * (*value)(int, int),
                 const int * pick, const int * in_use, const bool * page, bool (*off)(int, int), int (*cycler)(int) = nullptr,
-                void (*rect)(int, int, int *) = settings_value_rect)
+                void (*rect)(int, int, int *) = settings_value_rect, void (*row_rect)(int, int *) = settings_row_rect)
 {
 	for (int row = 0; row < rows; row++) {
 		int r[4];
-		settings_row_rect(row, r);
+		row_rect(row, r);
 		selectable(r[0], r[1], r[2], r[3], sel == row, false, 5, 10);
-		text(r[0] + 20, r[1] + 12, name(row), 26, card_ink(sel == row, false));
+		text(r[0] + 20, r[1] + (r[3] - 26) / 2 - 2, name(row), 26, card_ink(sel == row, false));
 		if (page[row]) {
 			text(r[0] + r[2] - 24, r[1] + 11, ">", 28, card_muted(sel == row), GUI_TEXT_JUSTIFY_RIGHT);
 			continue;
@@ -1570,7 +1570,7 @@ void value_rows(int rows, int sel, const char * (*name)(int), int (*values)(int)
 				const bool end = right ? i >= values(row) - 1 : i <= 0;
 				// at an end the arrow is in the off ink greyed values use: nothing further that way
 				const PixelColor ink = end ? rgb(theme_off(&surface_of(sel == row, false))) : card_ink(sel == row, false);
-				text(ar[0] + ar[2] / 2, ar[1] - 2, right ? "›" : "‹", 32, ink, GUI_TEXT_JUSTIFY_CENTER);
+				text(ar[0] + ar[2] / 2, ar[1] + (ar[3] - 32) / 2 - 2, right ? "›" : "‹", 32, ink, GUI_TEXT_JUSTIFY_CENTER);
 			}
 			int vr[4];
 			picture_cycler_rect(row, vr);
@@ -1586,10 +1586,10 @@ void value_rows(int rows, int sel, const char * (*name)(int), int (*values)(int)
 }
 
 // The line under the last of a page's rows.
-void row_about(int rows, const char * about)
+void row_about(int rows, const char * about, void (*row_rect)(int, int *) = settings_row_rect)
 {
 	int under[4];
-	settings_row_rect(rows, under);
+	row_rect(rows, under);
 	text(40, under[1] + 4, about, fit(about, 19, 14, UI_W - 80), rgb(T.screen.muted));
 }
 
@@ -1621,7 +1621,7 @@ void draw_settings(const setup_view & sv)
 	draw_keys(keys, n, nullptr);
 }
 
-// Settings > Picture: Screen mode, Shape and Shader.
+// Settings > Picture: Screen mode, Shape, Speed display, Filter and Resolution, five rows in the room of four.
 const picture_ui * g_rows_picture; // for picture_greyed
 bool picture_greyed(int row, int i) { return picture_off(g_rows_picture, row, i) != 0; }
 
@@ -1641,8 +1641,8 @@ void draw_picture(const setup_view & sv)
 		in_use[row] = picture_in_use(&p, row);
 	g_rows_picture = &p;
 	value_rows(PIC_ROWS, p.row, picture_row_name, picture_values, picture_value_name, p.pick, in_use, page, picture_greyed,
-	           picture_cycler);
-	row_about(PIC_ROWS, picture_row_about(&p));
+	           picture_cycler, picture_value_rect, picture_row_rect);
+	row_about(PIC_ROWS, picture_row_about(&p), picture_row_rect);
 	pause_key keys[6];
 	int n = picture_legend(&p, sv.glyphs, keys, 6);
 	draw_keys(keys, n, nullptr);
@@ -1991,15 +1991,15 @@ void draw_mapping(const setup_view & sv)
 }
 
 // Settings > Games: the ROM folder, with the folder as words at the right in
-// the room the row's name leaves, and Fetch covers. Six rows since
-// Resolution (2026-11-22): spaced as Game options' six (games_row_rect).
+// the room the row's name leaves, and Fetch covers. Five rows since Match
+// changed ROMs (2026-11-15): spaced as Our Settings' own (settings_main_rect).
 void draw_games(const setup_view & sv)
 {
 	const games_ui & g = sv.games;
 	setup_header("GAMES", sv.line[0] ? sv.line : nullptr);
 	for (int row = 0; row < GAMES_ROWS; row++) {
 		int r[4];
-		games_row_rect(row, r);
+		settings_main_rect(row, r);
 		const bool sel = g.row == row;
 		selectable(r[0], r[1], r[2], r[3], sel, false, 5, 10);
 		const char * name = games_row_name(row);
@@ -2016,10 +2016,8 @@ void draw_games(const setup_view & sv)
 		// one line: a long path loses its middle, so the drive and the last folder stay
 		text(r[0] + r[2] - 24, r[1] + (r[3] - px) / 2 - 1, cut_to_fit(value, px, room).c_str(), px, card_muted(sel), GUI_TEXT_JUSTIFY_RIGHT);
 	}
-	int under[4];
-	games_row_rect(GAMES_ROWS, under);
 	const char * about = games_row_about(&g);
-	text(40, under[1] + 4, about, fit(about, 19, 14, UI_W - 80), rgb(T.screen.muted));
+	text(40, 384, about, fit(about, 19, 14, UI_W - 80), rgb(T.screen.muted));
 	pause_key keys[6];
 	int n = games_legend(&g, sv.glyphs, keys, 6);
 	draw_keys(keys, n, nullptr);
@@ -2299,13 +2297,13 @@ void draw_browse(const setup_view & sv)
 	draw_keys(keys, n, nullptr);
 }
 
-// Game options: the game's name as the header's line, then its rows with
+// This Game's Settings: the game's name as the header's line, then its rows with
 // each value at the right, as Settings > Games. A row that does nothing now
 // (Delete on a USB drive) is greyed.
 void draw_options(const setup_view & sv)
 {
 	const options_ui & o = sv.options;
-	setup_header("GAME OPTIONS", sv.line[0] ? sv.line : sv.game);
+	setup_header("THIS GAME'S SETTINGS", sv.line[0] ? sv.line : sv.game);
 	const int rows = options_rows(&o);
 	for (int row = 0; row < rows; row++) {
 		int r[4];
@@ -2329,7 +2327,7 @@ void draw_options(const setup_view & sv)
 	draw_keys(keys, n, nullptr);
 }
 
-// Game options > Picture: Settings > Picture's rows for one game, Default
+// This Game's Settings > Picture: Settings > Picture's rows for one game, Default
 // first in each; the game's name under the header (Zach, 2026-11-11).
 const gamepic_ui * g_rows_gamepic; // for gamepic_greyed
 bool gamepic_greyed(int row, int i) { return gamepic_off(g_rows_gamepic, row, i) != 0; }
@@ -2344,8 +2342,8 @@ void draw_gamepic(const setup_view & sv)
 		in_use[row] = g.set[row] + 1;
 	g_rows_gamepic = &g;
 	value_rows(GAMEPIC_ROWS, g.row, picture_row_name, gamepic_columns, gamepic_column_name, g.pick, in_use, page, gamepic_greyed, picture_cycler,
-	           gamepic_value_rect);
-	row_about(GAMEPIC_ROWS, "Default uses Settings > Picture");
+	           gamepic_value_rect, picture_row_rect);
+	row_about(GAMEPIC_ROWS, "Default uses Settings > Picture", picture_row_rect);
 	pause_key keys[6];
 	int n = gamepic_legend(&g, sv.glyphs, keys, 6);
 	draw_keys(keys, n, nullptr);

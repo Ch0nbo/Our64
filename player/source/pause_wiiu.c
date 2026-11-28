@@ -240,7 +240,7 @@ static int act(int what)
 			player_restart_request();
 			return leave(LEAVE_ROMS);
 		}
-		g_view.ui.screen = PAUSE_MENU; /* back here, Game options still selected */
+		g_view.ui.screen = PAUSE_MENU; /* back here, This Game's Settings still selected */
 		if (home) /* HOME there: asks here before the Wii U Menu */
 			pause_event(&g_view.ui, PEV_HOME, -1);
 		break;

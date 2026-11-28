@@ -98,9 +98,9 @@ typedef struct {
 	start_ui start;          /* Settings > Games > Start on */
 	update_ui update;        /* Settings > Update */
 	notes_ui notes;          /* Settings > Update > Release notes */
-	options_ui options;      /* Game options: the game in `game` */
+	options_ui options;      /* This Game's Settings: the game in `game` */
 	choice_ui choice;        /* a page of choices under it (Resolution, Cover) */
-	gamepic_ui gamepic;      /* Game options > Picture */
+	gamepic_ui gamepic;      /* This Game's Settings > Picture */
 	/* the cover picker (browse.files): the selected image, decoded; NULL while there is none */
 	const uint8_t *preview_rgba;
 	int preview_w, preview_h;

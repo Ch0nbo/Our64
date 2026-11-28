@@ -28,7 +28,7 @@ enum { PAUSE_MENU, PAUSE_SLOTS, PAUSE_ASK };
 /* Two columns of three (Zach, 2026-10-17), the first column first: Resume,
  * Settings, Exit to Our ROMs; then Save state, Load state, Reset game.
  * Change disc only for a game on several discs (pause_ui.discs). */
-/* Game options (2026-11-11): the running game's own settings, the first
+/* This Game's Settings (2026-11-11): the running game's own settings, the first
  * column's second, above Settings (Zach). Up on a column's first item goes to
  * its last and Down on the last to the first (Zach: seven items now). */
 enum { ITEM_RESUME, ITEM_SETTINGS, ITEM_EXIT, ITEM_SAVE, ITEM_LOAD, ITEM_RESET, ITEM_DISC, ITEM_OPTIONS, ITEMS };

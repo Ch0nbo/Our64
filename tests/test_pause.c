@@ -85,8 +85,8 @@ static void six_items_in_two_columns_of_three(void)
 	ev(PEV_DOWN);
 	CHECK(g_p.item == ITEM_RESUME); /* and Down on the last to the first */
 	ev(PEV_DOWN);
-	CHECK(g_p.item == ITEM_OPTIONS); /* Game options (2026-11-11): the first column's second, above Settings */
-	CHECK(!strcmp(pause_item_name(&g_p, ITEM_OPTIONS), "Game options") && pause_item_enabled(&g_p, ITEM_OPTIONS));
+	CHECK(g_p.item == ITEM_OPTIONS); /* This Game's Settings (2026-11-11): the first column's second, above Settings */
+	CHECK(!strcmp(pause_item_name(&g_p, ITEM_OPTIONS), "This Game's Settings") && pause_item_enabled(&g_p, ITEM_OPTIONS));
 	ev(PEV_DOWN);
 	CHECK(g_p.item == ITEM_SETTINGS);
 	ev(PEV_DOWN);
@@ -111,7 +111,7 @@ static void six_items_in_two_columns_of_three(void)
 	pause_item_rect(&g_p, ITEM_RESUME, a);
 	pause_item_rect(&g_p, ITEM_SETTINGS, b);
 	pause_item_rect(&g_p, ITEM_SAVE, c);
-	CHECK(a[0] == b[0] && b[1] > a[1]); /* Settings under Resume (Game options between them) */
+	CHECK(a[0] == b[0] && b[1] > a[1]); /* Settings under Resume (This Game's Settings between them) */
 	CHECK(c[1] == a[1] && c[0] > a[0]);  /* Save state beside Resume */
 }
 

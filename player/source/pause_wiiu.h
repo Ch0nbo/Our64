@@ -72,7 +72,7 @@ int  update_notes(int glyphs);
 /* Our ROMs' A on a ROM folder not found: Settings > Games' ROM folder picker on
  * its own. glyphs: the controller's (INPUT_). 1: HOME, and leaving was confirmed. */
 int  settings_pick_rom_folder(int glyphs);
-/* Game options, for the game with this ROM file: from Our ROMs (X) or the
+/* This Game's Settings, for the game with this ROM file: from Our ROMs (X) or the
  * pause menu (paused: no Delete, HOME is the pause menu's to ask). 0 back,
  * 1 HOME (confirmed, or for the pause menu to ask), 2 Delete was chosen,
  * 3 the running game's resolution changed and the player accepted a restart,

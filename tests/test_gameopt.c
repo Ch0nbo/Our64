@@ -4,7 +4,7 @@
 #include <string.h>
 int main(void){
 	gameopt_parse("Super Mario 64 (USA).z64\t720p\nbad line\nX.z64\t480p\r\nStar Fox 64 (USA) (Rev 1).z64\t720p\r\n");
-	/* a game with no resolution of its own: GAMEOPT_DEFAULT (Settings > Games > Resolution applies) */
+	/* a game with no resolution of its own: GAMEOPT_DEFAULT (Settings > Picture > Resolution applies) */
 	assert(gameopt_lines("Super Mario 64 (USA).z64")==720);
 	assert(gameopt_lines("Star Fox 64 (USA) (Rev 1).z64")==720);
 	assert(gameopt_lines("X.z64")==480 && gameopt_lines("nope")==GAMEOPT_DEFAULT && gameopt_lines(NULL)==GAMEOPT_DEFAULT);
@@ -61,7 +61,7 @@ int main(void){
 	assert(gameopt_set_lines("Own480.z64",480)==0 && gameopt_lines("Own480.z64")==480);
 	n=gameopt_text(t,sizeof t); assert(!strcmp(t,"Own480.z64\t480p\n"));
 	gameopt_parse(t); assert(gameopt_lines("Own480.z64")==480);
-	/* precedence: the game's own wins, else Settings > Games > Resolution */
+	/* precedence: the game's own wins, else Settings > Picture > Resolution */
 	gameopt_parse("Mine720.z64\t720p\nMine480.z64\t480p\nMineNative.z64\tnative\nPicOnly.z64\tshape=1\n");
 	assert(gameopt_draw_lines("Mine720.z64",480)==720 && gameopt_draw_lines("Mine720.z64",GAMEOPT_NATIVE)==720);
 	assert(gameopt_draw_lines("Mine480.z64",720)==480 && gameopt_draw_lines("MineNative.z64",720)==GAMEOPT_NATIVE);

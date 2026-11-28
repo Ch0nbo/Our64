@@ -149,11 +149,11 @@ static volatile int g_closing; /* the system asked us to save and close (power b
 static uint32_t g_quit_vi;    /* when */
 enum { QUIT_HOME = 1, QUIT_SYSTEM, QUIT_ROMS };
 const char *player_rom_file(void);
-static int g_restart_game; /* Game options changed the running game's resolution: it starts again at once */
+static int g_restart_game; /* This Game's Settings changed the running game's resolution: it starts again at once */
 static int g_restarted;    /* this start is that restart: the game does not open paused */
 void player_restart_request(void) { g_restart_game = 1; }
 
-/* Game options > Fixes (fixes.h): the header this game's fixes are looked up
+/* This Game's Settings > Fixes (fixes.h): the header this game's fixes are looked up
  * by, its own or its base game's (picked, or found by Auto). Before
  * init_memory: GLideN64 reads its name at RomOpen, Not64 its EEPROM size at
  * the PIF's first answer. */
@@ -166,14 +166,14 @@ static void fixes_for(const char *file)
 	const fixes_header *h = fixes_now();
 	our64_fix_name[0] = 0;
 	if (h->how == FIXES_NONE_PICKED)
-		report_line("FIXES: its own header (Game options > Fixes: None)");
+		report_line("FIXES: its own header (This Game's Settings > Fixes: None)");
 	if (h->game < 0)
 		return;
 	snprintf(our64_fix_name, sizeof(our64_fix_name), "%.20s", h->name);
 	ROM_SETTINGS.isEEPROM16k = not64_eeprom16k_of(h->cart_id, h->country);
 	char why[64];
 	if (h->how == FIXES_PICKED)
-		snprintf(why, sizeof(why), "Game options > Fixes");
+		snprintf(why, sizeof(why), "This Game's Settings > Fixes");
 	else if (h->how == FIXES_KNOWN_HACK)
 		snprintf(why, sizeof(why), "a hack of it by name, game code %s; Fixes: Auto", h->own_code);
 	else
@@ -2111,7 +2111,7 @@ static int play_game(int index)
 	g_pause_at_vi = 0;
 	loading("Reading the game", 0.02f);
 	report_line("Loading %s", lg->file);
-	/* Game options > Resolution, else Settings > Games > Resolution: 720p only where the player chose it */
+	/* This Game's Settings > Picture > Resolution, else Settings > Picture > Resolution: 720p only where the player chose it */
 	video_set_lines(gameopt_draw_lines(lg->file, setup_settings()->resolution));
 	report_save();
 
@@ -2485,7 +2485,7 @@ static int play_game(int index)
 	if (loading_cancelled())
 		goto teardown;
 	loading("Preparing graphics", 0.7f);
-	{ /* the game's own picture settings (Game options > Picture) win over Settings > Picture; -1: none set */
+	{ /* the game's own picture settings (This Game's Settings > Picture) win over Settings > Picture; -1: none set */
 		const char *file = player_rom_file();
 		const int mode = gameopt_picture(file, GAMEOPT_MODE), shape = gameopt_picture(file, GAMEOPT_SHAPE),
 		          speed = gameopt_picture(file, GAMEOPT_SPEED), filter = gameopt_picture(file, GAMEOPT_FILTER);
@@ -2572,7 +2572,7 @@ static int play_game(int index)
 	dynacore = g_interpreter ? 2 : 1;
 	stop = 0;
 	/* From its autosave, a game opens paused, Resume selected; HOME during loading pauses it too. */
-	/* Not after a restart for a new resolution (Game options): the player was playing. */
+	/* Not after a restart for a new resolution (This Game's Settings): the player was playing. */
 	if ((launch == LAUNCH_RESUME && !g_restarted) || g_home_while_loading)
 		g_pause_at_vi = g_bench.vis + 4;
 	g_restarted = 0;
@@ -3087,7 +3087,7 @@ static int emu_thread(int argc, const char **argv)
 		}
 		char file[sizeof(library_get(game)->file)];
 		snprintf(file, sizeof(file), "%s", library_get(game)->file);
-		/* Again when Game options asked for a restart (a new resolution: the game
+		/* Again when This Game's Settings asked for a restart (a new resolution: the game
 		 * left as for Our ROMs, its resume point written, and starts from it). */
 		do {
 			g_restarted = g_restart_game;

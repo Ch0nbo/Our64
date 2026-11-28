@@ -1,4 +1,4 @@
-/* Our64 player: Game options > Fixes (fixes.h). */
+/* Our64 player: This Game's Settings > Fixes (fixes.h). */
 #include "fixes.h"
 #include "covertitles.h"
 #include "gamedb.h"

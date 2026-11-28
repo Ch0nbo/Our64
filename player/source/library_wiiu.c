@@ -5,7 +5,7 @@
  * (the Favorites star, Recent, All, #, A to Z); up and down move through its
  * games, stacked like a drawer. Y (minus on a Wii Remote) stars a game for
  * the Favorites tab, kept in config/favorites.txt; X (GamePad, Pro and
- * Classic only) opens Game options (its resolution, its cover, and Delete: to trash/N64). A game's header, autosave, save states and cover are read only
+ * Classic only) opens This Game's Settings (its resolution, its cover, and Delete: to trash/N64). A game's header, autosave, save states and cover are read only
  * when it comes into view, so a card with hundreds of ROMs opens at once.
  * Covers are sd:/wiiu/our64/art/<game id>.png (Settings > Games > Fetch
  * covers, covers_wiiu.c; or tools/fetch-art.sh from a computer).
@@ -60,7 +60,7 @@ static int g_art_use[ROMS_ART]; /* when each slot was last wanted, for replacing
 static int g_tick;
 
 /* A game's own cover (#29): sd:/wiiu/our64/art/custom/<ROM file name without
- * its extension>.png. Picked in Game options (a copy is put there), or put
+ * its extension>.png. Picked in This Game's Settings (a copy is put there), or put
  * there by hand with the ROM's name. It follows the file name, so a ROM hack
  * the cover database does not know can have one. */
 void library_custom_cover_path(const char *file, char *out, unsigned size)
@@ -79,7 +79,7 @@ int library_cover_state(const char *file)
 	return -1;
 }
 
-/* After Game options put a cover of the game's own in place or took it away,
+/* After This Game's Settings put a cover of the game's own in place or took it away,
  * or fetched the original game's: the flags again, and its picture read again when next in view. */
 void library_cover_changed(const char *file)
 {
@@ -684,7 +684,7 @@ static int write_favorites(void)
 
 static void rescan(void);
 
-/* Game options > Rename: the ROM file `file` becomes `to` (both names in the
+/* This Game's Settings > Rename: the ROM file `file` becomes `to` (both names in the
  * ROM folder). Its favorite star and its own cover go with it; saves follow
  * the ROM's contents, not its name. The list is read again, the game under
  * its new name selected. 0 done; 1 a file of that name is there already;
@@ -776,7 +776,7 @@ static void delete_game(void)
 		snprintf(v->notice, sizeof(v->notice), "On a USB drive: delete it on a computer");
 		return;
 	}
-	/* asked in Game options, where Cancel stays (Zach, 2026-11-11) */
+	/* asked in This Game's Settings, where Cancel stays (Zach, 2026-11-11) */
 	char trash[300], from[512], to[450];
 	snprintf(trash, sizeof(trash), "%s/trash", g_root);
 	mkdir(trash, 0777);
@@ -1088,7 +1088,7 @@ int library_run(int *game, const char *notice)
 		}
 		if (star && v->count > 0)
 			toggle_favorite();
-		/* X: Game options (2026-11-11): the game's resolution and cover, and Delete. */
+		/* X: This Game's Settings (2026-11-11): the game's resolution and cover, and Delete. */
 		if (del && v->count > 0) {
 			const library_game *lg = &g_games[g_shown[v->sel]];
 			need_info(g_shown[v->sel]); /* its cover flags, if the loader has not come by yet */

@@ -1,4 +1,4 @@
-/* Our64 player: per-game options (Game options: X on a game in Our ROMs, or
+/* Our64 player: per-game options (This Game's Settings: X on a game in Our ROMs, or
  * the pause menu; 2026-11-11). Kept in config/game-options.txt, one game a
  * line, by ROM file name as favorites are, then what is set for it, tabs
  * between:
@@ -16,7 +16,7 @@
  * (results/res720-2026-11-11, light-2026-11-11). mode, shape, speed: this
  * game's own Screen mode (MODE_), Shape (PICTURE_) and Speed display (0 off,
  * 1 on) in place of Settings > Picture's; left out, Settings' apply.
- * fixes: the game code of the game whose fixes this ROM gets (Game options >
+ * fixes: the game code of the game whose fixes this ROM gets (This Game's Settings >
  * Fixes, fixes.h, 2026-11-13), or none for the ROM's own header alone; left
  * out, Auto (fixes.h).
  * Plain C: tests/ runs it. */

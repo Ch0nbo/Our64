@@ -289,7 +289,7 @@ static void auto_resume_and_start_on_round_trip(void)
 	      !strcmp(start_name(START_FAVORITES), "Favorites"));
 }
 
-/* Settings > Games > Resolution (2026-11-22): 480p unless set, written and read back. */
+/* Settings > Picture > Resolution (2026-11-22; on Settings > Games until 2026-11-27): 480p unless set, written and read back. */
 static void resolution_round_trip(void)
 {
 	our_settings s, back;

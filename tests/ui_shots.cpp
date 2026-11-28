@@ -862,48 +862,69 @@ void shots_setup()
 	sv.update.running = 0;
 	sv.screen = SETUP_SETTINGS;
 	sv.screen = SETUP_PICTURE; // Settings > Picture
-	picture_open(&sv.picture, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 1);
+	picture_open(&sv.picture, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 480, 1);
 	shot("picture", v);
 	sv.picture.row = PIC_SHADER;
 	sv.picture.pick[PIC_SHADER] = SHADER_CRT;
 	shot("picture-shader-crt", v);
-	picture_open(&sv.picture, MODE_GAMEPAD, PICTURE_43, SHADER_OFF, 0, 1);
+	picture_open(&sv.picture, MODE_GAMEPAD, PICTURE_43, SHADER_OFF, 0, 480, 1);
 	sv.picture.row = PIC_SHADER;
 	sv.picture.pick[PIC_SHADER] = SHADER_SCANLINES; // greyed: TV only
 	shot("picture-shader-gamepad-only", v);
-	picture_open(&sv.picture, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 1);
+	picture_open(&sv.picture, MODE_BOTH, PICTURE_43, SHADER_OFF, 0, 480, 1);
 	sv.picture_own = 1; // from a game with picture settings of its own: the warning, over what A did
 	snprintf(sv.line, sizeof(sv.line), "Shape: 4:3");
 	shot("picture-own", v);
 	sv.picture_own = 0;
 	sv.line[0] = 0;
-	{ // Game options (X on a game, or the pause menu) and its pages of choices
-		static const char * const res[4] = { "Default (720p)", "Native", "480p", "720p" };
-		static const char * const res_all[3] = { "Native", "480p", "720p" };
+	sv.picture.row = PIC_RES; // Resolution (2026-11-27): the fifth row, 720p picked asks first
+	sv.picture.pick[PIC_RES] = 2;
+	shot("picture-resolution-pick", v);
+	v.exit_ask = 1;
+	v.exit_glyphs = INPUT_PRO;
+	snprintf(v.ask_title, sizeof(v.ask_title), "Use 720p by default?");
+	snprintf(v.ask_body, sizeof(v.ask_body), "Many games slow down or stutter with it.");
+	snprintf(v.ask_action, sizeof(v.ask_action), "Use 720p");
+	shot("picture-resolution-ask", v);
+	v.exit_ask = 0;
+	v.ask_title[0] = 0;
+	picture_applied(&sv.picture);
+	snprintf(sv.line, sizeof(sv.line), "Resolution: 720p");
+	shot("picture-resolution", v);
+	sv.line[0] = 0;
+	{ // This Game's Settings (X on a game, or the pause menu) and its pages of choices
 		static const char * const cover[3] = { "Fetched cover", "Choose an image", "Original game's cover" };
 		snprintf(sv.game, sizeof(sv.game), "Super Mario 64");
 		sv.screen = SETUP_OPTIONS;
-		options_open(&sv.options, GAMEOPT_DEFAULT, 0, COVER_FETCHED, 1, 0, 0);
+		options_open(&sv.options, 0, COVER_FETCHED, 1, 0, 0);
 		shot("options", v);
-		sv.options.default_lines = 720; // Settings > Games > Resolution is 720p, the game has none of its own
-		shot("options-res-default", v);
-		sv.options.default_lines = 480;
 		sv.options.fixes = "Super Smash Bros.";
 		sv.options.row = OPT_FIXES;
 		shot("options-fixes", v);
-		options_open(&sv.options, 720, 1, COVER_CUSTOM, 1, 1, 0);
+		options_open(&sv.options, 1, COVER_CUSTOM, 1, 1, 0);
 		sv.options.row = OPT_DELETE;
 		shot("options-usb-delete", v);
-		options_open(&sv.options, 720, 0, COVER_NONE, 0, 0, 1);
+		options_open(&sv.options, 1, COVER_NONE, 0, 0, 1);
 		shot("options-paused", v);
 		sv.options.row = OPT_FIXES;
 		shot("options-paused-fixes", v);
-		sv.screen = SETUP_GAMEPIC; // Game options > Picture: Default first in each row
-		gamepic_open(&sv.gamepic, -1, PICTURE_WIDE, -1, SHADER_CRT, 1);
+		sv.screen = SETUP_GAMEPIC; // This Game's Settings > Picture: Default first in each row
+		gamepic_open(&sv.gamepic, -1, PICTURE_WIDE, -1, SHADER_CRT, GAMEOPT_DEFAULT, 1);
 		shot("options-picture", v);
 		sv.gamepic.row = PIC_SCREEN;
 		sv.gamepic.pick[PIC_SCREEN] = 2;
 		shot("options-picture-pick", v);
+		gamepic_open(&sv.gamepic, -1, PICTURE_WIDE, -1, SHADER_CRT, GAMEOPT_NATIVE, 1);
+		sv.gamepic.row = PIC_RES; // its own Resolution: Default, Native, 480p, 720p
+		sv.gamepic.pick[PIC_RES] = 3;
+		shot("options-picture-resolution", v);
+		v.exit_ask = 1; // in a running game: 720p's warning and the restart
+		snprintf(v.ask_title, sizeof(v.ask_title), "Use 720p for this game?");
+		snprintf(v.ask_body, sizeof(v.ask_body), "Many games slow down or stutter with it. The game restarts now.");
+		snprintf(v.ask_action, sizeof(v.ask_action), "Use 720p");
+		shot("options-picture-resolution-ask", v);
+		v.exit_ask = 0;
+		v.ask_title[0] = 0;
 		{ // the cover picker: folders, then PNG files, the selected one's picture at the right
 			static uint8_t pic[64 * 90 * 4];
 			for (unsigned k = 0; k < sizeof(pic); k += 4) { pic[k] = 200; pic[k + 1] = 60; pic[k + 2] = 40; pic[k + 3] = 255; }
@@ -923,33 +944,10 @@ void shots_setup()
 			sv.browse.files = 0;
 		}
 		sv.screen = SETUP_CHOICE;
-		choice_open(&sv.choice, "RESOLUTION", "Native is the N64's own. 720p is sharper, but many games slow down", res, 4, 0);
-		sv.choice.row = 3;
-		shot("options-resolution", v);
-		sv.game[0] = 0; // Settings > Games > Resolution: the same page without Default
-		choice_open(&sv.choice, "RESOLUTION", "Native is the N64's own. 720p is sharper, but many games slow down", res_all, 3, 1);
-		sv.choice.row = 2;
-		shot("games-resolution-page", v);
-		v.exit_ask = 1; // 720p picked: the warning, once
-		v.exit_glyphs = INPUT_PRO;
-		snprintf(v.ask_title, sizeof(v.ask_title), "Use 720p by default?");
-		snprintf(v.ask_body, sizeof(v.ask_body), "Many games slow down or stutter with it.");
-		snprintf(v.ask_action, sizeof(v.ask_action), "Use 720p");
-		sv.screen = SETUP_GAMES;
-		games_open(&sv.games, "SD card: /wiiu/our64/roms", 1, START_RECENT, 0);
-		sv.games.row = GAMES_RES;
-		shot("games-resolution-ask", v);
-		v.exit_ask = 0;
-		v.ask_title[0] = 0;
-		sv.games.lines = 720;
-		snprintf(sv.line, sizeof(sv.line), "Resolution: 720p");
-		shot("games-resolution", v);
-		sv.line[0] = 0;
-		sv.screen = SETUP_CHOICE;
 		snprintf(sv.game, sizeof(sv.game), "Super Mario 64");
 		choice_open(&sv.choice, "COVER", "A PNG image from the SD card or a USB drive", cover, 3, 0);
 		shot("options-cover", v);
-		{ // Game options > Fixes: Auto, then the games A to Z, a list that scrolls
+		{ // This Game's Settings > Fixes: Auto, then the games A to Z, a list that scrolls
 			static const char * names[CHOICES_MAX];
 			int n = 0;
 			names[n++] = "Auto";

@@ -71,7 +71,7 @@ typedef struct {
 	                       * and by title, so hacks and translations get the original game's (off by default) */
 	int update_check;     /* "Update check = on|off": looks for a new version as Our64 starts (the default) */
 	char update_seen[24]; /* "Update seen = 1.3.0": the version Our ROMs already told the player about, "" none */
-	int resolution;       /* "Resolution = native|480p|720p": what a game without its own (Game options) draws at;
+	int resolution;       /* "Resolution = native|480p|720p": what a game without its own (This Game's Settings) draws at;
 	                       * 480, 720 or GAMEOPT_NATIVE (gameopt.h), 480 by default (2026-11-22) */
 } our_settings;
 int settings_parse(const char *text, our_settings *s);
@@ -112,7 +112,7 @@ void ui_clock(char *out, unsigned size, time_t t, int us); /* "9:40 PM", "21:40"
 /* A title from the ROM's file name: no folder, no extension, no trailing
  * "(USA)" or "[!]" tags. */
 void ui_game_title(char *out, unsigned size, const char *file);
-/* Names typed on the keyboard (Game options > Rename, 2026-11-11). A card
+/* Names typed on the keyboard (This Game's Settings > Rename, 2026-11-11). A card
  * refuses \ / : * ? " < > | in a file name, so each is kept as % and its two
  * hexadecimal digits ("%3F" for "?"), % itself too, and ui_game_title shows
  * the character again. ": " is written " - ", the separator the game lists

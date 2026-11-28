@@ -162,18 +162,23 @@ int settings_legend(const settings_ui *s, int type, pause_key *keys, int max)
 
 /* ---- Settings > Picture ---- */
 
-static const char *const g_pic_row[PIC_ROWS] = { "Screen mode", "Shape", "Speed display", "Filter" };
+/* Resolution's line, on Settings > Picture and a game's own Picture page */
+#define RES_ABOUT "Native is the N64's own. 720p is sharper, but many games slow down"
+
+static const char *const g_pic_row[PIC_ROWS] = { "Screen mode", "Shape", "Speed display", "Filter", "Resolution" };
 
 int picture_values(int row)
 {
-	return row == PIC_SCREEN ? MODES : row == PIC_SHAPE ? PICTURES : row == PIC_SHADER ? SHADERS : row == PIC_SPEED ? 2 : 0;
+	return row == PIC_SCREEN ? MODES : row == PIC_SHAPE ? PICTURES : row == PIC_SHADER ? SHADERS : row == PIC_SPEED ? 2
+	     : row == PIC_RES ? 3 : 0;
 }
 
 int picture_cycler(int row) { return row == PIC_SHADER; }
 
 int picture_in_use(const picture_ui *p, int row)
 {
-	return row == PIC_SCREEN ? p->mode : row == PIC_SHAPE ? p->shape : row == PIC_SHADER ? p->shader : row == PIC_SPEED ? p->speed : -1;
+	return row == PIC_SCREEN ? p->mode : row == PIC_SHAPE ? p->shape : row == PIC_SHADER ? p->shader : row == PIC_SPEED ? p->speed
+	     : row == PIC_RES ? p->res : -1;
 }
 
 int picture_off(const picture_ui *p, int row, int i)
@@ -184,18 +189,19 @@ int picture_off(const picture_ui *p, int row, int i)
 const char *picture_value_name(int row, int i)
 {
 	return row == PIC_SCREEN ? mode_name(i) : row == PIC_SHAPE ? picture_name(i) : row == PIC_SHADER ? shader_name(i)
-	     : row == PIC_SPEED ? (i ? "On" : "Off") : "";
+	     : row == PIC_SPEED ? (i ? "On" : "Off") : row == PIC_RES ? res_name(res_lines(i)) : "";
 }
 
 const char *picture_row_name(int row) { return row >= 0 && row < PIC_ROWS ? g_pic_row[row] : ""; }
 
-void picture_open(picture_ui *p, int mode, int shape, int shader, int speed, int gamepad)
+void picture_open(picture_ui *p, int mode, int shape, int shader, int speed, int lines, int gamepad)
 {
 	memset(p, 0, sizeof(*p));
 	p->mode = p->pick[PIC_SCREEN] = mode;
 	p->shape = p->pick[PIC_SHAPE] = shape;
 	p->speed = p->pick[PIC_SPEED] = speed ? 1 : 0;
 	p->shader = p->pick[PIC_SHADER] = shader;
+	p->res = p->pick[PIC_RES] = res_pick(lines);
 	p->gamepad = gamepad;
 	p->touched = -1;
 }
@@ -206,6 +212,7 @@ void picture_applied(picture_ui *p)
 	p->shape = p->pick[PIC_SHAPE];
 	p->speed = p->pick[PIC_SPEED];
 	p->shader = p->pick[PIC_SHADER];
+	p->res = p->pick[PIC_RES];
 }
 
 static void picture_drop_picks(picture_ui *p)
@@ -214,6 +221,7 @@ static void picture_drop_picks(picture_ui *p)
 	p->pick[PIC_SHAPE] = p->shape;
 	p->pick[PIC_SPEED] = p->speed;
 	p->pick[PIC_SHADER] = p->shader;
+	p->pick[PIC_RES] = p->res;
 }
 
 static int picture_apply(const picture_ui *p)
@@ -221,7 +229,8 @@ static int picture_apply(const picture_ui *p)
 	const int i = p->pick[p->row];
 	if (i == picture_in_use(p, p->row) || picture_off(p, p->row, i))
 		return PICT_NONE;
-	return p->row == PIC_SCREEN ? PICT_MODE : p->row == PIC_SHAPE ? PICT_SHAPE : p->row == PIC_SHADER ? PICT_SHADER : PICT_SPEED;
+	return p->row == PIC_SCREEN ? PICT_MODE : p->row == PIC_SHAPE ? PICT_SHAPE : p->row == PIC_SHADER ? PICT_SHADER
+	     : p->row == PIC_RES ? PICT_RES : PICT_SPEED;
 }
 
 static void picture_select(picture_ui *p, int row)
@@ -297,6 +306,8 @@ const char *picture_row_about(const picture_ui *p)
 	case PIC_SHAPE:
 		/* the same whatever is picked (Zach, 2026-10-23): it says what each shape is */
 		return "4:3 is the games' own shape; 16:9 stretches it to fill a wide TV.";
+	case PIC_RES:
+		return RES_ABOUT;
 	default:
 		/* by the pick; on the GamePad too since 2026-11-12 (they were TV only) */
 		switch (p->pick[PIC_SHADER]) {
@@ -308,20 +319,33 @@ const char *picture_row_about(const picture_ui *p)
 	}
 }
 
+/* Five rows since Resolution (2026-11-27): in the room of four, as Our
+ * Settings' own (settings_main_rect), so the line under them stays put. */
+void picture_row_rect(int row, int r[4]) { settings_main_rect(row, r); }
+
+void picture_value_rect(int row, int i, int r[4])
+{
+	settings_main_rect(row, r);
+	r[0] = 282 + i * 176;
+	r[1] += 4;
+	r[2] = 168;
+	r[3] -= 8;
+}
+
 /* The cycler spans the three value slots: arrows at its ends, the value between. */
 #define PIC_SPAN (3 * 176 - 8)
 #define PIC_ARROW_W 40
 
 void picture_arrow_rect(int row, int right, int r[4])
 {
-	settings_value_rect(row, 0, r);
+	picture_value_rect(row, 0, r);
 	r[0] = right ? 282 + PIC_SPAN - PIC_ARROW_W : 282;
 	r[2] = PIC_ARROW_W;
 }
 
 void picture_cycler_rect(int row, int r[4])
 {
-	settings_value_rect(row, 0, r);
+	picture_value_rect(row, 0, r);
 	r[0] = 282 + 44;
 	r[2] = PIC_SPAN - 88;
 }
@@ -338,12 +362,12 @@ int picture_hit(int x, int y)
 			}
 		} else {
 			for (int i = 0; i < picture_values(row); i++) {
-				settings_value_rect(row, i, r);
+				picture_value_rect(row, i, r);
 				if (inside(x, y, r))
 					return row * 8 + i + 1;
 			}
 		}
-		settings_row_rect(row, r); /* a cycler's value is the row: a tap selects, the next is A */
+		picture_row_rect(row, r); /* a cycler's value is the row: a tap selects, the next is A */
 		if (inside(x, y, r))
 			return row * 8;
 	}
@@ -363,7 +387,7 @@ int picture_legend(const picture_ui *p, int type, pause_key *keys, int max)
 /* ---- Settings > Games ---- */
 
 static const char *const g_games_row[GAMES_ROWS] = { "ROM folder", "Fetch covers", "Match changed ROMs", "Auto-Resume",
-                                                         "Start-up ROM Category", "Resolution" };
+                                                         "Start-up ROM Category" };
 
 const char *res_name(int lines) { return lines == 720 ? "720p" : lines == GAMEOPT_NATIVE ? "Native" : "480p"; }
 int res_pick(int lines) { return lines == GAMEOPT_NATIVE ? 0 : lines == 720 ? 2 : 1; }
@@ -378,7 +402,6 @@ void games_open(games_ui *g, const char *folder, int auto_resume, int start_on, 
 	g->auto_resume = auto_resume;
 	g->start_on = start_on;
 	g->match = match;
-	g->lines = 480;
 	g->touched = -1;
 }
 
@@ -413,7 +436,6 @@ static int games_act(const games_ui *g)
 	case GAMES_RESUME: return g->auto_resume ? GACT_RESUME_OFF : GACT_RESUME_ON;
 	case GAMES_START: return GACT_START;
 	case GAMES_MATCH: return GACT_MATCH;
-	case GAMES_RES: return GACT_RES;
 	default: return GACT_FETCH;
 	}
 }
@@ -455,8 +477,7 @@ void games_value(const games_ui *g, int row, char *out, unsigned size)
 	snprintf(out, size, "%s", row == GAMES_FOLDER ? g->folder
 	                          : row == GAMES_RESUME ? (g->auto_resume ? "On" : "Off")
 	                          : row == GAMES_MATCH ? (g->match ? "On" : "Off")
-	                          : row == GAMES_START ? start_name(g->start_on)
-	                          : row == GAMES_RES ? res_name(g->lines) : "");
+	                          : row == GAMES_START ? start_name(g->start_on) : "");
 }
 
 const char *games_row_about(const games_ui *g)
@@ -466,7 +487,6 @@ const char *games_row_about(const games_ui *g)
 	case GAMES_RESUME: return "Saves where you stop and picks up there next time";
 	case GAMES_START: return "The category shown when Our64 starts";
 	case GAMES_MATCH: return "Hacks and translations get the original game's cover";
-	case GAMES_RES: return "How sharp games are drawn on a TV, unless set in Game options";
 	default: return "Fetches box art from the internet. Requires Wi-Fi";
 	}
 }
@@ -484,19 +504,11 @@ float games_fetch_progress(const games_ui *g)
 	return g->total > 0 ? (float)g->done / (float)g->total : 0.0f;
 }
 
-/* Six rows since Resolution (2026-11-22): spaced as Game options' six, the line under them clear of the legend. */
-void games_row_rect(int row, int r[4])
-{
-	settings_row_rect(row, r);
-	r[1] = 128 + row * 43;
-	r[3] = 38;
-}
-
 int games_hit(int x, int y)
 {
 	int r[4];
 	for (int row = 0; row < GAMES_ROWS; row++) {
-		games_row_rect(row, r);
+		settings_main_rect(row, r);
 		if (inside(x, y, r))
 			return row;
 	}
@@ -1017,17 +1029,15 @@ int start_legend(const start_ui *s, int type, pause_key *keys, int max)
 	return n;
 }
 
-/* ---- Game options ---- */
+/* ---- This Game's Settings ---- */
 
-static const char *const g_opt_row[OPT_ROWS] = { "Resolution", "Picture", "Fixes", "Cover", "Rename", "Delete" };
+static const char *const g_opt_row[OPT_ROWS] = { "Picture", "Fixes", "Cover", "Rename", "Delete" };
 
 const char *options_row_name(int row) { return row >= 0 && row < OPT_ROWS ? g_opt_row[row] : ""; }
 
-void options_open(options_ui *o, int lines, int picture_set, int cover, int can_delete, int delete_off, int paused)
+void options_open(options_ui *o, int picture_set, int cover, int can_delete, int delete_off, int paused)
 {
 	memset(o, 0, sizeof(*o));
-	o->lines = lines == 480 || lines == 720 || lines == GAMEOPT_NATIVE ? lines : GAMEOPT_DEFAULT;
-	o->default_lines = 480;
 	o->picture_set = picture_set;
 	o->cover = cover;
 	o->can_delete = can_delete;
@@ -1044,7 +1054,7 @@ static int options_act(const options_ui *o)
 {
 	if (options_row_off(o, o->row))
 		return OACT_NONE;
-	return o->row == OPT_RES ? OACT_RES : o->row == OPT_PICTURE ? OACT_PICTURE : o->row == OPT_FIXES ? OACT_FIXES
+	return o->row == OPT_PICTURE ? OACT_PICTURE : o->row == OPT_FIXES ? OACT_FIXES
 	       : o->row == OPT_COVER ? OACT_COVER : o->row == OPT_RENAME ? OACT_RENAME : OACT_DELETE;
 }
 
@@ -1077,13 +1087,6 @@ int options_event(options_ui *o, int event, int target)
 
 void options_value(const options_ui *o, int row, char *out, unsigned size)
 {
-	if (row == OPT_RES) {
-		if (o->lines == GAMEOPT_DEFAULT)
-			snprintf(out, size, "Default (%s)", res_name(o->default_lines));
-		else
-			snprintf(out, size, "%s", res_name(o->lines));
-		return;
-	}
 	snprintf(out, size, "%s", row == OPT_PICTURE ? (o->picture_set ? "Custom" : "Default")
 	                          : row == OPT_FIXES ? (o->fixes ? o->fixes : "Auto")
 	                          : row == OPT_COVER ? (o->cover == COVER_CUSTOM ? "Custom" : o->cover == COVER_FETCHED ? "Fetched" : "None")
@@ -1098,21 +1101,19 @@ const char *options_row_about(const options_ui *o)
 	case OPT_COVER: return "The picture shown for this game in Our ROMs";
 	case OPT_RENAME:
 		return o->delete_off ? "On a USB drive: rename it on a computer" : "Changes the ROM file's name. Its saves stay";
-	case OPT_PICTURE: return "This game's own screen mode, shape and speed display";
 	case OPT_FIXES:
 		return o->paused ? "For a ROM hack: the fixes of the game it is made from. Changing it restarts the game"
 		                 : "For a ROM hack: the fixes of the game it is made from";
-	default: return o->paused ? "How sharp this game is drawn on a TV. Changing it restarts the game" : "How sharp this game is drawn on a TV";
+	default: return "Settings > Picture for this game alone";
 	}
 }
 
 void options_row_rect(const options_ui *o, int row, int r[4])
 {
-	settings_row_rect(row, r);
-	if (options_rows(o) > 4) { /* with Rename and Delete: closer, so the line under them clears the legend */
-		r[1] = 128 + row * 43;
-		r[3] = 38;
-	}
+	if (options_rows(o) > 4) /* with Rename and Delete: five in the room of four, as Our Settings' own */
+		settings_main_rect(row, r);
+	else
+		settings_row_rect(row, r);
 }
 
 int options_hit(const options_ui *o, int x, int y)
@@ -1136,7 +1137,7 @@ int options_legend(const options_ui *o, int type, pause_key *keys, int max)
 	return n;
 }
 
-/* ---- Game options > Picture ---- */
+/* ---- This Game's Settings > Picture ---- */
 
 int gamepic_columns(int row) { return picture_values(row) + 1; }
 
@@ -1144,13 +1145,14 @@ const char *gamepic_column_name(int row, int i) { return i == 0 ? "Default" : pi
 
 int gamepic_off(const gamepic_ui *g, int row, int i) { return i > 0 && row == PIC_SCREEN && !g->gamepad && mode_uses_gamepad(i - 1); }
 
-void gamepic_open(gamepic_ui *g, int mode, int shape, int speed, int filter, int gamepad)
+void gamepic_open(gamepic_ui *g, int mode, int shape, int speed, int filter, int lines, int gamepad)
 {
 	memset(g, 0, sizeof(*g));
 	g->set[PIC_SCREEN] = mode;
 	g->set[PIC_SHAPE] = shape;
 	g->set[PIC_SPEED] = speed;
 	g->set[PIC_SHADER] = filter;
+	g->set[PIC_RES] = lines == 480 || lines == 720 || lines == GAMEOPT_NATIVE ? res_pick(lines) : -1;
 	for (int row = 0; row < GAMEPIC_ROWS; row++) {
 		if (g->set[row] < 0 || g->set[row] >= picture_values(row))
 			g->set[row] = -1;
@@ -1223,11 +1225,14 @@ int gamepic_event(gamepic_ui *g, int event, int target)
 
 void gamepic_value_rect(int row, int i, int r[4])
 {
+	picture_value_rect(row, 0, r);
 	r[0] = 264 + i * 137; /* clear of "Speed display", the longest name */
-	r[1] = SROW_Y + row * SROW_STEP + 5;
 	r[2] = 131;
-	r[3] = SROW_H - 10;
 }
+
+static int gamepic_column_lines(int column) { return column <= 0 ? GAMEOPT_DEFAULT : res_lines(column - 1); }
+int gamepic_lines(const gamepic_ui *g) { return gamepic_column_lines(g->set[PIC_RES] + 1); }
+int gamepic_pick_lines(const gamepic_ui *g) { return gamepic_column_lines(g->pick[PIC_RES]); }
 
 int gamepic_hit(int x, int y)
 {
@@ -1243,7 +1248,7 @@ int gamepic_hit(int x, int y)
 			if (inside(x, y, r))
 				return row * 8 + i + 1;
 		}
-		settings_row_rect(row, r);
+		picture_row_rect(row, r);
 		if (inside(x, y, r))
 			return row * 8;
 	}

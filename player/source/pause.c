@@ -43,7 +43,7 @@ int pause_item_shown(const pause_ui *p, int item)
 static const int g_columns[COLUMNS][4] = { { ITEM_RESUME, ITEM_OPTIONS, ITEM_SETTINGS, ITEM_EXIT },
                                            { ITEM_SAVE, ITEM_LOAD, ITEM_RESET, ITEM_DISC },
                                            { -1, -1, -1, -1 } };
-/* Game options is a fourth row too: with the panel up it heads the third column, Change disc under it. */
+/* This Game's Settings is a fourth row too: with the panel up it heads the third column, Change disc under it. */
 static const int g_columns_failed[COLUMNS][4] = { { ITEM_RESUME, ITEM_SETTINGS, ITEM_EXIT, -1 },
                                                   { ITEM_SAVE, ITEM_LOAD, ITEM_RESET, -1 },
                                                   { ITEM_OPTIONS, ITEM_DISC, -1, -1 } };
@@ -452,7 +452,7 @@ int pause_events(int type, uint32_t pressed, int *out, int max)
 /* ---- words ---- */
 
 static const char *const g_item[ITEMS] = { "Resume", "Settings", "Exit to Our ROMs", "Save state", "Load state",
-                                           "Reset game", "Change disc", "Game options" };
+                                           "Reset game", "Change disc", "This Game's Settings" };
 
 const char *pause_item_name(const pause_ui *p, int item)
 {
