@@ -366,6 +366,7 @@ static void apply_mode(int mode)
 }
 
 static int picture_set_any(const char *file);
+static int g_settings_restart; /* Settings > Picture > Resolution asked the paused game to restart */
 
 /* Settings > Picture. Opened from a game with picture settings of its own
  * (This Game's Settings > Picture, Resolution included), the line under the header warns that the game
@@ -427,10 +428,21 @@ static int run_picture(void)
 			}
 			case PICT_RES: {
 				/* Every game without its own (This Game's Settings > Picture). 720p
-				 * asks first, with the warning, once, as it is picked. A running game
-				 * keeps what it draws at until it starts again. */
+				 * asks first, with the warning, once, as it is picked. A paused game
+				 * without its own draws at the new one only from a start: the change
+				 * asks to restart it, as its own Picture page does (Zach, 2026-11-27:
+				 * from Settings it did not restart). A game with its own keeps it. */
 				const int lines = res_lines(p->pick[PIC_RES]);
-				if (lines == 720 && !player_ask("Use 720p by default?", "Many games slow down or stutter with it.", "Use 720p")) {
+				const int restart = g_from_pause && gameopt_lines(player_rom_file()) == GAMEOPT_DEFAULT &&
+				                    lines != gameopt_norm_lines(g_settings.resolution);
+				const int warn = lines == 720;
+				const char *again = !restart ? "" : g_settings.auto_resume ? " The game restarts now."
+				                                                            : " The game restarts from its beginning.";
+				char body[160];
+				snprintf(body, sizeof(body), "%s%s", warn ? "Many games slow down or stutter with it." : "", again);
+				if ((warn || restart) &&
+				    !player_ask(lines == 720 ? "Use 720p by default?" : lines == GAMEOPT_NATIVE ? "Use Native by default?" : "Use 480p by default?",
+				                body[0] == ' ' ? body + 1 : body, warn ? "Use 720p" : "Restart")) {
 					p->pick[PIC_RES] = p->res;
 					i = f.n; /* presses after A were the question's */
 					break;
@@ -443,9 +455,12 @@ static int run_picture(void)
 					write_failed();
 				} else {
 					picture_applied(p);
-					report_line("RESOLUTION: %s for games without their own", res_name(lines));
-					snprintf(g_view.line, sizeof(g_view.line), "Resolution: %s%s", res_name(lines),
-					         g_from_pause ? ", from the next start" : "");
+					report_line("RESOLUTION: %s for games without their own%s", res_name(lines), restart ? "; the paused game restarts" : "");
+					snprintf(g_view.line, sizeof(g_view.line), "Resolution: %s", res_name(lines));
+					if (restart) {
+						g_settings_restart = 1;
+						return 0; /* out of Settings, and the game starts again */
+					}
 				}
 				i = f.n;
 				break;
@@ -1818,9 +1833,10 @@ static int run_update(void)
 
 /* ---- Our Settings: every row opens a page ---- */
 
-void settings_run(int from_pause)
+int settings_run(int from_pause)
 {
 	g_from_pause = from_pause;
+	g_settings_restart = 0;
 	snprintf(g_view.game, sizeof(g_view.game), "%s", from_pause ? player_title() : "");
 	settings_ui *s = &g_view.settings;
 	settings_open(s);
@@ -1863,6 +1879,8 @@ void settings_run(int from_pause)
 				g_view.screen = SETUP_SETTINGS;
 				g_view.line[0] = 0;
 			}
+			if (g_settings_restart)
+				goto done;
 		}
 	}
 done:
@@ -1873,4 +1891,5 @@ done:
 	input_withhold();
 	if (home) /* HOME means Wii U Menu: the caller asks first (a paused game) or leaves */
 		g_home_asked = 1;
+	return g_settings_restart;
 }

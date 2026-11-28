@@ -226,7 +226,11 @@ static int act(int what)
 	case PACT_EXIT_ROMS: return leave(LEAVE_ROMS);
 	case PACT_EXIT_WIIU: return leave(LEAVE_WIIU);
 	case PACT_SETTINGS:
-		settings_run(1);
+		if (settings_run(1)) { /* a new default resolution the game draws at, restart accepted */
+			input_take_home();
+			player_restart_request();
+			return leave(LEAVE_ROMS);
+		}
 		input_take_home();
 		g_view.ui.screen = PAUSE_MENU; /* back here, Settings still selected */
 		if (settings_take_home()) /* HOME there: asks here before the Wii U Menu */

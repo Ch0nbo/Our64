@@ -53,7 +53,7 @@ void setup_start(const char *root, const our_settings *s); /* settings.cfg as re
 const our_settings *setup_settings(void);
 int  setup_save_settings(void);    /* 0 when written */
 /* Our Settings, from the pause menu or Our ROMs. HOME there: settings_take_home is 1 after. */
-void settings_run(int from_pause);
+int  settings_run(int from_pause); /* 1: a paused game is to restart (a new default resolution it draws at, accepted) */
 int  settings_take_home(void);
 /* The updater (Settings > Update, update_wiiu.h). update_startup: once, after
  * setup_start: looks for a new version when check is set and Check
