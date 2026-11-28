@@ -2594,6 +2594,15 @@ static int play_game(int index)
 		gfx_reset();
 		input_rumble_reset();
 		if (action == ACTION_LOAD) {
+			/* With code at TLB addresses linked (tlb-links), code compiled in this
+			 * session outlives a load: links skip the dispatcher's check, and
+			 * that check compares only a function's first words. Armorines and
+			 * GoldenEye froze on a load from the pause menu, or froze the whole
+			 * console (2026-11-27). Such a load starts from a machine just reset,
+			 * as a launch's resume point does, which loads fine. */
+			extern int our64_tlb_links; /* Not64's Recomp-Cache-Heap.c */
+			if (our64_tlb_links)
+				player_reset_machine();
 			states_load_now();
 			our64_dynarec_unlink();
 		} else {
