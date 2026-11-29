@@ -479,6 +479,26 @@ int library_cover_game(const char *file, covers_game *out)
 	return -1;
 }
 
+/* 1 when the card has a fetched cover for the game (art/<id>.png), whether or
+ * not a cover of its own is shown over it. */
+int library_cover_fetched(const char *file)
+{
+	char path[600];
+	struct stat st;
+	loader_wait(0);
+	for (int i = 0; i < g_count; i++) {
+		if (g_games[i].deleted || strcmp(g_games[i].file, file))
+			continue;
+		if (!g_info[i])
+			need_info(i);
+		if (!g_games[i].readable)
+			return 0;
+		snprintf(path, sizeof(path), "%s/art/%s.png", g_root, g_games[i].rom.id);
+		return !stat(path, &st);
+	}
+	return 0;
+}
+
 /* A cover Fetch covers saved: every game with that id has one now, and the
  * loader draws it when it comes into view. The loader's result not taken yet
  * was read before the cover was there, so it says so too. */

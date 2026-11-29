@@ -1241,30 +1241,13 @@ static void cover_use(options_ui *o, const char *file, const char *picked)
 	line("Cover: Custom");
 }
 
-/* Back to the fetched cover (or none): the game's own is removed. */
-static void cover_fetched(options_ui *o, const char *file)
-{
-	char path[600];
-	if (o->cover != COVER_CUSTOM)
-		return;
-	library_custom_cover_path(file, path, sizeof(path));
-	if (remove(path)) {
-		write_failed();
-		return;
-	}
-	library_cover_changed(file);
-	const int now = library_cover_state(file);
-	o->cover = now < 0 ? COVER_NONE : now;
-	report_line("COVER: %s has no cover of its own any more", file);
-	line(o->cover == COVER_FETCHED ? "Cover: Fetched" : "Cover: None");
-}
-
-/* This Game's Settings > Cover > Original game's cover (2026-11-15, Zach: Match
- * changed ROMs also per game): this game's cover fetched now with the game
- * code and title lookups, on the Fetch covers screen ("1 of 1", B stops), over
- * the cover it has; when one is saved, a cover of its own is taken away so the
- * fetched one shows. 1: HOME, and leaving was confirmed, or closing. */
-static int cover_original(options_ui *o, const char *file)
+/* This Game's Settings > Cover: this game's cover fetched now, on the Fetch
+ * covers screen ("1 of 1", B stops). wide: also by game code and title
+ * (covers_game). replace: over the fetched cover the card has. When one is
+ * saved, a cover of the game's own is taken away so the fetched one shows;
+ * when none is, the game keeps what it had. done: the line once saved.
+ * 1: HOME, and leaving was confirmed, or closing. */
+static int cover_fetch_one(options_ui *o, const char *file, int wide, int replace, const char *done)
 {
 	games_ui *g = &g_view.games;
 	covers_game one;
@@ -1272,8 +1255,8 @@ static int cover_original(options_ui *o, const char *file)
 		line("Couldn't read this game.");
 		return 0;
 	}
-	one.wide = 1;
-	one.replace = 1;
+	one.wide = wide;
+	one.replace = replace;
 	g_view.line[0] = 0;
 	if (covers_start(report_sd_root(), &one, 1)) {
 		report_line("ERROR Fetch covers not started: OUR-0403");
@@ -1284,7 +1267,7 @@ static int cover_original(options_ui *o, const char *file)
 	g_view.screen = SETUP_FETCH;
 	frame_input f;
 	memset(&f, 0, sizeof(f));
-	int touching = 0, target = -1, home = 0, closing = 0;
+	int touching = 0, target = -1, home = 0, closing = 0, stopped = 0;
 	while (g->running) {
 		if (!covers_running()) {
 			fetch_end(g, 0);
@@ -1303,6 +1286,7 @@ static int cover_original(options_ui *o, const char *file)
 			if (a == GACT_STOP || a == GACT_HOME) {
 				fetch_end(g, 1);
 				home = a == GACT_HOME;
+				stopped = 1;
 			}
 		}
 	}
@@ -1311,6 +1295,8 @@ static int cover_original(options_ui *o, const char *file)
 	snprintf(saved_line, sizeof(saved_line), "%s", g_view.line);
 	int dummy, saved = 0;
 	covers_progress(&dummy, &dummy, &saved);
+	if (!saved && !stopped && !closing && covers_not_found() > 0) /* one game: not "No covers found." */
+		snprintf(saved_line, sizeof(saved_line), "%s", "No cover found for this game.");
 	if (saved > 0 && o->cover == COVER_CUSTOM) { /* the fetched one shows, not the picked image */
 		char path[600];
 		library_custom_cover_path(file, path, sizeof(path));
@@ -1319,11 +1305,45 @@ static int cover_original(options_ui *o, const char *file)
 	library_cover_changed(file);
 	const int now = library_cover_state(file);
 	o->cover = now < 0 ? COVER_NONE : now;
-	report_line("COVER: %s: original game's cover %s", file, saved > 0 ? "saved" : "not saved");
-	snprintf(g_view.line, sizeof(g_view.line), "%s", saved > 0 ? "Cover: Original game's" : saved_line);
+	report_line("COVER: %s: %s %s", file, wide && replace ? "original game's cover" : "fetched cover", saved > 0 ? "saved" : "not saved");
+	snprintf(g_view.line, sizeof(g_view.line), "%s", saved > 0 ? done : saved_line);
 	if (closing)
 		return 1;
 	return home ? home_ok() : 0;
+}
+
+/* This Game's Settings > Cover > Fetched cover: the fetched cover shows. With
+ * one on the card, a cover of the game's own is removed; with none, it is
+ * fetched now for this game alone, as Fetch covers would (Settings > Games >
+ * Match changed ROMs as set), and a cover of the game's own goes only once one
+ * is saved (Zach, 2026-11-28: the route he took for one game's box art, and
+ * it did nothing). 1: HOME, and leaving was confirmed, or closing. */
+static int cover_fetched(options_ui *o, const char *file)
+{
+	if (!library_cover_fetched(file))
+		return cover_fetch_one(o, file, g_settings.cover_match, 0, "Cover: Fetched");
+	if (o->cover == COVER_CUSTOM) {
+		char path[600];
+		library_custom_cover_path(file, path, sizeof(path));
+		if (remove(path)) {
+			write_failed();
+			return 0;
+		}
+		library_cover_changed(file);
+		const int now = library_cover_state(file);
+		o->cover = now < 0 ? COVER_NONE : now;
+		report_line("COVER: %s has no cover of its own any more", file);
+	}
+	line(o->cover == COVER_FETCHED ? "Cover: Fetched" : "Cover: None");
+	return 0;
+}
+
+/* This Game's Settings > Cover > Original game's cover (2026-11-15, Zach: Match
+ * changed ROMs also per game): this game's cover fetched now with the game
+ * code and title lookups, over the cover it has. */
+static int cover_original(options_ui *o, const char *file)
+{
+	return cover_fetch_one(o, file, 1, 1, "Cover: Original game's");
 }
 
 int game_options_run(const char *file, const char *title, int glyphs, int paused, int usb)
@@ -1362,7 +1382,8 @@ int game_options_run(const char *file, const char *title, int glyphs, int paused
 				if (pick == -2) {
 					result = 1;
 				} else if (pick == 0) {
-					cover_fetched(o, file);
+					if (cover_fetched(o, file))
+						result = 1;
 				} else if (pick == 1) {
 					char picked[256];
 					const int r = run_pick_image(picked, sizeof(picked));

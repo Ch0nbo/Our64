@@ -150,7 +150,7 @@ This Game's Settings.
   changes a retail game. None uses the ROM's own header alone, for a hack Auto gets wrong. Or pick the game
   here and the hack gets its fixes. The list holds the games most hacks are made from and the games whose
   fixes no other game has. A change in a running game restarts it.
-- **Cover:** the fetched cover, or a PNG image you choose from the SD card. A PNG named like the ROM file in
+- **Cover:** the fetched cover (fetched now for this game when the card has none), or a PNG image you choose from the SD card. A PNG named like the ROM file in
   `sd:/wiiu/our64/art/custom/` (`My Game.z64` takes `My Game.png`) works too.
 - **Rename:** changes the ROM file's name. Its favorite star, options and cover go with it.
 - **Delete:** moves the ROM to `sd:/wiiu/our64/trash/`. Its saves and save states stay.

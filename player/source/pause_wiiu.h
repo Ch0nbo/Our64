@@ -81,6 +81,7 @@ void player_restart_request(void);            /* main.c: the game starts again r
 int  game_options_run(const char *file, const char *title, int glyphs, int paused, int usb);
 void library_custom_cover_path(const char *file, char *out, unsigned size);
 int  library_cover_state(const char *file);   /* COVER_ (setup.h), -1 not listed */
+int  library_cover_fetched(const char *file); /* 1: art/<id>.png is on the card */
 void library_cover_changed(const char *file);
 int  library_rename(const char *file, const char *to); /* 0 done (the list read again), 1 name taken, 2 refused, 3 USB */
 int  library_decode_png(const char *path, int max_w, int max_h, uint8_t *out, int *pw, int *ph); /* 0 when read */
