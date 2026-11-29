@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "ui_draw.h"
+#include "update.h"
 #include "theme.h"
 #include "version.h"
 
@@ -2127,12 +2128,84 @@ const notes_columns & notes_layout(const char * first, int rows, int room)
 	return c;
 }
 
+// A line of the release notes with update.h's style bytes, as runs drawn
+// one after another: bold drawn twice (the system font has one weight),
+// italic leaned, code in the muted ink. all_bold: a section's heading.
+struct notes_run
+{
+	std::string s;
+	bool bold, italic, code;
+};
+static const float NOTES_SLANT = 0.2f;
+
+static std::vector<notes_run> notes_runs(const char * s, int len, bool all_bold)
+{
+	std::vector<notes_run> runs;
+	bool bold = false, italic = false, code = false;
+	std::string cur;
+	auto flush = [&]() {
+		if (!cur.empty())
+			runs.push_back({ cur, bold || all_bold, italic, code });
+		cur.clear();
+	};
+	for (int i = 0; i < len; i++) {
+		const char c = s[i];
+		if (c == UPDATE_NOTES_BOLD || c == UPDATE_NOTES_ITALIC || c == UPDATE_NOTES_CODE) {
+			flush();
+			bool & on = c == UPDATE_NOTES_BOLD ? bold : c == UPDATE_NOTES_ITALIC ? italic : code;
+			on = !on;
+		} else {
+			cur += c;
+		}
+	}
+	flush();
+	return runs;
+}
+
+// A run's width: bold's extra pixel, and room after an italic run for its
+// leaned top before the upright letter after it.
+static int notes_run_width(const notes_run & r, int px)
+{
+	int w = text_width(r.s.c_str(), px);
+	if (r.bold && fontSystem != nullptr)
+		w += int(std::ceil(fontSystem->boldExtra()));
+	if (r.italic)
+		w += int(std::lround(px * NOTES_SLANT * 0.6f));
+	return w;
+}
+
+static int notes_runs_width(const std::vector<notes_run> & runs, int px)
+{
+	int w = 0;
+	for (const notes_run & r : runs)
+		w += notes_run_width(r, px);
+	return w;
+}
+
+static void notes_runs_draw(float x, float y, const std::vector<notes_run> & runs, int px, PixelColor ink, PixelColor code_ink)
+{
+	for (const notes_run & r : runs) {
+		if (fontSystem != nullptr) {
+			fontSystem->setBold(r.bold);
+			fontSystem->setSlant(r.italic ? NOTES_SLANT : 0.0f);
+		}
+		text(x, y, r.s.c_str(), px, r.code ? code_ink : ink);
+		x += notes_run_width(r, px);
+	}
+	if (fontSystem != nullptr) {
+		fontSystem->setBold(false);
+		fontSystem->setSlant(0.0f);
+	}
+}
+
 // Settings > Update > Release notes: the releases' notes as lines, newest
 // first (already cut to the page's width), ten at a time, with arrows in the
 // margin when lines are out of view, as the folder list has. Each version's
-// heading is in the accent, a size up; a rule with "You have 1.3.0" on it
-// comes before the installed version. A table's rows are drawn in columns,
-// its first row (the headings) in the muted ink.
+// heading is in the accent, a size up; a section's heading (New Features)
+// bold, a size up; a rule with "You have 1.3.0" on it comes before the
+// installed version. Bold, italic and code in the text are drawn in their
+// style (1.3.1 on). A table's rows are drawn in columns, its first row (the
+// headings) in the muted ink.
 void draw_notes(const setup_view & sv)
 {
 	const notes_ui & nt = sv.notes;
@@ -2174,8 +2247,12 @@ void draw_notes(const setup_view & sv)
 			text(x + room / 2, y0 + i * step, line.c_str(), px, rgb(T.screen.muted), GUI_TEXT_JUSTIFY_CENTER);
 			continue;
 		}
-		const std::string line(start, size_t(len));
-		text(x, y0 + i * step, line.c_str(), fit(line.c_str(), px, 14, room), rgb(T.screen.ink));
+		const bool heading = mark == NOTES_HEADING;
+		const std::vector<notes_run> runs = heading ? notes_runs(start + 1, len - 1, true) : notes_runs(start, len, false);
+		int size = heading ? 21 : px;
+		while (size > 14 && notes_runs_width(runs, size) > room)
+			size--; // a line too wide for the page, as fit() does
+		notes_runs_draw(x, y0 + i * step - (heading ? 1 : 0), runs, size, rgb(T.screen.ink), rgb(T.screen.muted));
 	}
 	if (notes_more(&nt, 0))
 		text(UI_W - 20, y0, "▲", 18, rgb(T.screen.muted), GUI_TEXT_JUSTIFY_CENTER);

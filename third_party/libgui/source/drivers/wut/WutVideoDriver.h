@@ -271,6 +271,8 @@ class WutGlyphRenderer : public GlyphRenderer
 		void destroyTexture(void* texture) override;
 
 		void drawQuad(void* texture, float screenX, float screenY, float width, float height, const PixelColor& color) override;
+		void drawQuadSlanted(void* texture, float screenX, float screenY, float width, float height, const PixelColor& color,
+		                     float slant, float baseline) override;
 		void drawFeature(int16_t screenX, int16_t screenY, uint16_t width, uint16_t height, const PixelColor& color) override;
 
 	private:

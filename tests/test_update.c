@@ -68,13 +68,16 @@ static void notes_become_plain_lines(void)
 	                   "## Fixed\\r\\n| Game | Before |\\r\\n| --- | --- |\\r\\n| Mario | 2 |\\r\\nLast line\"}";
 	const unsigned n = update_release_notes(json, "1.2.0", out, sizeof(out), 40);
 	CHECK(n == strlen(out));
-	CHECK(!strcmp(out, "\001Our64 1.3.0\nNew\n\n"
-	                   "Updater. Our64 updates itself: Settings\n> Update.\n\n"
-	                   "\xE2\x80\xA2 One: first item that is long enough\n  to need a second line here\n\xE2\x80\xA2 Two\n\n"
-	                   "Fixed\n\tGame\tBefore\n\tMario\t2\nLast line\n"));
-	for (const char *p = out; *p;) { /* no line over the width */
+	CHECK(!strcmp(out, "\001Our64 1.3.0\n\003New\n"
+	                   "\004Updater.\004 Our64 updates itself: Settings\n> \006Update\006.\n\n"
+	                   "\xE2\x80\xA2 \004One:\004 first item that is long enough\n  to need a second line here\n\xE2\x80\xA2 Two\n\n"
+	                   "\003Fixed\n\tGame\tBefore\n\tMario\t2\nLast line\n"));
+	for (const char *p = out; *p;) { /* no line over the width, the style bytes left out */
 		const size_t len = strcspn(p, "\n");
-		CHECK(len <= 40);
+		size_t shown = 0;
+		for (size_t i = 0; i < len; i++)
+			shown += p[i] < UPDATE_NOTES_HEADING || p[i] > UPDATE_NOTES_CODE;
+		CHECK(shown <= 40);
 		p += len + (p[len] == '\n');
 	}
 	/* no notes, or not JSON: empty */
@@ -87,6 +90,24 @@ static void notes_become_plain_lines(void)
 	strcat(big, "\"}");
 	const unsigned k = update_release_notes(big, "1.3.0", out, 200, 40);
 	CHECK(k < 200 && k > 100 && !strcmp(out + k - 4, "...\n"));
+}
+
+/* Bold, italic and code keep their style bytes; a style open where a line
+ * is cut opens again on the next line, so each line stands alone; a mark
+ * without its pair: ** and ` go, * and _ stay as written. */
+static void notes_keep_bold_italic_and_code(void)
+{
+	char out[2048];
+	update_release_notes("{\"tag_name\":\"v1.3.1\",\"body\":\"*Tip:* use `sd:/wiiu` and _this_, not snake_case or 2 * 3\"}",
+	                     "1.3.0", out, sizeof(out), 80);
+	CHECK(!strcmp(out, "\001Our64 1.3.1\n\005Tip:\005 use \006sd:/wiiu\006 and \005this\005, not snake_case or 2 * 3\n"));
+	update_release_notes("{\"tag_name\":\"v1.3.1\",\"body\":\"**a long bold sentence that runs over the width of one line** then plain\"}",
+	                     "1.3.0", out, sizeof(out), 40);
+	CHECK(!strcmp(out, "\001Our64 1.3.1\n\004a long bold sentence that runs over the\n\004width of one line\004 then plain\n"));
+	update_release_notes("{\"tag_name\":\"v1.3.1\",\"body\":\"**unpaired and `this too, *star stays\"}", "1.3.0", out, sizeof(out), 80);
+	CHECK(!strcmp(out, "\001Our64 1.3.1\nunpaired and this too, *star stays\n"));
+	update_release_notes("{\"tag_name\":\"v1.3.1\",\"body\":\"| **Game** | `x` |\\n| --- | --- |\\n| Mario | 2 |\"}", "1.3.0", out, sizeof(out), 80);
+	CHECK(!strcmp(out, "\001Our64 1.3.1\n\tGame\tx\n\tMario\t2\n")); /* a table's cells stay plain */
 }
 
 /* The list: newest version first whatever its order, from 1.3.0 on, without
@@ -111,9 +132,9 @@ static void list_gives_the_newest_and_every_versions_notes(void)
 	      !strcmp(r.version, "1.3.0") && !strcmp(r.app.url, "u"));
 	char out[2048];
 	update_release_notes(LIST, "1.3.1", out, sizeof(out), 40);
-	CHECK(!strcmp(out, "\001Our64 1.3.10\nNew Fantastic Amazing Features\nTen\n\n"
-	                   "\002You have 1.3.1\n\001Our64 1.3.1\nBug Fixes\n\xE2\x80\xA2 Fox fixed\n\n"
-	                   "\001Our64 1.3.0\nNew Fantastic Amazing Features\nUpdater\n\nBug Fixes\nRage Wars\n"));
+	CHECK(!strcmp(out, "\001Our64 1.3.10\n\003New Fantastic Amazing Features\nTen\n\n"
+	                   "\002You have 1.3.1\n\001Our64 1.3.1\n\003Bug Fixes\n\xE2\x80\xA2 Fox fixed\n\n"
+	                   "\001Our64 1.3.0\n\003New Fantastic Amazing Features\nUpdater\n\n\003Bug Fixes\nRage Wars\n"));
 	update_release_notes(LIST, "1.3.10", out, sizeof(out), 40); /* up to date: the line comes first */
 	CHECK(!strncmp(out, "\002You have 1.3.10\n\001Our64 1.3.10\n", 31));
 }
@@ -281,6 +302,7 @@ int main(void)
 	RUN(release_gives_the_tag_and_our_files);
 	RUN(release_refuses_what_is_not_one);
 	RUN(notes_become_plain_lines);
+	RUN(notes_keep_bold_italic_and_code);
 	RUN(list_gives_the_newest_and_every_versions_notes);
 	RUN(zip_lists_and_unpacks);
 	RUN(zip_refuses_other_files);

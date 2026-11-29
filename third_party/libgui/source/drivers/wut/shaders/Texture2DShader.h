@@ -43,7 +43,7 @@ class Texture2DShader : public Shader
 		// an earlier draw this frame is still queued (same reasoning as
 		// ColorShader's per-draw color slots). Slots are padded to
 		// GX2_VERTEX_BUFFER_ALIGNMENT so every slot offset stays aligned.
-		static const uint32_t cuMaxRotatedDraws = 64;
+		static const uint32_t cuMaxRotatedDraws = 2048; // Our64: 64, then italic glyphs too (one each)
 		static const uint32_t cuRotatedSlotSize = GX2_VERTEX_BUFFER_ALIGNMENT;
 		static_assert(4 * cuVertexAttrSize <= cuRotatedSlotSize, "rotated quad must fit in one slot");
 		GX2RBuffer rotatedBuffer;

@@ -312,29 +312,53 @@ static void notes_line(notes_out *o, const char *s, unsigned len)
 	o->out[o->n++] = '\n';
 }
 
-/* text as lines of at most width bytes, the first after `first`, the rest after `rest`. */
-static void notes_wrap(notes_out *o, const char *text, const char *first, const char *rest)
+static int notes_style_byte(char c) { return c >= UPDATE_NOTES_BOLD && c <= UPDATE_NOTES_CODE; }
+
+/* text as lines of at most width bytes shown (style bytes left out), the
+ * first after `first`, the rest after `rest`, every one after mark when it
+ * is not 0 (a heading's). A style open where a line is cut opens again at the
+ * start of the next. */
+static void notes_wrap(notes_out *o, const char *text, const char *first, const char *rest, char mark)
 {
-	char line[256];
-	const unsigned width = o->width < sizeof(line) - 1 ? o->width : sizeof(line) - 1;
+	char line[320];
 	const char *lead = first;
+	unsigned on = 0; /* the styles open where the next line starts, a bit each */
 	while (*text == ' ')
 		text++;
 	do {
-		unsigned n = (unsigned)snprintf(line, sizeof(line), "%s", lead);
-		size_t take = strlen(text);
-		if (n + take > width) {
-			take = width - n;
-			size_t cut = take;
-			while (cut > 0 && text[cut] != ' ')
-				cut--;
-			if (cut > 0) {
-				take = cut;
-			} else { /* one long word: cut between characters, never inside one */
-				while (take > 1 && ((unsigned char)text[take] & 0xC0) == 0x80)
-					take--;
-			}
+		unsigned n = 0;
+		if (mark)
+			line[n++] = mark;
+		n += (unsigned)snprintf(line + n, sizeof(line) - n, "%s", lead);
+		for (int k = 0; k < 3; k++)
+			if (on & 1u << k)
+				line[n++] = (char)(UPDATE_NOTES_BOLD + k);
+		const unsigned lead_shown = (unsigned)strlen(lead);
+		const unsigned room = o->width > lead_shown ? o->width - lead_shown : 1;
+		const unsigned cap = (unsigned)sizeof(line) - n - 1;
+		/* the longest piece that fits ending before a space, or the whole rest */
+		size_t i = 0, cut = 0, take;
+		unsigned shown = 0;
+		for (;; i++) {
+			if (!text[i] || i >= cap)
+				break;
+			if (text[i] == ' ' && shown <= room)
+				cut = i;
+			if (!notes_style_byte(text[i]) && ++shown > room)
+				break;
 		}
+		if (!text[i] && shown <= room) {
+			take = i;
+		} else if (cut > 0) {
+			take = cut;
+		} else { /* one long word: cut between characters, never inside one */
+			take = i;
+			while (take > 1 && ((unsigned char)text[take] & 0xC0) == 0x80)
+				take--;
+		}
+		for (size_t k = 0; k < take; k++)
+			if (notes_style_byte(text[k]))
+				on ^= 1u << (text[k] - UPDATE_NOTES_BOLD);
 		memcpy(line + n, text, take);
 		n += (unsigned)take;
 		while (n > 0 && line[n - 1] == ' ')
@@ -347,31 +371,89 @@ static void notes_wrap(notes_out *o, const char *text, const char *first, const 
 	} while (*text);
 }
 
-/* One Markdown line's marks taken out, in place: ** and `, [words](link), images. */
-static void notes_plain(char *s)
+static int notes_word_char(char c) { return isalnum((unsigned char)c) || ((unsigned char)c & 0x80); }
+
+/* A single * or _ at src[i] that closes an italic opened with it: after a
+ * word, before no word. */
+static int notes_italic_closes(const char *src, size_t i, char c)
 {
+	return src[i] == c && i > 0 && src[i - 1] != ' ' && !notes_word_char(src[i + 1]) && !(c == '*' && src[i + 1] == '*');
+}
+
+/* One Markdown line's marks, in place: ** and __ (bold), * and _ (italic)
+ * and ` (code) as update.h's style bytes; [words](link) as its words; images
+ * gone. Nothing inside code is a mark. A mark without its pair: ** and `
+ * left out, * and _ kept. */
+static void notes_marks(char *s)
+{
+	char src[512];
+	snprintf(src, sizeof(src), "%s", s);
 	char *w = s;
-	for (const char *r = s; *r;) {
-		if (r[0] == '*' && r[1] == '*') {
-			r += 2;
-		} else if (*r == '`') {
-			r++;
-		} else if (*r == '!' && r[1] == '[') {
-			const char *end = strchr(r, ')');
-			r = end ? end + 1 : r + 1;
-		} else if (*r == '[') {
-			const char *close = strchr(r, ']');
-			if (close && close[1] == '(' && strchr(close, ')')) {
-				for (r++; r < close; r++)
-					*w++ = *r;
-				r = strchr(close, ')') + 1;
+	int code = 0, bold = 0;
+	char italic = 0; /* the mark that opened it */
+	for (size_t i = 0; src[i];) {
+		const char c = src[i];
+		if (c == '`') {
+			if (code || strchr(src + i + 1, '`')) {
+				*w++ = UPDATE_NOTES_CODE;
+				code = !code;
+			}
+			i++;
+		} else if (code) {
+			*w++ = src[i++];
+		} else if ((c == '*' || c == '_') && src[i + 1] == c) {
+			const char pair[3] = { c, c, 0 };
+			if (bold || strstr(src + i + 2, pair)) {
+				*w++ = UPDATE_NOTES_BOLD;
+				bold = !bold;
+			} else if (c == '_') { /* an unpaired __ is words (a file's name) */
+				*w++ = '_';
+				*w++ = '_';
+			}
+			i += 2;
+		} else if ((c == '*' || c == '_') && italic == c && notes_italic_closes(src, i, c)) {
+			*w++ = UPDATE_NOTES_ITALIC;
+			italic = 0;
+			i++;
+		} else if ((c == '*' || c == '_') && !italic && (i == 0 || !notes_word_char(src[i - 1])) && src[i + 1] &&
+		           src[i + 1] != ' ' && src[i + 1] != c) {
+			size_t j = i + 2;
+			while (src[j] && !notes_italic_closes(src, j, c))
+				j++;
+			if (src[j]) {
+				*w++ = UPDATE_NOTES_ITALIC;
+				italic = c;
 			} else {
-				*w++ = *r++;
+				*w++ = c;
+			}
+			i++;
+		} else if (c == '!' && src[i + 1] == '[') {
+			const char *end = strchr(src + i, ')');
+			i = end ? (size_t)(end - src) + 1 : i + 1;
+		} else if (c == '[') {
+			const char *close = strchr(src + i, ']');
+			if (close && close[1] == '(' && strchr(close, ')')) {
+				for (i++; src + i < close; i++)
+					*w++ = src[i];
+				i = (size_t)(strchr(close, ')') - src) + 1;
+			} else {
+				*w++ = src[i++];
 			}
 		} else {
-			*w++ = *r++;
+			*w++ = src[i++];
 		}
 	}
+	*w = 0;
+}
+
+/* The words alone: the style bytes notes_marks put in taken out again. */
+static void notes_plain(char *s)
+{
+	notes_marks(s);
+	char *w = s;
+	for (const char *r = s; *r; r++)
+		if (!notes_style_byte(*r))
+			*w++ = *r;
 	*w = 0;
 }
 
@@ -412,8 +494,11 @@ static void notes_one(notes_out *o, char *text, int heading, int *skipping)
 		heading = 1;
 	}
 	if (heading && *q) {
-		notes_plain(q);
-		*skipping = notes_left_out(q);
+		notes_marks(q);
+		char name[512];
+		snprintf(name, sizeof(name), "%s", q);
+		notes_plain(name);
+		*skipping = notes_left_out(name);
 	}
 	if (*skipping || *q == '>')
 		return; /* a quote is a note for GitHub's page (installing from the zip), not for the console */
@@ -437,16 +522,16 @@ static void notes_one(notes_out *o, char *text, int heading, int *skipping)
 			o->blank = 0;
 		}
 	} else if ((q[0] == '-' || q[0] == '*') && q[1] == ' ') {
-		notes_plain(q + 2);
-		notes_wrap(o, q + 2, "\xE2\x80\xA2 ", "  ");
+		notes_marks(q + 2);
+		notes_wrap(o, q + 2, "\xE2\x80\xA2 ", "  ", 0);
 		o->blank = 0;
 	} else {
 		if (!heading)
-			notes_plain(q);
+			notes_marks(q);
 		if (heading && !o->blank)
 			notes_line(o, "", 0);
-		notes_wrap(o, q, "", "");
-		o->blank = 0;
+		notes_wrap(o, q, "", "", heading ? UPDATE_NOTES_HEADING : 0);
+		o->blank = heading; /* the empty line under a heading is left out: its words follow it at once */
 	}
 }
 

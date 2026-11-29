@@ -24,6 +24,7 @@
 #include "fixes.h"
 #include "gameopt.h"
 #include "theme.h"
+#include "update.h"
 extern "C" {
 #include "states.h"
 }
@@ -156,6 +157,24 @@ public:
 	void drawQuad(void * t, float x, float y, float w, float h, const PixelColor & c) override
 	{
 		draw_tex(static_cast<Tex *>(t), x, y, w, h, 1, &c);
+	}
+	// italic: each row of the glyph moved right by slant x its height above the baseline, as the console's leaned quad
+	void drawQuadSlanted(void * t, float x, float y, float w, float h, const PixelColor & c, float slant, float baseline) override
+	{
+		const Tex * tx = static_cast<Tex *>(t);
+		if (tx == nullptr || w <= 0 || h <= 0)
+			return;
+		for (int py = int(floorf(y * K)); py < int(ceilf((y + h) * K)); py++) {
+			const float row = (py + 0.5f) / K, shift = slant * (baseline - row), v = (row - y) / h * tx->h;
+			if (v < 0 || v > tx->h)
+				continue;
+			for (int px = int(floorf((x + shift) * K)); px < int(ceilf((x + shift + w) * K)); px++) {
+				const float u = ((px + 0.5f) / K - x - shift) / w * tx->w;
+				if (u < 0 || u > tx->w)
+					continue;
+				blend(px, py, c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, tx->at(u, v, 0) * c.a / 255.0f);
+			}
+		}
 	}
 	void drawFeature(int16_t x, int16_t y, uint16_t w, uint16_t h, const PixelColor & c) override
 	{
@@ -843,6 +862,23 @@ void shots_setup()
 		for (int i = 0; i < 8; i++)
 			notes_event(&sv.notes, PEV_RIGHT, -1);
 		shot("notes-end", v);
+	}
+	{ // Release notes from Markdown, as update_release_notes makes them from 1.3.1 on: headings, bold, italic, code
+		static const char json[] =
+			"[{\"tag_name\":\"v1.3.2\",\"body\":\"New Features\\n---\\n\\n"
+			"**Styled release notes.** Bold, *italic* and `code` show on this page.\\n\\n"
+			"Bug Fixes\\n---\\n\\n"
+			"- **GoldenEye X**: the 3rd and 4th player screens are no longer black (#23).\\n"
+			"- **Paper Mario**: _see-through_ textures fixed; log in `sd:/wiiu/our64/player-log.txt`.\\n"
+			"- **Armorines**: full speed (59-60 VI/s, was 36-57), and a line long enough to wrap **in bold across the cut** here.\\n\"},"
+			"{\"tag_name\":\"v1.3.1\",\"body\":\"Bug Fixes\\n---\\n\\n- **Goldfinger 64**: levels load quickly.\\n\"}]";
+		static char notes[8192];
+		update_release_notes(json, "1.3.1", notes, sizeof(notes), 70);
+		sv.screen = SETUP_NOTES;
+		notes_open(&sv.notes, "1.3.2", notes);
+		shot("notes-styled", v);
+		notes_event(&sv.notes, PEV_RIGHT, -1);
+		shot("notes-styled-next", v);
 	}
 	upd_open(&sv.update, 1, 0);
 	upd_found(&sv.update, "1.3.0", 5035712, 1, 12000000, 1);

@@ -52,18 +52,31 @@ int update_parse_release(const char *json, update_release *out);
  * ">"): a note for GitHub's page alone. Every other heading is the author's
  * own.
  *
- * Each release's notes (its "body", GitHub's Markdown) become plain lines,
- * each at most width bytes, cut at spaces; headings without their marks and
- * with an empty line before them, "**" and "`" gone, links as their words,
- * list items under a bullet with the lines that continue them indented. A
- * table's row is one line, however long, with a tab before each cell: the
- * page lays the cells out in columns. The count of bytes written, 0 when no
- * release has notes; notes that do not fit end at the last whole line with
- * "...". */
+ * Each release's notes (its "body", GitHub's Markdown) become lines, each
+ * at most width bytes shown (the style bytes below left out), cut at spaces;
+ * a heading's lines start with UPDATE_NOTES_HEADING, with an empty line
+ * before them and none after; links as their words, list items under a bullet with the
+ * lines that continue them indented. Bold (** or __), italic (* or _) and
+ * code (`) are kept as a byte before and after the words (UPDATE_NOTES_BOLD,
+ * _ITALIC, _CODE, each switching its style on or off); a line cut inside one
+ * starts with its byte again, so every line stands alone. A mark without its
+ * pair: ** and ` are left out, * and _ kept as written (2 * 3, snake_case).
+ * A table's row is one line, however long, with a tab before each cell and
+ * its cells plain: the page lays them out in columns. The count of bytes
+ * written, 0 when no release has notes; notes that do not fit end at the
+ * last whole line with "...".
+ *
+ * 1.3.0 drew every line plain: the notes it shows (1.3.1's, when it updates)
+ * are drawn by its own code, so a release's styles show from the next one
+ * on. */
 #define UPDATE_NOTES_FROM "1.3.0" /* the first version with the updater */
 #define UPDATE_NOTES_MAX 10
 #define UPDATE_NOTES_VERSION '\x01'
 #define UPDATE_NOTES_YOURS '\x02'
+#define UPDATE_NOTES_HEADING '\x03' /* 1.3.1 on: a section's heading (New Features) */
+#define UPDATE_NOTES_BOLD '\x04'
+#define UPDATE_NOTES_ITALIC '\x05'
+#define UPDATE_NOTES_CODE '\x06'
 unsigned update_release_notes(const char *json, const char *installed, char *out, unsigned size, unsigned width);
 
 /* ---- shaders.zip ---- */

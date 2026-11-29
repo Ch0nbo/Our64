@@ -360,9 +360,15 @@ uint16_t GuiTextRenderer::drawText(int16_t x, int16_t y, const wchar_t* text, Pi
 
 		if (glyphData) {
 			penX += physStep(prev, glyphData) - glyphData->physAdvance; // the kerning before this glyph
-			renderer->drawQuad(glyphData->texture, (penX + glyphData->physLeft) / uiScale,
-			                   (baseY - glyphData->physTop) / uiScale, glyphData->textureWidth / uiScale,
-			                   glyphData->textureHeight / uiScale, color);
+			const float gx = (penX + glyphData->physLeft) / uiScale, gy = (baseY - glyphData->physTop) / uiScale;
+			const float gw = glyphData->textureWidth / uiScale, gh = glyphData->textureHeight / uiScale;
+			for (int pass = 0; pass < (bold ? 2 : 1); pass++) { // Our64: bold draws it again, to the right
+				const float at = gx + (pass ? boldPhys() / uiScale : 0.0f);
+				if (slant != 0.0f)
+					renderer->drawQuadSlanted(glyphData->texture, at, gy, gw, gh, color, slant, baseY / uiScale);
+				else
+					renderer->drawQuad(glyphData->texture, at, gy, gw, gh, color);
+			}
 			penX += glyphData->physAdvance;
 			++printed;
 		}

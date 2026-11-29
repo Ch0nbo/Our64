@@ -133,6 +133,10 @@ private:
 	// VideoDriver::getUIScale()).
 	float uiScale;
 
+	bool bold = false;  // Our64: setBold()
+	float slant = 0.0f; // Our64: setSlant()
+	int boldPhys() const { return uiScale > 1.6f ? 2 : 1; }
+
 public:
 	//!\param fontBuffer TTF/OTF font data - must remain valid for the
 	//!lifetime of this GuiTextRenderer, FreeType keeps a pointer into it
@@ -152,6 +156,14 @@ public:
 
 	//! Destroys every cached glyph texture. Glyphs are re-rendered when next used.
 	void clearGlyphCache() { unloadFont(); }
+
+	//! Our64: the strings drawn after this are bold (each glyph drawn a second time, a physical pixel
+	//! or two to the right: the system font has one weight) and slanted (italic: each glyph's top
+	//! leaned right by slant x its height above the baseline; 0 upright). Both off at the start; the
+	//! caller sets them back. boldExtra(): the design pixels bold adds to a string's width.
+	void setBold(bool on) { bold = on; }
+	void setSlant(float s) { slant = s; }
+	float boldExtra() const { return boldPhys() / uiScale; }
 
 	// Core Drawing Signatures
 	//!Draws text at (x, y) using the current pixel size.

@@ -955,7 +955,8 @@ int notes_mark(const notes_ui *n, int i)
 	int len;
 	if (!notes_line(n, i, &start, &len) || !len)
 		return NOTES_TEXT;
-	return *start == UPDATE_NOTES_VERSION ? NOTES_VERSION : *start == UPDATE_NOTES_YOURS ? NOTES_YOURS : NOTES_TEXT;
+	return *start == UPDATE_NOTES_VERSION ? NOTES_VERSION : *start == UPDATE_NOTES_YOURS ? NOTES_YOURS :
+	       *start == UPDATE_NOTES_HEADING ? NOTES_HEADING : NOTES_TEXT;
 }
 
 int notes_legend(const notes_ui *n, int type, pause_key *keys, int max)

@@ -969,6 +969,47 @@ void WutGlyphRenderer::drawQuad(void * texturePtr, float screenX, float screenY,
 	driver->queueDraw(cmd);
 }
 
+// Our64: an italic glyph, its corners leaned and given to the texture shader
+// as a pre-transformed quad (the rotated images' slots); upright when the
+// frame's slots are used up.
+void WutGlyphRenderer::drawQuadSlanted(void * texturePtr, float screenX, float screenY, float width, float height, const PixelColor& color,
+                                       float slant, float baseline)
+{
+	if(!texturePtr || !driver->isForeground())
+		return;
+	const float W = float(driver->getScreenWidth()), H = float(driver->getScreenHeight());
+	const float top = screenY, bottom = screenY + height;
+	const float topShift = slant * (baseline - top), bottomShift = slant * (baseline - bottom);
+	// bottom-left, bottom-right, top-right, top-left, as the unit quad's
+	const float px[4] = { screenX + bottomShift, screenX + width + bottomShift, screenX + width + topShift, screenX + topShift };
+	const float py[4] = { bottom, bottom, top, top };
+	float corners[8];
+	for(int i = 0; i < 4; i++)
+	{
+		corners[i * 2 + 0] = (px[i] / W) * 2.0f - 1.0f;
+		corners[i * 2 + 1] = 1.0f - (py[i] / H) * 2.0f;
+	}
+	uint32_t slot = 0;
+	if(!Texture2DShader::instance()->uploadRotatedQuad(corners, slot))
+	{
+		drawQuad(texturePtr, screenX, screenY, width, height, color);
+		return;
+	}
+	WutDrawCmd cmd;
+	cmd.kind = WutDrawCmd::Kind::TextureRotated;
+	cmd.slot = slot;
+	cmd.texture = static_cast<GX2Texture *>(texturePtr);
+	cmd.sampler = &sampler;
+	cmd.angle = 0.0f;
+	for(int i = 0; i < 3; i++)
+		cmd.offset[i] = cmd.scale[i] = 0.0f;
+	cmd.colorIntensity[0] = color.r / 255.0f;
+	cmd.colorIntensity[1] = color.g / 255.0f;
+	cmd.colorIntensity[2] = color.b / 255.0f;
+	cmd.colorIntensity[3] = color.a / 255.0f;
+	driver->queueDraw(cmd);
+}
+
 void WutGlyphRenderer::drawFeature(int16_t screenX, int16_t screenY, uint16_t width, uint16_t height, const PixelColor& color)
 {
 	if(!driver->isForeground())

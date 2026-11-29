@@ -140,6 +140,15 @@ class GlyphRenderer {
 
 		//!Draws a glyph texture as a quad tinted with color.
 		virtual void drawQuad(void* texture, float screenX, float screenY, float width, float height, const PixelColor& color) = 0;
+		//!Our64: the same quad leaned for italics, each point moved right by slant x its height above
+		//!baseline (design pixels). A renderer that cannot lean a quad draws it upright.
+		virtual void drawQuadSlanted(void* texture, float screenX, float screenY, float width, float height, const PixelColor& color,
+		                             float slant, float baseline)
+		{
+			(void)slant;
+			(void)baseline;
+			drawQuad(texture, screenX, screenY, width, height, color);
+		}
 		//!Draws a solid-color rectangle used for text decoration (underline/strike-through).
 		virtual void drawFeature(int16_t screenX, int16_t screenY, uint16_t width, uint16_t height, const PixelColor& color) = 0;
 };
