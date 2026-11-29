@@ -261,17 +261,17 @@ static void release_notes_scroll_between_their_ends(void)
 	strcat(v, "\n\002You have 1.3.1\n\001Our64 1.3.1\n");
 	for (int i = 0; i < 14; i++)
 		strcat(v, "fixes\n");
-	strcat(v, "\n\001Our64 1.3.0\n");
+	strcat(v, "\007\n\001Our64 1.3.0\n"); /* a rule over an older version's heading */
 	for (int i = 0; i < 14; i++)
 		strcat(v, "first\n");
-	notes_open(&n, "1.3.2", v); /* headings at lines 0, 17, 33; "You have" at 16; 48 lines */
+	notes_open(&n, "1.3.2", v); /* headings at lines 0, 17, 33; "You have" at 16, the rule at 32; 48 lines */
 	CHECK(n.versions == 3 && n.lines == 48 && notes_mark(&n, 0) == NOTES_VERSION && notes_mark(&n, 1) == NOTES_TEXT);
 	notes_event(&n, NEV_OLDER, -1);
 	CHECK(n.top == 16 && notes_mark(&n, 0) == NOTES_YOURS && notes_mark(&n, 1) == NOTES_VERSION);
-	notes_event(&n, NEV_OLDER, -1);
-	CHECK(n.top == 33);
+	notes_event(&n, NEV_OLDER, -1); /* the rule over the heading comes with it */
+	CHECK(n.top == 32 && notes_mark(&n, 0) == NOTES_RULE && notes_mark(&n, 1) == NOTES_VERSION);
 	notes_event(&n, NEV_OLDER, -1); /* the last version: stays */
-	CHECK(n.top == 33);
+	CHECK(n.top == 32);
 	notes_event(&n, NEV_NEWER, -1);
 	CHECK(n.top == 16);
 	notes_event(&n, PEV_DOWN, -1); /* in the middle of 1.3.1: L goes to its own heading */

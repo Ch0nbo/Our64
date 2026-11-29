@@ -2225,7 +2225,7 @@ static const bool g_notes_fits_set = (notes_set_fits(notes_line_fits, nullptr), 
 // margin when lines are out of view, as the folder list has. Each version's
 // heading is in the accent, a size up; a section's heading (New Features)
 // bold, a size up; a rule with "You have 1.3.0" on it comes before the
-// installed version. Bold, italic and code in the text are drawn in their
+// installed version, and a plain rule before every other older one. Bold, italic and code in the text are drawn in their
 // style (1.3.1 on). A table's rows are drawn in columns, its first row (the
 // headings) in the muted ink.
 void draw_notes(const setup_view & sv)
@@ -2259,6 +2259,10 @@ void draw_notes(const setup_view & sv)
 		if (mark == NOTES_VERSION) { // a version's heading: in the accent, a size up
 			const std::string line(start + 1, size_t(len - 1));
 			text(x, y0 + i * step - 2, line.c_str(), 24, rgb(T.screen.accent));
+			continue;
+		}
+		if (mark == NOTES_RULE) { // over an older version's heading: a rule across the page, as "You have" draws
+			box(x, y0 + i * step + px / 2 + 1, room, 2, rgb(T.screen.muted));
 			continue;
 		}
 		if (mark == NOTES_YOURS) { // "You have 1.3.0": a rule across the page, the words on it

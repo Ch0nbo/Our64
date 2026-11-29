@@ -865,13 +865,14 @@ static char notes_first_byte(const notes_ui *n, int i)
 }
 
 /* To the heading of the version after (older, by 1) or before (newer, -1)
- * the one at the top, with the "You have" line over it when there is one. */
+ * the one at the top, with the "You have" line or the rule over it when
+ * there is one. */
 static void notes_jump(notes_ui *n, int by)
 {
 	int to = -1;
 	/* the heading at the top, or the one under the "You have" line at the top, is the version shown */
 	int from = n->top;
-	if (notes_first_byte(n, from) == UPDATE_NOTES_YOURS)
+	if (notes_first_byte(n, from) == UPDATE_NOTES_YOURS || notes_first_byte(n, from) == UPDATE_NOTES_RULE)
 		from++;
 	if (by > 0) {
 		for (int i = from + 1; i < n->lines && to < 0; i++)
@@ -884,7 +885,7 @@ static void notes_jump(notes_ui *n, int by)
 	}
 	if (to < 0)
 		return;
-	if (to > 0 && notes_first_byte(n, to - 1) == UPDATE_NOTES_YOURS)
+	if (to > 0 && (notes_first_byte(n, to - 1) == UPDATE_NOTES_YOURS || notes_first_byte(n, to - 1) == UPDATE_NOTES_RULE))
 		to--;
 	const int last = n->lines > NOTES_SHOWN ? n->lines - NOTES_SHOWN : 0;
 	if (by > 0 && n->top >= last)
@@ -970,7 +971,7 @@ int notes_mark(const notes_ui *n, int i)
 	if (!notes_line(n, i, &start, &len) || !len)
 		return NOTES_TEXT;
 	return *start == UPDATE_NOTES_VERSION ? NOTES_VERSION : *start == UPDATE_NOTES_YOURS ? NOTES_YOURS :
-	       *start == UPDATE_NOTES_HEADING ? NOTES_HEADING : NOTES_TEXT;
+	       *start == UPDATE_NOTES_HEADING ? NOTES_HEADING : *start == UPDATE_NOTES_RULE ? NOTES_RULE : NOTES_TEXT;
 }
 
 int notes_legend(const notes_ui *n, int type, pause_key *keys, int max)

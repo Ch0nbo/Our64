@@ -130,7 +130,7 @@ static void notes_wrap_by_the_pages_measure(void)
 	                 "\003WWWW WWWW WWWW\n"
 	                 "\xE2\x80\xA2 aaaa \004bbbb cccc dddd\004 eeee\n"
 	                 "\tGame\tA very long cell that stays whole\n"
-	                 "\n"
+	                 "\007\n"
 	                 "short\n"
 	                 "Wxxxxxxxxxxxxxxxxxxxxxx\n";
 	const unsigned n = update_notes_wrap(in, out, sizeof(out), fake_fits, &room);
@@ -139,7 +139,7 @@ static void notes_wrap_by_the_pages_measure(void)
 	                   "\003WWWW WWWW\n\003WWWW\n"
 	                   "\xE2\x80\xA2 aaaa \004bbbb cccc\n  \004dddd\004 eeee\n"
 	                   "\tGame\tA very long cell that stays whole\n"
-	                   "\n"
+	                   "\007\n"
 	                   "short\n"
 	                   "Wxxxxxxxxxxxxxxxxxx\nxxxx\n"));
 	/* lines that fit come out as they went in */
@@ -175,10 +175,11 @@ static void list_gives_the_newest_and_every_versions_notes(void)
 	char out[2048];
 	update_release_notes(LIST, "1.3.1", out, sizeof(out), 40);
 	CHECK(!strcmp(out, "\001Our64 1.3.10\n\003New Fantastic Amazing Features\nTen\n\n"
-	                   "\002You have 1.3.1\n\001Our64 1.3.1\n\003Bug Fixes\n\xE2\x80\xA2 Fox fixed\n\n"
+	                   "\002You have 1.3.1\n\001Our64 1.3.1\n\003Bug Fixes\n\xE2\x80\xA2 Fox fixed\n\007\n"
 	                   "\001Our64 1.3.0\n\003New Fantastic Amazing Features\nUpdater\n\n\003Bug Fixes\nRage Wars\n"));
 	update_release_notes(LIST, "1.3.10", out, sizeof(out), 40); /* up to date: the line comes first */
 	CHECK(!strncmp(out, "\002You have 1.3.10\n\001Our64 1.3.10\n", 31));
+	CHECK(strstr(out, "Ten\n\007\n\001Our64 1.3.1\n") && strstr(out, "fixed\n\007\n\001Our64 1.3.0\n")); /* a rule over each older one */
 }
 
 /* ---- a zip made here: one file stored, one deflated ---- */

@@ -609,7 +609,7 @@ unsigned update_release_notes(const char *json, const char *installed, char *out
 	char *body = malloc(size);
 	if (!body)
 		return 0;
-	int told = 0;
+	int told = 0, written = 0;
 	for (int i = 0; i < count && !o.full; i++) {
 		body[0] = 0;
 		string_some(member(list[i].obj, "body"), body, size);
@@ -622,9 +622,15 @@ unsigned update_release_notes(const char *json, const char *installed, char *out
 				notes_line(&o, "", 0);
 			snprintf(head, sizeof(head), "%cYou have %s", UPDATE_NOTES_YOURS, installed);
 			notes_line(&o, head, (unsigned)strlen(head));
+		} else if (written) { /* a rule over an older version, in place of the empty line before it */
+			if (o.blank && o.n > 0 && out[o.n - 1] == '\n' && (o.n < 2 || out[o.n - 2] == '\n'))
+				o.n--;
+			const char rule[1] = { UPDATE_NOTES_RULE };
+			notes_line(&o, rule, 1);
 		} else if (!o.blank) {
 			notes_line(&o, "", 0);
 		}
+		written = 1;
 		snprintf(head, sizeof(head), "%cOur64 %s", UPDATE_NOTES_VERSION, list[i].version);
 		notes_line(&o, head, (unsigned)strlen(head));
 		o.blank = 1; /* its first section's heading follows the version's at once */
@@ -649,7 +655,8 @@ unsigned update_notes_wrap(const char *in, char *out, unsigned size, update_note
 		const size_t len = strcspn(p, "\n");
 		snprintf(line, sizeof(line), "%.*s", (int)(len < sizeof(line) - 1 ? len : sizeof(line) - 1), p);
 		p += len + (p[len] == '\n');
-		if (!line[0] || line[0] == UPDATE_NOTES_VERSION || line[0] == UPDATE_NOTES_YOURS || line[0] == '\t' ||
+		if (!line[0] || line[0] == UPDATE_NOTES_VERSION || line[0] == UPDATE_NOTES_YOURS || line[0] == UPDATE_NOTES_RULE ||
+		    line[0] == '\t' ||
 		    !strcmp(line, "..."))
 			notes_line(&o, line, (unsigned)strlen(line)); /* whole: a table's row is laid out in columns */
 		else if (line[0] == UPDATE_NOTES_HEADING)

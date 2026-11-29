@@ -211,12 +211,13 @@ void notes_open(notes_ui *n, const char *version, const char *text);
 void notes_set_fits(int (*fits)(const char *line, unsigned len, void *ctx), void *ctx);
 int  notes_event(notes_ui *n, int event, int target);
 /* The i-th line in view: where it starts and its length; 0 past the end. A
- * version's heading, the "You have" line and a section's heading start with
- * their mark (update.h's UPDATE_NOTES_VERSION, _YOURS and _HEADING), which
+ * version's heading, the "You have" line, a section's heading and the rule
+ * over an older version start with their mark (update.h's UPDATE_NOTES_VERSION,
+ * _YOURS, _HEADING and _RULE), which
  * notes_mark names and the page does not draw; bold, italic and code are
  * update.h's style bytes inside the line. */
 int  notes_line(const notes_ui *n, int i, const char **start, int *len);
-enum { NOTES_TEXT, NOTES_VERSION, NOTES_YOURS, NOTES_HEADING };
+enum { NOTES_TEXT, NOTES_VERSION, NOTES_YOURS, NOTES_HEADING, NOTES_RULE };
 int  notes_mark(const notes_ui *n, int i);
 /* A line that starts with a tab is a table's row, a tab before each cell.
  * For the i-th line in view: where its table starts and how many rows it

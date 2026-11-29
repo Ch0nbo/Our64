@@ -47,7 +47,8 @@ int update_parse_release(const char *json, update_release *out);
  * UPDATE_NOTES_MAX, highest version first. Each starts with a line of
  * UPDATE_NOTES_VERSION then "Our64 1.3.1"; before the first that is not
  * newer than installed ("1.3.0") comes a line of UPDATE_NOTES_YOURS then
- * "You have 1.3.0". Sections named Install, In the zip and Problems are left
+ * "You have 1.3.0"; before every other version after the first, a line of
+ * UPDATE_NOTES_RULE alone (in place of the empty line). Sections named Install, In the zip and Problems are left
  * out (they are for the zip), and so is every quote (a line starting with
  * ">"): a note for GitHub's page alone. Every other heading is the author's
  * own.
@@ -77,13 +78,14 @@ int update_parse_release(const char *json, update_release *out);
 #define UPDATE_NOTES_BOLD '\x04'
 #define UPDATE_NOTES_ITALIC '\x05'
 #define UPDATE_NOTES_CODE '\x06'
+#define UPDATE_NOTES_RULE '\x07' /* 1.3.1 on: a line of its own, a rule over an older version's heading */
 unsigned update_release_notes(const char *json, const char *installed, char *out, unsigned size, unsigned width);
 
 /* The Release notes page's own cut (1.3.1 on): update_release_notes' lines
  * cut again so each fits the page, as fits measures it (1: a line of len
  * bytes, its marks and style bytes in, fits), at spaces; a heading's lines
  * keep its mark, a bullet's go on indented, a style open at a cut opens again
- * on the next line. Versions, "You have" and a table's rows stay whole. A
+ * on the next line. Versions, "You have", rules and a table's rows stay whole. A
  * line that fits is never joined to the next. The count of bytes written;
  * what does not fit in size ends at a whole line with "...". */
 typedef int (*update_notes_fits)(const char *line, unsigned len, void *ctx);

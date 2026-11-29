@@ -871,9 +871,10 @@ void shots_setup()
 			"- **GoldenEye X**: the 3rd and 4th player screens are no longer black (#23).\\n"
 			"- **Paper Mario**: _see-through_ textures fixed; log in `sd:/wiiu/our64/player-log.txt`.\\n"
 			"- **Armorines**: full speed (59-60 VI/s, was 36-57), and a line long enough to wrap **in bold across the cut** here.\\n\"},"
-			"{\"tag_name\":\"v1.3.1\",\"body\":\"Bug Fixes\\n---\\n\\n- **Goldfinger 64**: levels load quickly.\\n\"}]";
+			"{\"tag_name\":\"v1.3.1\",\"body\":\"Bug Fixes\\n---\\n\\n- **Goldfinger 64**: levels load quickly.\\n\"},"
+			"{\"tag_name\":\"v1.3.0\",\"body\":\"Bug Fixes\\n---\\n\\n- **Rayman 2** no longer freezes (#43).\\n\"}]";
 		static char notes[8192];
-		update_release_notes(json, "1.3.1", notes, sizeof(notes), 600); // paragraphs whole, as update_wiiu.c; the page cuts them
+		update_release_notes(json, "1.3.2", notes, sizeof(notes), 600); // paragraphs whole, as update_wiiu.c; the page cuts them
 		sv.screen = SETUP_NOTES;
 		notes_open(&sv.notes, "1.3.2", notes);
 		shot("notes-styled", v);
