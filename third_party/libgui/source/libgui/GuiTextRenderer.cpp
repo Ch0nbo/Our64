@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include FT_OUTLINE_H
 #include <cstdint>
 #include <cwchar>
 #include FT_MODULE_H
@@ -111,7 +112,7 @@ void GuiTextRenderer::setPixelSize(int16_t pixelSize) {
 // --- Caching Engine ---
 
 GlyphData* GuiTextRenderer::cacheGlyphData(wchar_t charCode, int16_t pixelSize) {
-	ftData* data = &fontData[pixelSize];
+	ftData* data = &fontData[cacheKey(pixelSize)];
 
 	// Initialize metrics on first run for this size
 	if (!data->metricsReady) {
@@ -132,8 +133,20 @@ GlyphData* GuiTextRenderer::cacheGlyphData(wchar_t charCode, int16_t pixelSize) 
 	}
 
 	FT_UInt gIndex = FT_Get_Char_Index(ftFace, (FT_ULong)charCode);
-	bool loaded = gIndex != 0 && (FT_Load_Glyph(ftFace, gIndex, FT_LOAD_DEFAULT | FT_LOAD_RENDER | FT_LOAD_NO_BITMAP) == 0 ||
-	                              FT_Load_Glyph(ftFace, gIndex, FT_LOAD_DEFAULT | FT_LOAD_RENDER) == 0);
+	bool loaded = false;
+	if (bold && gIndex != 0 && FT_Load_Glyph(ftFace, gIndex, FT_LOAD_DEFAULT | FT_LOAD_NO_BITMAP) == 0 &&
+	    ftFace->glyph->format == FT_GLYPH_FORMAT_OUTLINE) {
+		// Our64: bold, the outline thickened by a fifteenth of the em on both axes, as FreeType's own
+		// FT_GlyphSlot_Embolden (a 24th) but heavier, so it stands out from the regular weight;
+		// the advance grows by the same.
+		const FT_Pos strength = FT_MulFix(ftFace->units_per_EM, ftFace->size->metrics.y_scale) / 15;
+		FT_Outline_EmboldenXY(&ftFace->glyph->outline, strength, strength);
+		ftFace->glyph->advance.x += strength;
+		loaded = FT_Render_Glyph(ftFace->glyph, FT_RENDER_MODE_NORMAL) == 0;
+	}
+	if (!loaded)
+		loaded = gIndex != 0 && (FT_Load_Glyph(ftFace, gIndex, FT_LOAD_DEFAULT | FT_LOAD_RENDER | FT_LOAD_NO_BITMAP) == 0 ||
+		                         FT_Load_Glyph(ftFace, gIndex, FT_LOAD_DEFAULT | FT_LOAD_RENDER) == 0);
 	if (loaded) {
 		if (ftFace->glyph->format == FT_GLYPH_FORMAT_BITMAP && ftFace->glyph->bitmap.pixel_mode == FT_PIXEL_MODE_GRAY) {
 			FT_Bitmap* glyphBitmap = &ftFace->glyph->bitmap;
@@ -175,7 +188,7 @@ GlyphData* GuiTextRenderer::cacheGlyphData(wchar_t charCode, int16_t pixelSize) 
 }
 
 GlyphData* GuiTextRenderer::glyph(wchar_t charCode) {
-	if (!current) current = &fontData[currentPixelSize];
+	if (!current) current = &fontData[cacheKey(currentPixelSize)];
 
 	if ((uint32_t)charCode < 256) {
 		GlyphData* g = current->fast[charCode];
@@ -362,13 +375,10 @@ uint16_t GuiTextRenderer::drawText(int16_t x, int16_t y, const wchar_t* text, Pi
 			penX += physStep(prev, glyphData) - glyphData->physAdvance; // the kerning before this glyph
 			const float gx = (penX + glyphData->physLeft) / uiScale, gy = (baseY - glyphData->physTop) / uiScale;
 			const float gw = glyphData->textureWidth / uiScale, gh = glyphData->textureHeight / uiScale;
-			for (int pass = 0; pass < (bold ? 2 : 1); pass++) { // Our64: bold draws it again, to the right
-				const float at = gx + (pass ? boldPhys() / uiScale : 0.0f);
-				if (slant != 0.0f)
-					renderer->drawQuadSlanted(glyphData->texture, at, gy, gw, gh, color, slant, baseY / uiScale);
-				else
-					renderer->drawQuad(glyphData->texture, at, gy, gw, gh, color);
-			}
+			if (slant != 0.0f) // Our64: italic
+				renderer->drawQuadSlanted(glyphData->texture, gx, gy, gw, gh, color, slant, baseY / uiScale);
+			else
+				renderer->drawQuad(glyphData->texture, gx, gy, gw, gh, color);
 			penX += glyphData->physAdvance;
 			++printed;
 		}

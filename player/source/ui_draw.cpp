@@ -2129,7 +2129,7 @@ const notes_columns & notes_layout(const char * first, int rows, int room)
 }
 
 // A line of the release notes with update.h's style bytes, as runs drawn
-// one after another: bold drawn twice (the system font has one weight),
+// one after another: bold in the font's thickened glyphs (it has one weight),
 // italic leaned, code in the muted ink. all_bold: a section's heading.
 struct notes_run
 {
@@ -2162,13 +2162,15 @@ static std::vector<notes_run> notes_runs(const char * s, int len, bool all_bold)
 	return runs;
 }
 
-// A run's width: bold's extra pixel, and room after an italic run for its
-// leaned top before the upright letter after it.
+// A run's width, bold measured in the bold glyphs, and room after an italic
+// run for its leaned top before the upright letter after it.
 static int notes_run_width(const notes_run & r, int px)
 {
+	if (fontSystem != nullptr)
+		fontSystem->setBold(r.bold);
 	int w = text_width(r.s.c_str(), px);
-	if (r.bold && fontSystem != nullptr)
-		w += int(std::ceil(fontSystem->boldExtra()));
+	if (fontSystem != nullptr)
+		fontSystem->setBold(false);
 	if (r.italic)
 		w += int(std::lround(px * NOTES_SLANT * 0.6f));
 	return w;

@@ -135,7 +135,9 @@ private:
 
 	bool bold = false;  // Our64: setBold()
 	float slant = 0.0f; // Our64: setSlant()
-	int boldPhys() const { return uiScale > 1.6f ? 2 : 1; }
+	// Our64: fontData's key: the size, with BOLD_KEY for the bold glyphs (sizes stay far below it)
+	static const int16_t BOLD_KEY = 0x4000;
+	int16_t cacheKey(int16_t pixelSize) const { return bold ? int16_t(pixelSize | BOLD_KEY) : pixelSize; }
 
 public:
 	//!\param fontBuffer TTF/OTF font data - must remain valid for the
@@ -157,13 +159,13 @@ public:
 	//! Destroys every cached glyph texture. Glyphs are re-rendered when next used.
 	void clearGlyphCache() { unloadFont(); }
 
-	//! Our64: the strings drawn after this are bold (each glyph drawn a second time, a physical pixel
-	//! or two to the right: the system font has one weight) and slanted (italic: each glyph's top
-	//! leaned right by slant x its height above the baseline; 0 upright). Both off at the start; the
-	//! caller sets them back. boldExtra(): the design pixels bold adds to a string's width.
-	void setBold(bool on) { bold = on; }
+	//! Our64: the strings drawn and measured after this are bold and slanted. Bold: glyphs of their
+	//! own, each outline thickened by FreeType before it is rasterized (the system font has one
+	//! weight), cached apart from the regular ones; widths follow. Slanted (italic): each glyph's top
+	//! leaned right by slant x its height above the baseline; 0 upright. Both off at the start; the
+	//! caller sets them back.
+	void setBold(bool on) { if (bold != on) { bold = on; current = nullptr; } }
 	void setSlant(float s) { slant = s; }
-	float boldExtra() const { return boldPhys() / uiScale; }
 
 	// Core Drawing Signatures
 	//!Draws text at (x, y) using the current pixel size.
