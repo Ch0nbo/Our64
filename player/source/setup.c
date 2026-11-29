@@ -809,9 +809,23 @@ void upd_offer_title(const char *version, char *out, unsigned size)
 
 /* ---- Settings > Update > Release notes ---- */
 
+static update_notes_fits g_notes_fits; /* the page's measure: notes_set_fits */
+static void *g_notes_fits_ctx;
+static char g_notes_cut[96 * 1024];    /* the notes cut to the page's width */
+
+void notes_set_fits(update_notes_fits fits, void *ctx)
+{
+	g_notes_fits = fits;
+	g_notes_fits_ctx = ctx;
+}
+
 void notes_open(notes_ui *n, const char *version, const char *text)
 {
 	memset(n, 0, sizeof(*n));
+	if (g_notes_fits && text && *text) {
+		update_notes_wrap(text, g_notes_cut, sizeof(g_notes_cut), g_notes_fits, g_notes_fits_ctx);
+		text = g_notes_cut;
+	}
 	n->text = text ? text : "";
 	snprintf(n->version, sizeof(n->version), "%s", version ? version : "");
 	for (const char *p = n->text; *p; p++) {

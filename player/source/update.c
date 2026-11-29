@@ -296,6 +296,8 @@ typedef struct {
 	unsigned size, n, width;
 	int full;
 	int blank; /* the last line out was empty (or nothing is out yet) */
+	update_notes_fits fits; /* the page's measure (update_notes_wrap); NULL: width bytes shown */
+	void *ctx;
 } notes_out;
 
 static void notes_line(notes_out *o, const char *s, unsigned len)
@@ -314,56 +316,87 @@ static void notes_line(notes_out *o, const char *s, unsigned len)
 
 static int notes_style_byte(char c) { return c >= UPDATE_NOTES_BOLD && c <= UPDATE_NOTES_CODE; }
 
-/* text as lines of at most width bytes shown (style bytes left out), the
- * first after `first`, the rest after `rest`, every one after mark when it
- * is not 0 (a heading's). A style open where a line is cut opens again at the
- * start of the next. */
+/* Whether a line of n bytes fits: by the caller's measure, or by its bytes
+ * shown (style and heading bytes left out) against width. */
+static int notes_fits_line(const notes_out *o, const char *line, size_t n)
+{
+	if (o->fits)
+		return o->fits(line, (unsigned)n, o->ctx);
+	unsigned shown = 0;
+	for (size_t i = 0; i < n; i++)
+		shown += !notes_style_byte(line[i]) && line[i] != UPDATE_NOTES_HEADING;
+	return shown <= o->width;
+}
+
+/* text as lines that fit (notes_fits_line), cut at spaces, the first after
+ * `first`, the rest after `rest`, every one after mark when it is not 0 (a
+ * heading's). A style open where a line is cut opens again at the start of
+ * the next. A word too long for a line is cut between characters. */
 static void notes_wrap(notes_out *o, const char *text, const char *first, const char *rest, char mark)
 {
-	char line[320];
+	char line[1024];
+	size_t at[1024]; /* the places a line may end in text */
 	const char *lead = first;
 	unsigned on = 0; /* the styles open where the next line starts, a bit each */
 	while (*text == ' ')
 		text++;
 	do {
-		unsigned n = 0;
+		size_t n = 0;
 		if (mark)
 			line[n++] = mark;
-		n += (unsigned)snprintf(line + n, sizeof(line) - n, "%s", lead);
+		n += (size_t)snprintf(line + n, sizeof(line) - n, "%s", lead);
 		for (int k = 0; k < 3; k++)
 			if (on & 1u << k)
 				line[n++] = (char)(UPDATE_NOTES_BOLD + k);
-		const unsigned lead_shown = (unsigned)strlen(lead);
-		const unsigned room = o->width > lead_shown ? o->width - lead_shown : 1;
-		const unsigned cap = (unsigned)sizeof(line) - n - 1;
-		/* the longest piece that fits ending before a space, or the whole rest */
-		size_t i = 0, cut = 0, take;
-		unsigned shown = 0;
-		for (;; i++) {
-			if (!text[i] || i >= cap)
-				break;
-			if (text[i] == ' ' && shown <= room)
-				cut = i;
-			if (!notes_style_byte(text[i]) && ++shown > room)
-				break;
+		size_t len = strlen(text);
+		const int whole = len < sizeof(line) - n;
+		if (!whole) {
+			len = sizeof(line) - n - 1;
+			while (len > 1 && ((unsigned char)text[len] & 0xC0) == 0x80)
+				len--;
 		}
-		if (!text[i] && shown <= room) {
-			take = i;
-		} else if (cut > 0) {
-			take = cut;
-		} else { /* one long word: cut between characters, never inside one */
-			take = i;
-			while (take > 1 && ((unsigned char)text[take] & 0xC0) == 0x80)
-				take--;
+		memcpy(line + n, text, len);
+		size_t take = len;
+		if (!whole || !notes_fits_line(o, line, n + len)) {
+			/* the longest piece that fits ending before a space; else of a long word, between characters */
+			size_t count = 0;
+			for (size_t i = 1; i < len; i++)
+				if (text[i] == ' ' && text[i - 1] != ' ')
+					at[count++] = i;
+			size_t lo = 0, hi = count; /* at[0..lo) fit, at[hi..) do not */
+			while (lo < hi) {
+				const size_t mid = (lo + hi) / 2;
+				if (notes_fits_line(o, line, n + at[mid]))
+					lo = mid + 1;
+				else
+					hi = mid;
+			}
+			if (lo > 0) {
+				take = at[lo - 1];
+			} else {
+				const size_t end = count ? at[0] : len;
+				count = 0;
+				for (size_t i = 1; i <= end; i++)
+					if (i == end || ((unsigned char)text[i] & 0xC0) != 0x80)
+						at[count++] = i;
+				lo = 1, hi = count; /* one character at least */
+				while (lo < hi) {
+					const size_t mid = (lo + hi) / 2;
+					if (notes_fits_line(o, line, n + at[mid]))
+						lo = mid + 1;
+					else
+						hi = mid;
+				}
+				take = at[lo - 1];
+			}
 		}
 		for (size_t k = 0; k < take; k++)
 			if (notes_style_byte(text[k]))
 				on ^= 1u << (text[k] - UPDATE_NOTES_BOLD);
-		memcpy(line + n, text, take);
-		n += (unsigned)take;
+		n += take;
 		while (n > 0 && line[n - 1] == ' ')
 			n--;
-		notes_line(o, line, n);
+		notes_line(o, line, (unsigned)n);
 		text += take;
 		while (*text == ' ')
 			text++;
@@ -566,7 +599,7 @@ static void notes_body(notes_out *o, const char *body)
 
 unsigned update_release_notes(const char *json, const char *installed, char *out, unsigned size, unsigned width)
 {
-	notes_out o = { out, size, 0, width, 0, 1 };
+	notes_out o = { out, size, 0, width, 0, 1, NULL, NULL };
 	if (size)
 		out[0] = 0;
 	if (size < 64 || !skip_value(json, 0))
@@ -600,6 +633,34 @@ unsigned update_release_notes(const char *json, const char *installed, char *out
 	free(body);
 	while (o.n > 0 && out[o.n - 1] == '\n' && (o.n < 2 || out[o.n - 2] == '\n'))
 		o.n--; /* no empty lines at the end */
+	out[o.n] = 0;
+	return o.n;
+}
+
+unsigned update_notes_wrap(const char *in, char *out, unsigned size, update_notes_fits fits, void *ctx)
+{
+	notes_out o = { out, size, 0, 0, 0, 1, fits, ctx };
+	char line[1024];
+	if (size)
+		out[0] = 0;
+	if (size < 8)
+		return 0;
+	for (const char *p = in; *p && !o.full;) {
+		const size_t len = strcspn(p, "\n");
+		snprintf(line, sizeof(line), "%.*s", (int)(len < sizeof(line) - 1 ? len : sizeof(line) - 1), p);
+		p += len + (p[len] == '\n');
+		if (!line[0] || line[0] == UPDATE_NOTES_VERSION || line[0] == UPDATE_NOTES_YOURS || line[0] == '\t' ||
+		    !strcmp(line, "..."))
+			notes_line(&o, line, (unsigned)strlen(line)); /* whole: a table's row is laid out in columns */
+		else if (line[0] == UPDATE_NOTES_HEADING)
+			notes_wrap(&o, line + 1, "", "", UPDATE_NOTES_HEADING);
+		else if (!strncmp(line, "\xE2\x80\xA2 ", 4))
+			notes_wrap(&o, line + 4, "\xE2\x80\xA2 ", "  ", 0);
+		else if (!strncmp(line, "  ", 2))
+			notes_wrap(&o, line + 2, "  ", "  ", 0);
+		else
+			notes_wrap(&o, line, "", "", 0);
+	}
 	out[o.n] = 0;
 	return o.n;
 }

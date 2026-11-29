@@ -56,7 +56,7 @@ static int g_loader;              /* Aroma's loader module was found */
 static update_release g_release;  /* the last good check's */
 static int g_shaders_new;
 static char g_notes[64 * 1024];   /* the releases' notes, as lines for the Release notes page */
-#define NOTES_WIDTH 70            /* bytes a line: the page's width at its text size */
+#define NOTES_WIDTH 600           /* bytes a line: a paragraph whole; the page cuts it to its width (notes_open) */
 static update_release g_want;     /* a download's */
 static int g_want_app, g_want_shaders;
 

@@ -204,7 +204,11 @@ enum { NACT_NONE, NACT_BACK, NACT_HOME };
 /* The page's own presses, beside pause.h's PEV_ ones (notes_events) */
 enum { NEV_NEWER = 48, NEV_OLDER };
 int  notes_events(int type, uint32_t pressed, int *out, int max);
+/* text: update_release_notes' lines. With a measure set (notes_set_fits:
+ * the page's font, 1.3.1 on) they are cut again to the page's width
+ * (update_notes_wrap) into the page's own copy; without one, as they are. */
 void notes_open(notes_ui *n, const char *version, const char *text);
+void notes_set_fits(int (*fits)(const char *line, unsigned len, void *ctx), void *ctx);
 int  notes_event(notes_ui *n, int event, int target);
 /* The i-th line in view: where it starts and its length; 0 past the end. A
  * version's heading, the "You have" line and a section's heading start with

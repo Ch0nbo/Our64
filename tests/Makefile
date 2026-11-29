@@ -41,9 +41,9 @@ $(BUILD)/test_library: test_library.c ../player/source/library.c ../player/sourc
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ test_library.c ../player/source/library.c ../player/source/prompt.c ../player/source/saves.c ../player/source/gamedb.c ../player/source/theme.c -lm
 
-$(BUILD)/test_setup: test_setup.c ../player/source/setup.c ../player/source/setup.h ../player/source/input.c ../player/source/prompt.c ../player/source/pause.c ../player/source/theme.c
+$(BUILD)/test_setup: test_setup.c ../player/source/setup.c ../player/source/setup.h ../player/source/input.c ../player/source/prompt.c ../player/source/pause.c ../player/source/theme.c ../player/source/update.c
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -o $@ test_setup.c ../player/source/setup.c ../player/source/input.c ../player/source/prompt.c ../player/source/pause.c ../player/source/theme.c -lm
+	$(CC) $(CFLAGS) -o $@ test_setup.c ../player/source/setup.c ../player/source/input.c ../player/source/prompt.c ../player/source/pause.c ../player/source/theme.c ../player/source/update.c -lm -lz
 
 $(BUILD)/test_tpak: test_tpak.c ../player/source/tpak.c ../player/source/tpak.h
 	@mkdir -p $(BUILD)

@@ -110,6 +110,48 @@ static void notes_keep_bold_italic_and_code(void)
 	CHECK(!strcmp(out, "\001Our64 1.3.1\n\tGame\tx\n\tMario\t2\n")); /* a table's cells stay plain */
 }
 
+/* The page's own cut: lines no wider than the caller's measure (here a W is
+ * two wide, the style and heading bytes nothing), at spaces; a heading's
+ * lines keep its mark, a bullet's go on under its words, a style open at a
+ * cut opens again; versions, "You have" and table rows stay whole. */
+static int fake_fits(const char *line, unsigned len, void *ctx)
+{
+	unsigned w = 0;
+	for (unsigned i = 0; i < len; i++)
+		w += line[i] == 'W' ? 2 : (line[i] >= UPDATE_NOTES_HEADING && line[i] <= UPDATE_NOTES_CODE) ? 0 : 1;
+	return w <= *(unsigned *)ctx;
+}
+
+static void notes_wrap_by_the_pages_measure(void)
+{
+	char out[1024];
+	unsigned room = 20;
+	const char *in = "\001Our64 1.3.2 is a very long version line\n"
+	                 "\003WWWW WWWW WWWW\n"
+	                 "\xE2\x80\xA2 aaaa \004bbbb cccc dddd\004 eeee\n"
+	                 "\tGame\tA very long cell that stays whole\n"
+	                 "\n"
+	                 "short\n"
+	                 "Wxxxxxxxxxxxxxxxxxxxxxx\n";
+	const unsigned n = update_notes_wrap(in, out, sizeof(out), fake_fits, &room);
+	CHECK(n == strlen(out));
+	CHECK(!strcmp(out, "\001Our64 1.3.2 is a very long version line\n"
+	                   "\003WWWW WWWW\n\003WWWW\n"
+	                   "\xE2\x80\xA2 aaaa \004bbbb cccc\n  \004dddd\004 eeee\n"
+	                   "\tGame\tA very long cell that stays whole\n"
+	                   "\n"
+	                   "short\n"
+	                   "Wxxxxxxxxxxxxxxxxxx\nxxxx\n"));
+	/* lines that fit come out as they went in */
+	room = 80;
+	update_notes_wrap(in, out, sizeof(out), fake_fits, &room);
+	CHECK(!strcmp(out, in));
+	/* more than fits: ends at a whole line, with "..." */
+	room = 4;
+	const unsigned k = update_notes_wrap("aaaa bbbb cccc dddd eeee ffff\n", out, 20, fake_fits, &room);
+	CHECK(k < 20 && !strcmp(out + k - 4, "...\n"));
+}
+
 /* The list: newest version first whatever its order, from 1.3.0 on, without
  * drafts and pre-releases; "You have" before the installed one; the zip's
  * sections left out, every other heading kept as written. */
@@ -303,6 +345,7 @@ int main(void)
 	RUN(release_refuses_what_is_not_one);
 	RUN(notes_become_plain_lines);
 	RUN(notes_keep_bold_italic_and_code);
+	RUN(notes_wrap_by_the_pages_measure);
 	RUN(list_gives_the_newest_and_every_versions_notes);
 	RUN(zip_lists_and_unpacks);
 	RUN(zip_refuses_other_files);

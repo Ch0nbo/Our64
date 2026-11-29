@@ -2198,6 +2198,26 @@ static void notes_runs_draw(float x, float y, const std::vector<notes_run> & run
 	}
 }
 
+// The Release notes page's text: its size, a heading's, and the room a line has.
+static const int NOTES_X = 40, NOTES_PX = 19, NOTES_HEAD_PX = 21, NOTES_ROOM = UI_W - 80 - 24;
+
+// The page's measure for notes_open (update_notes_wrap): a line fits when it
+// draws no wider than the page, as draw_notes draws it. Without the font,
+// 70 bytes shown, as before 1.3.1.
+static int notes_line_fits(const char * line, unsigned len, void *)
+{
+	const bool heading = len > 0 && line[0] == UPDATE_NOTES_HEADING;
+	if (fontSystem == nullptr) {
+		unsigned shown = 0;
+		for (unsigned i = 0; i < len; i++)
+			shown += line[i] < UPDATE_NOTES_HEADING || line[i] > UPDATE_NOTES_CODE;
+		return shown <= 70;
+	}
+	const std::vector<notes_run> runs = heading ? notes_runs(line + 1, int(len) - 1, true) : notes_runs(line, int(len), false);
+	return notes_runs_width(runs, heading ? NOTES_HEAD_PX : NOTES_PX) <= NOTES_ROOM;
+}
+static const bool g_notes_fits_set = (notes_set_fits(notes_line_fits, nullptr), true);
+
 // Settings > Update > Release notes: the releases' notes as lines, newest
 // first (already cut to the page's width), ten at a time, with arrows in the
 // margin when lines are out of view, as the folder list has. Each version's
@@ -2215,7 +2235,7 @@ void draw_notes(const setup_view & sv)
 	else
 		snprintf(sub, sizeof(sub), "Our64 %s", nt.version);
 	setup_header("RELEASE NOTES", sub);
-	const int x = 40, y0 = 128, step = 26, px = 19, room = UI_W - 80 - 24;
+	const int x = NOTES_X, y0 = 128, step = 26, px = NOTES_PX, room = NOTES_ROOM;
 	for (int i = 0; i < NOTES_SHOWN; i++) {
 		const char * start;
 		int len;
@@ -2249,7 +2269,7 @@ void draw_notes(const setup_view & sv)
 		}
 		const bool heading = mark == NOTES_HEADING;
 		const std::vector<notes_run> runs = heading ? notes_runs(start + 1, len - 1, true) : notes_runs(start, len, false);
-		int size = heading ? 21 : px;
+		int size = heading ? NOTES_HEAD_PX : px;
 		while (size > 14 && notes_runs_width(runs, size) > room)
 			size--; // a line too wide for the page, as fit() does
 		notes_runs_draw(x, y0 + i * step - (heading ? 1 : 0), runs, size, rgb(T.screen.ink), rgb(T.screen.muted));
