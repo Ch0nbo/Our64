@@ -37,6 +37,7 @@
 #include "player.h"
 #include "prompt.h"
 #include "report.h"
+#include "version.h"
 
 #include <coreinit/cache.h>
 #include <coreinit/core.h>
@@ -229,7 +230,8 @@ static void copy_rdram(void *dst)
 
 /* Once at start: what each way of copying RDRAM costs, checked against the
  * source. The cheapest correct one is used for every capture. */
-static void copy_test(void *dst)
+/* How far ahead dcbt/dcbz runs: the fastest of four. */
+static void measure_ahead(void *dst)
 {
 	static const unsigned ahead[] = { 2, 4, 8, 16 };
 	double best_ahead = 1e9;
@@ -242,6 +244,10 @@ static void copy_test(void *dst)
 			g_lines_ahead = ahead[i];
 		}
 	}
+}
+
+static void copy_test(void *dst)
+{
 	/* Dev build test switch copy-simple: no locked cache and no helper threads
 	 * (one at priority 1 on core 2): every capture copies on this core. The
 	 * SD writer on core 2 sat ready and never ran after a capture, and the
@@ -255,12 +261,41 @@ static void copy_test(void *dst)
 			g_copy = COPY_COLD;
 			g_copy_ms = 70;
 			g_copy_simple = 1;
+			measure_ahead(dst);
 			report_line("TEST: RDRAM copied on the CPU core alone, no locked cache or helper threads (copy-simple)");
 			return;
 		}
 	}
 	g_lc = lc_start();
 	helpers_start();
+	/* The answer is the console's: kept in config/copy-test.txt and used again
+	 * from the next session on, while the version and the method's locked cache
+	 * and helpers are the same (the test took 1.5 s of a game's first load,
+	 * 2026-12-02). */
+	char kept[300];
+	snprintf(kept, sizeof(kept), "%s/config/copy-test.txt", report_sd_root() ? report_sd_root() : "");
+	{
+		FILE *f = fopen(kept, "r");
+		char version[24] = "";
+		int m = -1;
+		unsigned ahead_kept = 0;
+		double ms = 0;
+		if (f) {
+			const int got = fscanf(f, "%23s %d %u %lf", version, &m, &ahead_kept, &ms);
+			fclose(f);
+			const int helpers_ok = g_helpers_on && (m != COPY_CORES_DMA || (g_helper[0].lc && g_helper[1].lc));
+			if (got == 4 && !strcmp(version, OUR64_VERSION) && m >= COPY_MEMCPY && m < COPY_METHODS && ahead_kept >= 2 &&
+			    ahead_kept <= 16 && ms > 0 && !(uses_dma(m) && !g_lc) && !(m >= COPY_CORES && !helpers_ok)) {
+				g_copy = m;
+				g_lines_ahead = ahead_kept;
+				g_copy_ms = ms;
+				report_line("RESUME: copying RDRAM with %s (%.1f ms, %u lines ahead), as measured before (config/copy-test.txt)",
+				            g_copy_name[m], ms, ahead_kept);
+				return;
+			}
+		}
+	}
+	measure_ahead(dst);
 	OSTime t0 = OSGetSystemTime();
 	DCStoreRange(rdram, 0x800000);
 	double store_ms = OSTicksToMicroseconds(OSGetSystemTime() - t0) / 1e3;
@@ -303,6 +338,13 @@ static void copy_test(void *dst)
 		rdram[i] ^= 0x5A5A0000 + i;
 	report_line("%s using %s", line, g_copy_name[g_copy]);
 	g_copy_ms = best;
+	if (best < 1e9) {
+		FILE *f = fopen(kept, "w");
+		if (f) {
+			fprintf(f, "%s %d %u %.1f\n", OUR64_VERSION, g_copy, g_lines_ahead, best);
+			fclose(f);
+		}
+	}
 }
 
 
