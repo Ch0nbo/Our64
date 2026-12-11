@@ -37,9 +37,9 @@ $(BUILD)/test_pause: test_pause.c ../player/source/pause.c ../player/source/paus
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ test_pause.c ../player/source/pause.c ../player/source/prompt.c ../player/source/theme.c -lm
 
-$(BUILD)/test_library: test_library.c ../player/source/library.c ../player/source/library.h ../player/source/prompt.c ../player/source/saves.c ../player/source/gamedb.c ../player/source/theme.c
+$(BUILD)/test_library: test_library.c ../player/source/library.c ../player/source/library.h ../player/source/prompt.c ../player/source/saves.c ../player/source/gamedb.c ../player/source/theme.c ../player/source/romzip.c ../player/source/romzip.h
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -o $@ test_library.c ../player/source/library.c ../player/source/prompt.c ../player/source/saves.c ../player/source/gamedb.c ../player/source/theme.c -lm
+	$(CC) $(CFLAGS) -o $@ test_library.c ../player/source/library.c ../player/source/prompt.c ../player/source/saves.c ../player/source/gamedb.c ../player/source/theme.c ../player/source/romzip.c -lm -lz
 
 $(BUILD)/test_setup: test_setup.c ../player/source/setup.c ../player/source/setup.h ../player/source/input.c ../player/source/prompt.c ../player/source/pause.c ../player/source/theme.c ../player/source/update.c
 	@mkdir -p $(BUILD)
@@ -130,7 +130,7 @@ $(BUILD)/test_usbfs: test_usbfs.c usbfs_diskio_file.c ../player/source/usbfs.c .
 # Every screen drawn on the PC with the console's drawing code and font: results/shots.
 LIBGUI	:=	../third_party/libgui/source
 SHOTS_GUI :=	libgui/GuiGeometry libgui/GuiPaint libgui/GuiTextRenderer libgui/GuiMeshCache drivers/Mutex
-SHOTS_C	:=	pause.c prompt.c setup.c input.c library.c notices.c saves.c gamedb.c states.c theme.c covers.c covertitles.c covertitles_find.c covercodes.c fixes.c update.c
+SHOTS_C	:=	pause.c prompt.c setup.c input.c library.c notices.c saves.c gamedb.c states.c theme.c covers.c covertitles.c covertitles_find.c covercodes.c fixes.c update.c romzip.c
 SHOTS_FLAGS :=	-O1 -g -I../player/source -I$(LIBGUI) -I$(LIBGUI)/libgui $(shell pkg-config --cflags freetype2 libpng)
 $(BUILD)/ui_shots: ui_shots.cpp ../player/source/ui_draw.cpp ../player/source/ui_draw.h ../player/source/ui.h \
 		$(addprefix ../player/source/,$(SHOTS_C)) $(addprefix $(LIBGUI)/,$(addsuffix .cpp,$(SHOTS_GUI)))

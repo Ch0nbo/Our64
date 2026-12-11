@@ -21,6 +21,7 @@
 #include "ui.h"
 #include "report.h"
 #include "saves.h"
+#include "romzip.h"
 #include "usbfs_wiiu.h"
 
 #include <coreinit/condition.h>
@@ -119,6 +120,19 @@ static void in_roms(const char *file, char *out, unsigned size)
 	snprintf(out, size, "%s%s%s", g_roms, n && g_roms[n - 1] == '/' ? "" : "/", file);
 }
 
+/* A .zip is listed when its directory names a .z64, .n64 or .v64 (design
+ * 2026-12-10): two small reads, the end of the file and its directory. A zip
+ * Our64 can't read stays listed, and says why when chosen (OUR-0107). */
+static int zip_has_rom(const char *name)
+{
+	if (!romzip_is_zip_name(name))
+		return 1;
+	char path[512];
+	in_roms(name, path, sizeof(path));
+	romzip_entry e;
+	return romzip_open(path, &e, NULL, NULL) != ROMZIP_NO_ROM;
+}
+
 static const char *folder_label(const char *f);
 
 int library_scan(const char *root)
@@ -150,10 +164,15 @@ int library_scan(const char *root)
 		if (!d && f[0]) /* the default folder that can't be made reads as no games yet, as before */
 			g_view.missing = ROMS_NO_FOLDER;
 	}
+	int no_rom = 0; /* zips whose directory names no ROM, left out */
 	if (d) {
 		struct dirent *e;
 		while ((e = readdir(d)) && g_count < MAX_GAMES)
 			if (library_is_rom(e->d_name) && !library_is_folder(g_roms, e)) {
+				if (!zip_has_rom(e->d_name)) {
+					no_rom++;
+					continue;
+				}
 				if (strlen(e->d_name) >= sizeof(g_games[0].file)) /* listed cut: it won't open */
 					report_line("OUR ROMS: file name too long, cut to %d bytes: %s", (int)sizeof(g_games[0].file) - 1, e->d_name);
 				library_game_init(&g_games[g_count++], e->d_name);
@@ -174,7 +193,10 @@ int library_scan(const char *root)
 	g_view.category = LIBRARY_ALL;
 	g_view.count = library_show(g_games, g_count, LIBRARY_ALL, g_shown);
 	library_categories(g_games, g_count, g_view.has);
-	report_line("OUR ROMS: %d games in %s", g_count, g_roms);
+	if (no_rom > 0)
+		report_line("OUR ROMS: %d games in %s (%d zips without a ROM left out)", g_count, g_roms, no_rom);
+	else
+		report_line("OUR ROMS: %d games in %s", g_count, g_roms);
 	return g_count;
 }
 
@@ -208,10 +230,15 @@ static void read_info_of(library_game *g)
 	in_roms(g->file, path, sizeof(path));
 	unsigned char h[64];
 	struct stat st;
-	FILE *f = fopen(path, "rb");
-	g->readable = f && !stat(path, &st) && fread(h, 1, 64, f) == 64 && !library_header(h, (unsigned long)st.st_size, &g->rom);
-	if (f)
-		fclose(f);
+	if (romzip_is_zip_name(g->file)) { /* the header and size of the ROM inside */
+		romzip_entry e;
+		g->readable = romzip_open(path, &e, h, NULL) == ROMZIP_OK && !library_header(h, e.size, &g->rom);
+	} else {
+		FILE *f = fopen(path, "rb");
+		g->readable = f && !stat(path, &st) && fread(h, 1, 64, f) == 64 && !library_header(h, (unsigned long)st.st_size, &g->rom);
+		if (f)
+			fclose(f);
+	}
 	g->known = 1;
 	g->autosave = 0;
 	g->autosave_ok = 0;

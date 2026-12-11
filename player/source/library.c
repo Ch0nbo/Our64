@@ -3,6 +3,7 @@
 #include "theme.h"
 #include "prompt.h"
 #include "saves.h"
+#include "romzip.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -293,10 +294,9 @@ int library_find(const library_game *g, int n, const char *file)
 
 int library_is_rom(const char *name)
 {
-	const char *dot = strrchr(name, '.');
 	if (!strncmp(name, "._", 2))
 		return 0;
-	return dot && (!strcasecmp(dot, ".z64") || !strcasecmp(dot, ".n64") || !strcasecmp(dot, ".v64"));
+	return romzip_is_rom_name(name) || romzip_is_zip_name(name);
 }
 
 static int utf8_continues(char c) { return ((unsigned char)c & 0xC0) == 0x80; }

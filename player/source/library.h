@@ -91,9 +91,10 @@ int  library_next_category(const int has[LIBRARY_CATEGORIES], int category, int 
 int  library_shares(const library_game *g, int n, int i); /* another file with the same game id, -1 */
 int  library_find(const library_game *g, int n, const char *file); /* by file name, ignoring case; -1 */
 
-/* A ROM file's name: .z64, .n64 or .v64, ignoring case, and not a Mac's
- * "._" file beside it (AppleDouble, written on FAT drives). Our ROMs and the
- * ROM folder browser's count both go by it. */
+/* A ROM file's name: .z64, .n64 or .v64, or a .zip (one game per zip), ignoring
+ * case, and not a Mac's "._" file beside it (AppleDouble, written on FAT
+ * drives). Our ROMs and the ROM folder browser's count both go by it; Our ROMs
+ * also leaves out a zip whose directory names no ROM. */
 int  library_is_rom(const char *name);
 /* s cut to at most max characters (UTF-8, max >= 3) with "…" in the middle,
  * so a long folder's drive and its last folder both stay in view; s as it is

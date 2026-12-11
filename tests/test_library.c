@@ -256,7 +256,16 @@ static void rom_names_skip_a_macs_dot_underscore_files(void)
 	CHECK(library_is_rom("Banjo.z64") && library_is_rom("Mario.N64") && library_is_rom("Zelda.v64"));
 	CHECK(!library_is_rom("._Banjo.z64"));   /* AppleDouble, beside the ROM on a FAT drive */
 	CHECK(library_is_rom(".Banjo.z64"));     /* only "._" is a Mac's */
-	CHECK(!library_is_rom("Banjo.zip") && !library_is_rom("z64") && !library_is_rom("Banjo.z64.txt"));
+	CHECK(!library_is_rom("z64") && !library_is_rom("Banjo.z64.txt"));
+}
+
+static void a_zip_is_a_rom_file_and_its_title_drops_zip(void)
+{
+	CHECK(library_is_rom("Super Mario 64 (USA).zip") && library_is_rom("A.ZIP"));
+	CHECK(library_is_rom("A.z64") && !library_is_rom("A.txt") && !library_is_rom("._A.zip"));
+	library_game g;
+	library_game_init(&g, "Super Mario 64 (USA).zip");
+	CHECK(!strcmp(g.title, "Super Mario 64"));
 }
 
 static void a_long_folder_is_cut_in_the_middle(void)
@@ -424,6 +433,7 @@ int main(void)
 	RUN(two_files_of_one_game_are_found);
 	RUN(the_last_game_is_found_by_file_name);
 	RUN(rom_names_skip_a_macs_dot_underscore_files);
+	RUN(a_zip_is_a_rom_file_and_its_title_drops_zip);
 	RUN(a_long_folder_is_cut_in_the_middle);
 	RUN(a_deleted_game_is_in_no_list);
 	RUN(paks_follow_the_game_not_the_rumble_switch);
