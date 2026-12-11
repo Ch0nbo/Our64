@@ -37,7 +37,8 @@ typedef struct {
 int romzip_is_zip_name(const char *file); /* ends in .zip, any case */
 int romzip_is_rom_name(const char *file); /* ends in .z64, .n64 or .v64; not a Mac's ._ file */
 
-/* The game's entry in a zip of zip_size bytes: ROMZIP_OK, READ, NOT_ZIP or NO_ROM. */
+/* The game's entry in a zip of zip_size bytes: ROMZIP_OK, READ, NOT_ZIP, NO_ROM or
+ * DAMAGED (its directory points past the end). */
 int romzip_find(romzip_read_fn rd, void *ctx, uint32_t zip_size, romzip_entry *e);
 /* ROMZIP_OK when e can be unpacked, else why not: PASSWORD, METHOD, TOO_BIG, DAMAGED. */
 int romzip_check(const romzip_entry *e);

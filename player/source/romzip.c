@@ -16,14 +16,26 @@ int romzip_is_zip_name(const char *file)
 	return dot && !strcasecmp(dot, ".zip");
 }
 
+/* name's len bytes, as a zip's directory holds them (no NUL at the end; one
+ * inside means it is not a ROM). */
+static int is_rom_name(const char *name, uint32_t len)
+{
+	if (memchr(name, 0, len))
+		return 0;
+	uint32_t base = len;
+	while (base > 0 && name[base - 1] != '/')
+		base--;
+	if ((len - base >= 2 && !memcmp(name + base, "._", 2)) || (len >= 9 && !memcmp(name, "__MACOSX/", 9)))
+		return 0; /* a Mac's copies of a file's details */
+	if (len - base < 4 || name[len - 4] != '.')
+		return 0;
+	const char *ext = name + len - 3;
+	return !strncasecmp(ext, "z64", 3) || !strncasecmp(ext, "n64", 3) || !strncasecmp(ext, "v64", 3);
+}
+
 int romzip_is_rom_name(const char *file)
 {
-	const char *slash = strrchr(file, '/');
-	const char *base = slash ? slash + 1 : file;
-	const char *dot = strrchr(base, '.');
-	if (!strncmp(base, "._", 2) || !strncmp(file, "__MACOSX/", 9)) /* a Mac's copies of a file's details */
-		return 0;
-	return dot && (!strcasecmp(dot, ".z64") || !strcasecmp(dot, ".n64") || !strcasecmp(dot, ".v64"));
+	return is_rom_name(file, (uint32_t)strlen(file));
 }
 
 /* The end record (22 bytes, then a comment of up to 65535): its offset, or -1.
@@ -39,7 +51,8 @@ static int64_t find_end(romzip_read_fn rd, void *ctx, uint32_t zip_size, uint8_t
 		int64_t at = -1;
 		if (rd(ctx, zip_size - n, tail, n) == (int)n)
 			for (int64_t i = (int64_t)n - 22; i >= 0 && at < 0; i--)
-				if (le32(tail + i) == 0x06054b50) {
+				if (le32(tail + i) == 0x06054b50 && i + 22 + le16(tail + i + 20) == (int64_t)n) {
+					/* its comment reaches the end: not the bytes PK\5\6 inside a comment */
 					memcpy(end, tail + i, 22);
 					at = (int64_t)(zip_size - n) + i;
 				}
@@ -81,10 +94,10 @@ int romzip_find(romzip_read_fn rd, void *ctx, uint32_t zip_size, romzip_entry *e
 			r = ROMZIP_NOT_ZIP;
 			break;
 		}
-		char name[256];
-		snprintf(name, sizeof(name), "%.*s", (int)nlen, (const char *)p + 46);
-		if (romzip_is_rom_name(name)) {
-			snprintf(e->name, sizeof(e->name), "%.*s", (int)sizeof(e->name) - 1, name); /* cut to 127 bytes */
+		if (is_rom_name((const char *)p + 46, nlen)) {
+			const uint32_t keep = nlen < sizeof(e->name) - 1 ? nlen : (uint32_t)sizeof(e->name) - 1; /* cut to 127 bytes */
+			memcpy(e->name, p + 46, keep);
+			e->name[keep] = 0;
 			e->flags = le16(p + 8);
 			e->method = le16(p + 10);
 			e->crc = le32(p + 16);
@@ -92,13 +105,20 @@ int romzip_find(romzip_read_fn rd, void *ctx, uint32_t zip_size, romzip_entry *e
 			e->size = le32(p + 24);
 			const uint32_t local = le32(p + 42);
 			uint8_t lh[30];
-			if (rd(ctx, local, lh, 30) != 30)
+			if ((uint64_t)local + 30 > zip_size)
+				r = ROMZIP_DAMAGED; /* its local header is past the end */
+			else if (rd(ctx, local, lh, 30) != 30)
 				r = ROMZIP_READ;
 			else if (le32(lh) != 0x04034b50)
 				r = ROMZIP_NOT_ZIP;
 			else {
-				e->data_at = local + 30 + le16(lh + 26) + le16(lh + 28);
-				r = (uint64_t)e->data_at + e->packed > (uint64_t)zip_size ? ROMZIP_DAMAGED : ROMZIP_OK;
+				const uint64_t data_at = (uint64_t)local + 30 + le16(lh + 26) + le16(lh + 28);
+				if (data_at > zip_size || data_at + e->packed > zip_size)
+					r = ROMZIP_DAMAGED;
+				else {
+					e->data_at = (uint32_t)data_at;
+					r = ROMZIP_OK;
+				}
 			}
 		}
 		p += 46 + nlen + xlen + clen;
@@ -121,6 +141,8 @@ int romzip_open(const char *path, romzip_entry *e, unsigned char first64[64], ui
 	memset(e, 0, sizeof(*e));
 	if (stat(path, &st))
 		return ROMZIP_READ;
+	if (st.st_size < 22 || st.st_size > 0x7FFFFFFF)
+		return ROMZIP_NOT_ZIP; /* no zip is smaller than its end record; larger ones would overflow fseek's long */
 	if (zip_size)
 		*zip_size = (uint32_t)st.st_size;
 	FILE *f = fopen(path, "rb");
