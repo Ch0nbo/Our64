@@ -219,3 +219,62 @@ int romzip_peek(romzip_read_fn rd, void *ctx, const romzip_entry *e, unsigned ch
 	free(in);
 	return r;
 }
+
+int romzip_unpack_begin(romzip_unpack *u, const romzip_entry *e, uint8_t *dest, int check_crc)
+{
+	memset(u, 0, sizeof(*u)); /* a zeroed z_stream: inflateEnd refuses it (zalloc 0), so end is safe after any failure here */
+	u->e = e;
+	u->dest = dest;
+	u->check_crc = check_crc;
+	u->crc = (uint32_t)crc32(0, NULL, 0);
+	const int r = romzip_check(e);
+	if (r)
+		return r;
+	if (e->method == 8) {
+		if (inflateInit2(&u->z, -MAX_WBITS) != Z_OK)
+			return ROMZIP_DAMAGED; /* zlib freed its state and left it Z_NULL */
+		u->z.next_out = dest;
+		u->z.avail_out = e->size;
+	}
+	return ROMZIP_OK;
+}
+
+int romzip_unpack_feed(romzip_unpack *u, const void *in, uint32_t n)
+{
+	if (u->e->method == 0) {
+		if (n > u->e->size - u->out)
+			return ROMZIP_DAMAGED;
+		memcpy(u->dest + u->out, in, n);
+		if (u->check_crc)
+			u->crc = (uint32_t)crc32(u->crc, u->dest + u->out, n);
+		u->out += n;
+		return ROMZIP_OK;
+	}
+	if (u->ended)
+		return ROMZIP_OK; /* the stream is over: anything after it is not the game's */
+	uint8_t *from = u->z.next_out;
+	u->z.next_in = (Bytef *)in;
+	u->z.avail_in = n;
+	const int zr = inflate(&u->z, Z_NO_FLUSH);
+	const uint32_t made = (uint32_t)(u->z.next_out - from);
+	if (u->check_crc && made)
+		u->crc = (uint32_t)crc32(u->crc, from, made);
+	u->out += made;
+	if (zr == Z_STREAM_END)
+		u->ended = 1;
+	else if (zr != Z_OK && !(zr == Z_BUF_ERROR && n == 0))
+		return ROMZIP_DAMAGED;
+	else if (u->z.avail_out == 0 && u->z.avail_in > 0)
+		return ROMZIP_DAMAGED; /* more than its size */
+	return ROMZIP_OK;
+}
+
+int romzip_unpack_end(romzip_unpack *u)
+{
+	const int deflated = u->e && u->e->method == 8;
+	if (deflated)
+		inflateEnd(&u->z); /* Z_STREAM_ERROR, touching nothing, when begin failed before inflateInit2 or in it */
+	if (!u->e || u->out != u->e->size || (deflated && !u->ended))
+		return ROMZIP_DAMAGED;
+	return !u->check_crc || u->crc == u->e->crc ? ROMZIP_OK : ROMZIP_DAMAGED;
+}

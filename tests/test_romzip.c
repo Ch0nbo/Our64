@@ -347,6 +347,87 @@ static void bad_deflate_data_peeks_as_damaged(void)
 	free(z); free(rom);
 }
 
+/* Unpacks the zip's game feeding piece bytes at a time; ROMZIP_ result, *out the ROM (free it). */
+static int unpack_all(const uint8_t *z, uint32_t n, uint32_t piece, uint8_t **out, int check_crc)
+{
+	mem m = { z, n };
+	romzip_entry e;
+	*out = NULL;
+	int r = romzip_find(mem_read, &m, n, &e);
+	if (r) return r;
+	uint8_t *dest = malloc(e.size), *in = malloc(piece);
+	romzip_unpack u;
+	r = romzip_unpack_begin(&u, &e, dest, check_crc);
+	for (uint32_t at = 0; !r && at < e.packed; at += piece) {
+		const uint32_t k = e.packed - at < piece ? e.packed - at : piece;
+		mem_read(&m, e.data_at + at, in, k);
+		r = romzip_unpack_feed(&u, in, k);
+	}
+	const int end = romzip_unpack_end(&u);
+	free(in);
+	*out = dest;
+	return r ? r : end;
+}
+
+static void odd_pieces_unpack_the_same_rom(void)
+{
+	const uint32_t size = 3 * 1024 * 1024 + 123;
+	uint8_t *rom = make_rom(size, 1);
+	for (int method = 0; method <= 8; method += 8) {
+		zentry es[] = { { "Game.v64", rom, size, method, 0, 0, 0 } };
+		uint32_t n; uint8_t *z = make_zip(es, 1, NULL, &n);
+		static const uint32_t pieces[] = { 1, 7, 4096, 1024 * 1024, 64 * 1024 * 1024 };
+		for (unsigned p = 0; p < sizeof(pieces) / sizeof(pieces[0]); p++) {
+			if (pieces[p] == 1 && method == 0) continue; /* a byte at a time through memcpy: slow, proves nothing new */
+			uint8_t *out;
+			CHECK(unpack_all(z, n, pieces[p], &out, 1) == ROMZIP_OK);
+			CHECK(!memcmp(out, rom, size));
+			free(out);
+		}
+		free(z);
+	}
+	free(rom);
+}
+
+static void flipped_bytes_are_damage(void)
+{
+	uint8_t *rom = make_rom(1 << 20, 0);
+	for (int method = 0; method <= 8; method += 8) {
+		zentry es[] = { { "Game.z64", rom, 1 << 20, method, 0, 1, 0 } };
+		uint32_t n; uint8_t *z = make_zip(es, 1, NULL, &n);
+		uint8_t *out;
+		CHECK(unpack_all(z, n, 65536, &out, 1) == ROMZIP_DAMAGED);
+		free(out); free(z);
+	}
+	free(rom);
+}
+
+static void without_the_crc_a_stored_flip_passes(void)
+{
+	uint8_t *rom = make_rom(1 << 20, 0);
+	zentry es[] = { { "Game.z64", rom, 1 << 20, 0, 0, 1, 0 } };
+	uint32_t n; uint8_t *z = make_zip(es, 1, NULL, &n);
+	uint8_t *out;
+	CHECK(unpack_all(z, n, 65536, &out, 0) == ROMZIP_OK); /* the check is what catches it */
+	free(out); free(z); free(rom);
+}
+
+static void a_short_stream_is_damage(void)
+{
+	uint8_t *rom = make_rom(1 << 20, 0);
+	zentry es[] = { { "Game.z64", rom, 1 << 20, 8, 0, 0, 0 } };
+	uint32_t n; uint8_t *z = make_zip(es, 1, NULL, &n);
+	mem m = { z, n };
+	romzip_entry e;
+	CHECK(romzip_find(mem_read, &m, n, &e) == ROMZIP_OK);
+	uint8_t *dest = malloc(e.size);
+	romzip_unpack u;
+	CHECK(romzip_unpack_begin(&u, &e, dest, 1) == ROMZIP_OK);
+	CHECK(romzip_unpack_feed(&u, z + e.data_at, e.packed / 2) == ROMZIP_OK); /* half of it, then the end */
+	CHECK(romzip_unpack_end(&u) == ROMZIP_DAMAGED);
+	free(dest); free(z); free(rom);
+}
+
 int main(void)
 {
 	setvbuf(stdout, NULL, _IOLBF, 0);
@@ -366,6 +447,10 @@ int main(void)
 	RUN(the_header_comes_out_in_each_byte_order);
 	RUN(a_password_zip_has_no_header);
 	RUN(bad_deflate_data_peeks_as_damaged);
+	RUN(odd_pieces_unpack_the_same_rom);
+	RUN(flipped_bytes_are_damage);
+	RUN(without_the_crc_a_stored_flip_passes);
+	RUN(a_short_stream_is_damage);
 	printf("%d of %d failed\n", g_failed, g_run);
 	return g_failed != 0;
 }
