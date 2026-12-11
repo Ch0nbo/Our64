@@ -11,7 +11,7 @@
 extern "C" {
 #endif
 
-#define ROMZIP_MAX (64u * 1024 * 1024) /* the N64's cartridge space: no ROM is larger */
+#define ROMZIP_MAX 0x0FC00000u /* 252 MB, the N64's cartridge space (PI domain 0x10000000-0x1FBFFFFF): no ROM is larger. ROM hacks pass 64 MB (B3313: 96 MB) */
 
 enum {
 	ROMZIP_OK,

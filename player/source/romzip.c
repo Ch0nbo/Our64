@@ -164,7 +164,7 @@ const char *romzip_reason(int r)
 	case ROMZIP_NO_ROM: return "it has no .z64, .n64 or .v64 file inside";
 	case ROMZIP_METHOD: return "it is packed in a way Our64 can't unpack (only Deflate or Store)";
 	case ROMZIP_PASSWORD: return "it has a password";
-	case ROMZIP_TOO_BIG: return "the game inside is larger than 64 MB";
+	case ROMZIP_TOO_BIG: return "the game inside is larger than the N64's 252 MB cartridge space";
 	case ROMZIP_DAMAGED: return "the file is damaged";
 	case ROMZIP_READ: return "the file could not be read";
 	default: return "";
