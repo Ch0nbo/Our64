@@ -184,13 +184,32 @@ void settings_played(our_settings *s, const char *file)
 
 int settings_renamed(our_settings *s, const char *from, const char *to)
 {
-	int changed = 0;
-	for (int i = 0; i < RECENT_GAMES; i++)
-		if (!strcmp(s->recent[i], from)) {
-			snprintf(s->recent[i], sizeof(s->recent[i]), "%s", to);
+	/* names ignoring case, as FAT does. Recent keeps one entry for to: when it
+	 * is there already (a zip played beside its ROM), from's entries go and the
+	 * rest move up; else the first becomes to and any other goes. A Rename
+	 * changing only the case renames in place. */
+	const int same = !strcasecmp(from, to);
+	int has_to = 0, changed = 0;
+	for (int i = 0; i < RECENT_GAMES && !same; i++)
+		if (s->recent[i][0] && !strcasecmp(s->recent[i], to))
+			has_to = 1;
+	int n = 0;
+	for (int i = 0; i < RECENT_GAMES; i++) {
+		if (s->recent[i][0] && !strcasecmp(s->recent[i], from)) {
 			changed = 1;
+			if (!same && has_to)
+				continue; /* dropped */
+			has_to = 1;
+			snprintf(s->recent[n++], sizeof(s->recent[0]), "%s", to);
+		} else if (n != i) {
+			memcpy(s->recent[n++], s->recent[i], sizeof(s->recent[0]));
+		} else {
+			n++;
 		}
-	if (!strcmp(s->last_game, from)) {
+	}
+	for (; n < RECENT_GAMES; n++)
+		s->recent[n][0] = 0;
+	if (s->last_game[0] && !strcasecmp(s->last_game, from)) {
 		snprintf(s->last_game, sizeof(s->last_game), "%s", to);
 		changed = 1;
 	}

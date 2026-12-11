@@ -860,15 +860,21 @@ static int gameopt_save(void)
 	return r;
 }
 
-int setup_renamed(const char *from, const char *to)
+void setup_save_renamed(int changed)
 {
-	const int settings = settings_renamed(&g_settings, from, to);
-	const int options = gameopt_renamed(from, to);
-	if (settings)
+	if (changed & SETUP_RENAMED_SETTINGS)
 		setup_save_settings();
-	if (options)
+	if (changed & SETUP_RENAMED_OPTIONS)
 		gameopt_save();
-	return settings || options;
+}
+
+int setup_renamed(const char *from, const char *to, int save)
+{
+	const int changed = (settings_renamed(&g_settings, from, to) ? SETUP_RENAMED_SETTINGS : 0) |
+	                    (gameopt_renamed(from, to) ? SETUP_RENAMED_OPTIONS : 0);
+	if (save)
+		setup_save_renamed(changed);
+	return changed;
 }
 
 /* Sets the game's lines and writes the file; on a failed write the old value stays (-1). */
@@ -1460,9 +1466,7 @@ int game_options_run(const char *file, const char *title, int glyphs, int paused
 							line("A ROM with that name is already there.");
 						} else if (r) {
 							write_failed();
-						} else {
-							/* the name also lives in Recent, the last game and its own options */
-							setup_renamed(old, to);
+						} else { /* Recent, the last game and its own options followed (library_rename) */
 							result = 4;
 						}
 					}

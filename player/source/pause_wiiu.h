@@ -53,9 +53,12 @@ void setup_start(const char *root, const our_settings *s); /* settings.cfg as re
 const our_settings *setup_settings(void);
 int  setup_save_settings(void);    /* 0 when written */
 /* The ROM file from became to (Rename, or a zip of its name that replaced it):
- * Recent, the last game and its own settings follow, and only what changed is
- * written. 1 when anything changed. */
-int  setup_renamed(const char *from, const char *to);
+ * Recent, the last game and its own settings follow. Which files changed
+ * (SETUP_RENAMED_*, 0 none); with save, those are written at once, else
+ * setup_save_renamed writes them later (a scan saves each file once). */
+enum { SETUP_RENAMED_SETTINGS = 1, SETUP_RENAMED_OPTIONS = 2 };
+int  setup_renamed(const char *from, const char *to, int save);
+void setup_save_renamed(int changed);
 /* Our Settings, from the pause menu or Our ROMs. HOME there: settings_take_home is 1 after. */
 int  settings_run(int from_pause); /* 1: a paused game is to restart (a new default resolution it draws at, accepted) */
 int  settings_take_home(void);

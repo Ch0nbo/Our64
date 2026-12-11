@@ -441,6 +441,37 @@ static void a_zip_takes_the_names_of_the_rom_it_replaced(void)
 	CHECK(library_favorite_renamed("Nope.z64", "Nope.zip") == 0);
 }
 
+static void a_zip_takes_over_only_once_its_rom_is_gone(void)
+{
+	const char *files[] = { "Banjo.z64", "Banjo.zip", "Conker.zip", "Mario.ZIP", "Zelda.v64" };
+	library_game g[5];
+	for (int i = 0; i < 5; i++)
+		library_game_init(&g[i], files[i]);
+	char old[128];
+	/* both here: each keeps its own */
+	CHECK(!library_zip_takes(g, 5, 1, 0, old, sizeof(old)));
+	CHECK(library_zip_takes(g, 5, 1, 1, old, sizeof(old)) && !strcmp(old, "Banjo.n64")); /* never there: nothing to move, nothing written */
+	/* the ROM gone: each of its names */
+	CHECK(library_zip_takes(g, 5, 2, 0, old, sizeof(old)) && !strcmp(old, "Conker.z64"));
+	CHECK(library_zip_takes(g, 5, 2, 2, old, sizeof(old)) && !strcmp(old, "Conker.v64"));
+	CHECK(!library_zip_takes(g, 5, 2, 3, old, sizeof(old)));
+	CHECK(library_zip_takes(g, 5, 3, 0, old, sizeof(old)) && !strcmp(old, "Mario.z64")); /* a .ZIP */
+	CHECK(!library_zip_takes(g, 5, 0, 0, old, sizeof(old)) && !library_zip_takes(g, 5, 4, 0, old, sizeof(old))); /* not zips */
+	/* case: BANJO.Z64 is Banjo.z64 on FAT */
+	library_game_init(&g[0], "BANJO.Z64");
+	CHECK(!library_zip_takes(g, 5, 1, 0, old, sizeof(old)));
+	/* a deleted ROM is gone */
+	g[0].deleted = 1;
+	CHECK(library_zip_takes(g, 5, 1, 0, old, sizeof(old)) && !strcmp(old, "Banjo.z64"));
+	/* the heir of a ROM: the listed zip of its name, in any case */
+	g[0].deleted = 0;
+	CHECK(library_zip_heir(g, 5, "BANJO.Z64") == 1 && library_zip_heir(g, 5, "banjo.z64") == 1);
+	CHECK(library_zip_heir(g, 5, "mario.n64") == 3);
+	CHECK(library_zip_heir(g, 5, "Zelda.v64") == -1 && library_zip_heir(g, 5, "Banjo.zip") == -1);
+	g[1].deleted = 1;
+	CHECK(library_zip_heir(g, 5, "Banjo.z64") == -1); /* a deleted zip takes nothing */
+}
+
 int main(void)
 {
 	setvbuf(stdout, NULL, _IOLBF, 0);
@@ -458,6 +489,7 @@ int main(void)
 	RUN(rom_names_skip_a_macs_dot_underscore_files);
 	RUN(a_zip_is_a_rom_file_and_its_title_drops_zip);
 	RUN(a_zip_takes_the_names_of_the_rom_it_replaced);
+	RUN(a_zip_takes_over_only_once_its_rom_is_gone);
 	RUN(a_long_folder_is_cut_in_the_middle);
 	RUN(a_deleted_game_is_in_no_list);
 	RUN(paks_follow_the_game_not_the_rumble_switch);

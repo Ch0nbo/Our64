@@ -162,6 +162,41 @@ static void a_rename_or_a_zip_takes_recent_and_the_last_game(void)
 	CHECK(settings_renamed(&s, "Conker.z64", "Conker.zip") == 1);
 	CHECK(!strcmp(s.last_game, "Conker.zip") && !strcmp(s.recent[1], "Conker.zip") && !strcmp(s.recent[0], "Other.z64"));
 	CHECK(settings_renamed(&s, "Nope.z64", "Nope.zip") == 0);
+	/* the name in any case (FAT ignores it): Conker.Z64 played, conker.z64 guessed */
+	memset(&s, 0, sizeof(s));
+	snprintf(s.last_game, sizeof(s.last_game), "Conker.Z64");
+	snprintf(s.recent[0], sizeof(s.recent[0]), "Conker.Z64");
+	CHECK(settings_renamed(&s, "Conker.z64", "Conker.zip") == 1);
+	CHECK(!strcmp(s.last_game, "Conker.zip") && !strcmp(s.recent[0], "Conker.zip"));
+	/* the zip already in Recent: the ROM's entry goes, the rest move up */
+	memset(&s, 0, sizeof(s));
+	snprintf(s.recent[0], sizeof(s.recent[0]), "Conker.zip");
+	snprintf(s.recent[1], sizeof(s.recent[1]), "Conker.z64");
+	CHECK(settings_renamed(&s, "Conker.z64", "Conker.zip") == 1);
+	CHECK(!strcmp(s.recent[0], "Conker.zip") && !s.recent[1][0]);
+	memset(&s, 0, sizeof(s));
+	snprintf(s.recent[0], sizeof(s.recent[0]), "A.z64");
+	snprintf(s.recent[1], sizeof(s.recent[1]), "Conker.z64");
+	snprintf(s.recent[2], sizeof(s.recent[2]), "B.z64");
+	snprintf(s.recent[3], sizeof(s.recent[3]), "CONKER.ZIP");
+	snprintf(s.recent[4], sizeof(s.recent[4]), "C.z64");
+	CHECK(settings_renamed(&s, "Conker.z64", "Conker.zip") == 1);
+	CHECK(!strcmp(s.recent[0], "A.z64") && !strcmp(s.recent[1], "B.z64") && !strcmp(s.recent[2], "CONKER.ZIP"));
+	CHECK(!strcmp(s.recent[3], "C.z64") && !s.recent[4][0]);
+	/* the ROM twice: the first renamed, the second gone */
+	memset(&s, 0, sizeof(s));
+	snprintf(s.recent[0], sizeof(s.recent[0]), "Conker.z64");
+	snprintf(s.recent[1], sizeof(s.recent[1]), "A.z64");
+	snprintf(s.recent[2], sizeof(s.recent[2]), "conker.z64");
+	CHECK(settings_renamed(&s, "Conker.z64", "Conker.zip") == 1);
+	CHECK(!strcmp(s.recent[0], "Conker.zip") && !strcmp(s.recent[1], "A.z64") && !s.recent[2][0]);
+	/* Rename changing only the case: renamed in place */
+	memset(&s, 0, sizeof(s));
+	snprintf(s.last_game, sizeof(s.last_game), "conker.z64");
+	snprintf(s.recent[0], sizeof(s.recent[0]), "A.z64");
+	snprintf(s.recent[1], sizeof(s.recent[1]), "conker.z64");
+	CHECK(settings_renamed(&s, "conker.z64", "Conker.z64") == 1);
+	CHECK(!strcmp(s.recent[0], "A.z64") && !strcmp(s.recent[1], "Conker.z64") && !strcmp(s.last_game, "Conker.z64"));
 }
 
 static void shader_and_rom_folder_round_trip(void)

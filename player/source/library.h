@@ -80,6 +80,13 @@ int  library_favorite_renamed(const char *from, const char *to);
  * (Conker.zip: Conker.z64, ...) into out: 1, or 0 past the last or for a file
  * that is not a zip. */
 int  library_zip_former(const char *zip, int k, char *out, unsigned size);
+/* g[i] is a zip and its k-th former name (library_zip_former) is not listed,
+ * or only as deleted, ignoring case: that name into old, 1; the scan moves
+ * what that name had to the zip. 0 otherwise (both here: each keeps its own). */
+int  library_zip_takes(const library_game *g, int n, int i, int k, char *old, unsigned size);
+/* The listed, not deleted zip that file is a former name of (Conker.z64:
+ * Conker.zip), ignoring case; -1. */
+int  library_zip_heir(const library_game *g, int n, const char *file);
 void library_bar_rect(int category, int r[4]); /* the letter bar's tab, under the header */
 int  library_bar_hit(int x, int y);            /* the category tapped, -1 */
 /* In the bar's order: # first, then A to Z, ignoring case. */

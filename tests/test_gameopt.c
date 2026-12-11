@@ -80,5 +80,9 @@ int main(void){
 	/* a zip that replaced the ROM (or a rename): 1 when the line moved */
 	gameopt_parse("Conker.z64\t720p\n"); assert(gameopt_renamed("Conker.z64","Conker.zip")==1 && gameopt_lines("Conker.zip")==720);
 	assert(gameopt_renamed("Nope.z64","Nope.zip")==0);
+	/* the name in any case; a line of the zip's own stays; a Rename changing only the case moves it */
+	gameopt_parse("Conker.Z64\t720p\n"); assert(gameopt_renamed("Conker.z64","Conker.zip")==1 && gameopt_lines("Conker.zip")==720);
+	gameopt_parse("Conker.z64\t720p\nconker.ZIP\tnative\n"); assert(gameopt_renamed("Conker.z64","Conker.zip")==0 && gameopt_lines("Conker.z64")==720);
+	gameopt_parse("conker.z64\t720p\n"); assert(gameopt_renamed("conker.z64","Conker.z64")==1 && gameopt_lines("Conker.z64")==720);
 	(void)n;
 	puts("gameopt ok"); return 0; }

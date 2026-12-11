@@ -150,6 +150,29 @@ int library_zip_former(const char *zip, int k, char *out, unsigned size)
 	return 1;
 }
 
+static int listed(const library_game *g, int n, const char *file)
+{
+	for (int i = 0; i < n; i++)
+		if (!g[i].deleted && !strcasecmp(g[i].file, file))
+			return 1;
+	return 0;
+}
+
+int library_zip_takes(const library_game *g, int n, int i, int k, char *old, unsigned size)
+{
+	return i >= 0 && i < n && !g[i].deleted && library_zip_former(g[i].file, k, old, size) && !listed(g, n, old);
+}
+
+int library_zip_heir(const library_game *g, int n, const char *file)
+{
+	char old[sizeof(g[0].file)];
+	for (int i = 0; i < n; i++)
+		for (int k = 0; !g[i].deleted && library_zip_former(g[i].file, k, old, sizeof(old)); k++)
+			if (!strcasecmp(old, file))
+				return i;
+	return -1;
+}
+
 int library_favorites_text(char *out, unsigned size)
 {
 	int n = snprintf(out, out ? size : 0, "# Our64 favorites: one ROM file per line.\n");

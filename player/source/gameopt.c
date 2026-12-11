@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define GAMEOPT_MAX 512
 static struct { char file[128]; int lines; int pic[GAMEOPT_PICTURE_KEYS]; char fixes[8]; } g_opt[GAMEOPT_MAX];
@@ -210,10 +211,20 @@ int gameopt_set_fixes(const char *file, const char *code)
 	return 0;
 }
 
+static int find_any_case(const char *file)
+{
+	for (int i = 0; i < g_n; i++)
+		if (!strcasecmp(g_opt[i].file, file))
+			return i;
+	return -1;
+}
+
 int gameopt_renamed(const char *from, const char *to)
 {
-	const int i = find(from);
-	if (i >= 0 && strlen(to) < sizeof(g_opt[0].file) && find(to) < 0) {
+	/* names ignoring case, as FAT does; to's own line (another line) stays */
+	const int i = find_any_case(from);
+	const int j = find_any_case(to);
+	if (i >= 0 && strlen(to) < sizeof(g_opt[0].file) && (j < 0 || j == i)) {
 		snprintf(g_opt[i].file, sizeof(g_opt[i].file), "%s", to);
 		return 1;
 	}

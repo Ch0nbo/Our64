@@ -3168,6 +3168,7 @@ static int emu_thread(int argc, const char **argv)
 	if (!strncmp(s.rom_folder, "usb:", 4))
 		usbfs_start(); /* the ROM folder is on a USB drive */
 	library_scan(root);
+	s = *setup_settings(); /* a zip that replaced the last game's ROM took its name (library_scan) */
 	int game = library_index_of(s.last_game);
 	if (game >= 0)
 		library_refresh(game);

@@ -127,7 +127,7 @@ static int zip_has_rom(const char *name)
 {
 	if (!romzip_is_zip_name(name))
 		return 1;
-	char path[512];
+	char path[sizeof(g_roms) + 1 + sizeof(((struct dirent *)0)->d_name)]; /* folder, '/', any name: never cut */
 	in_roms(name, path, sizeof(path));
 	romzip_entry e;
 	return romzip_open(path, &e, NULL, NULL) != ROMZIP_NO_ROM;
@@ -192,20 +192,22 @@ int library_scan(const char *root)
 	report_line("OUR ROMS: %d favorites", library_favorites_read(g_favorites_path));
 	/* A zip that replaced a ROM of the same name (Conker.z64 to Conker.zip) takes
 	 * its own settings, Recent, the last game and its star, once that ROM is gone
-	 * (design 2026-12-10). While both are here each keeps its own. Nothing is
-	 * written when nothing moved. */
-	int favorites_moved = 0;
+	 * (design 2026-12-10). While both are here each keeps its own. Each file is
+	 * written once after, and only when something in it moved. */
+	int favorites_moved = 0, changed = 0;
 	for (int i = 0; i < g_count; i++) {
 		char old[128];
-		for (int k = 0; library_zip_former(g_games[i].file, k, old, sizeof(old)); k++)
-			if (library_find(g_games, g_count, old) < 0) {
+		for (int k = 0; k < 3; k++)
+			if (library_zip_takes(g_games, g_count, i, k, old, sizeof(old))) {
 				const int favorite = library_favorite_renamed(old, g_games[i].file);
-				const int moved = setup_renamed(old, g_games[i].file) | favorite;
+				const int moved = setup_renamed(old, g_games[i].file, 0);
 				favorites_moved |= favorite;
-				if (moved)
+				changed |= moved;
+				if (moved || favorite)
 					report_line("OUR ROMS: %s takes %s's settings", g_games[i].file, old);
 			}
 	}
+	setup_save_renamed(changed);
 	if (favorites_moved)
 		write_favorites();
 	library_mark_recent(g_games, g_count, setup_settings()->recent, RECENT_GAMES);
@@ -783,6 +785,9 @@ int library_rename(const char *file, const char *to)
 		report_line("OUR ROMS: rename %s to %s: NOT renamed", file, to);
 		return 2;
 	}
+	/* the name also lives in Recent, the last game and its own options: moved
+	 * before the list is read again, or a zip of the old name would take them */
+	setup_renamed(file, to, 1);
 	library_custom_cover_path(file, cover_from, sizeof(cover_from));
 	library_custom_cover_path(to, cover_to, sizeof(cover_to));
 	if (!stat(cover_from, &st))
@@ -865,10 +870,26 @@ static void delete_game(void)
 		fprintf(f, "N64/%s\n", g->file);
 		fclose(f);
 	}
-	if (g->favorite)
-		toggle_favorite(); /* the file follows */
 	g->deleted = 1;
 	g_deleted++;
+	/* a zip of its name listed (Conker.z64 deleted beside Conker.zip): the
+	 * zip takes its star and settings now, as the next scan would */
+	const int heir = library_zip_heir(g_games, g_count, g->file);
+	if (heir >= 0) {
+		setup_renamed(g->file, g_games[heir].file, 1);
+		library_mark_recent(g_games, g_count, setup_settings()->recent, RECENT_GAMES);
+		if (g->favorite && library_favorite_renamed(g->file, g_games[heir].file)) {
+			g->favorite = 0;
+			g_games[heir].favorite = 1;
+			const int r = write_favorites();
+			report_line("OUR ROMS: %s takes %s's star; favorites %s", g_games[heir].file, g->file, r ? "NOT written" : "written");
+			if (r)
+				snprintf(v->notice, sizeof(v->notice), "Couldn't save to the SD card: check its lock switch or free space. OUR-0203");
+		}
+		report_line("OUR ROMS: %s takes %s's settings", g_games[heir].file, g->file);
+	}
+	if (g->favorite)
+		toggle_favorite(); /* the file follows */
 	library_categories(g_games, g_count, v->has);
 	if (!v->has[v->category])
 		v->category = LIBRARY_ALL;
