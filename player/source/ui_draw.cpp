@@ -1263,7 +1263,7 @@ void draw_roms_none(const roms_view & rv, float x, float head_y, float body_y, i
 		head = "No ROMs found.";
 		snprintf(body, sizeof(body), "Could not locate %s. Press A to select a new folder.", folder);
 	} else {
-		snprintf(body, sizeof(body), "Copy your .z64, .n64 or .v64 files to %s with a computer, then start Our64 again.", folder);
+		snprintf(body, sizeof(body), "Copy your .z64, .n64, .v64 or .zip files to %s with a computer, then start Our64 again.", folder);
 	}
 	const uint32_t align = centred ? GUI_TEXT_JUSTIFY_CENTER : GUI_TEXT_JUSTIFY_LEFT;
 	text(x, head_y, head, fit(head, 30, 22, w), rgb(T.screen.ink), align);

@@ -43,14 +43,16 @@ Used as they are:
 
 - A Wii U with [Aroma](https://aroma.foryour.cafe/) installed.
 - An SD card.
-- Your own N64 game files (`.z64`, `.n64` or `.v64`). Our64 comes with no games.
+- Your own N64 game files (`.z64`, `.n64`, `.v64`, or any of them in a `.zip`). Our64 comes with no games.
 
 ## Install
 
 1. Download the latest zip from [Releases](../../releases).
 2. Copy its `wiiu` folder to the root of the SD card.
 3. Copy your games into `sd:/wiiu/our64/roms`, the default ROM folder. To use another folder instead, on the
-   SD card or on a FAT32 or exFAT USB drive, choose it in Settings > Games > ROM folder.
+   SD card or on a FAT32 or exFAT USB drive, choose it in Settings > Games > ROM folder. A `.zip` holds one
+   game: Our64 plays the first `.z64`, `.n64` or `.v64` inside it, unpacked as it loads. Zips with a password,
+   or packed some way other than Deflate or Store, show OUR-0107.
 4. Start Our64 from the Wii U Menu.
 
 ## Updating
@@ -151,7 +153,7 @@ This Game's Settings.
   here and the hack gets its fixes. The list holds the games most hacks are made from and the games whose
   fixes no other game has. A change in a running game restarts it.
 - **Cover:** the fetched cover (fetched now for this game when the card has none), or a PNG image you choose from the SD card. A PNG named like the ROM file in
-  `sd:/wiiu/our64/art/custom/` (`My Game.z64` takes `My Game.png`) works too.
+  `sd:/wiiu/our64/art/custom/` (`My Game.z64` or `My Game.zip` takes `My Game.png`) works too.
 - **Rename:** changes the ROM file's name. Its favorite star, options and cover go with it.
 - **Delete:** moves the ROM to `sd:/wiiu/our64/trash/`. Its saves and save states stay.
 
