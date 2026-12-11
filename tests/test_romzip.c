@@ -153,8 +153,35 @@ static void no_rom_and_not_a_zip(void)
 	CHECK(romzip_find(mem_read, &j, sizeof(junk), &e) == ROMZIP_NOT_ZIP);
 	mem tiny = { junk, 10 };
 	CHECK(romzip_find(mem_read, &tiny, 10, &e) == ROMZIP_NOT_ZIP);
-	CHECK(romzip_find(mem_read, &m, n - 30, &e) == ROMZIP_NOT_ZIP); /* cut off: its end record is gone */
 	free(z);
+}
+
+/* A download stopped halfway: it starts like a zip (a local header, PK\3\4)
+ * but its directory and end record never came. Damaged (copy it again), not
+ * "not a zip". */
+static void a_zip_cut_short_is_damaged(void)
+{
+	uint8_t *rom = make_rom(1 << 18, 0);
+	zentry es[] = { { "Game.z64", rom, 1 << 18, 8, 0, 0, 0 } };
+	uint32_t n; uint8_t *z = make_zip(es, 1, NULL, &n);
+	romzip_entry e;
+	mem m = { z, n };
+	CHECK(romzip_find(mem_read, &m, n - 30, &e) == ROMZIP_DAMAGED); /* its end record is gone */
+	CHECK(romzip_find(mem_read, &m, n / 2, &e) == ROMZIP_DAMAGED);  /* half of it */
+	CHECK(romzip_find(mem_read, &m, 10, &e) == ROMZIP_DAMAGED);     /* under an end record's 22 bytes */
+	static const uint8_t pk12[64] = { 'P', 'K', 1, 2 };             /* a directory entry's signature first: not a zip's start */
+	mem d = { pk12, sizeof(pk12) };
+	CHECK(romzip_find(mem_read, &d, sizeof(pk12), &e) == ROMZIP_NOT_ZIP);
+	char path[] = "/tmp/our64-romzip-XXXXXX"; /* romzip_open: the same, a 10-byte file too */
+	const int fd = mkstemp(path);
+	CHECK(fd >= 0);
+	const int wrote = write(fd, z, n / 2) == (ssize_t)(n / 2);
+	close(fd);
+	const int r = wrote ? romzip_open(path, &e, NULL, NULL) : -1;
+	const int t = wrote && !truncate(path, 10) ? romzip_open(path, &e, NULL, NULL) : -1;
+	unlink(path);
+	CHECK(r == ROMZIP_DAMAGED && t == ROMZIP_DAMAGED);
+	free(z); free(rom);
 }
 
 static void a_comment_holding_the_end_records_bytes(void)
@@ -552,6 +579,7 @@ int main(void)
 	RUN(a_comment_at_the_end_is_skipped);
 	RUN(sizes_only_in_the_directory_are_used);
 	RUN(no_rom_and_not_a_zip);
+	RUN(a_zip_cut_short_is_damaged);
 	RUN(a_comment_holding_the_end_records_bytes);
 	RUN(n64_and_v64_found_and_a_macs_copy_skipped);
 	RUN(a_rom_name_over_255_bytes);

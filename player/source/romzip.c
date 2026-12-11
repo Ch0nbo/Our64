@@ -63,15 +63,24 @@ static int64_t find_end(romzip_read_fn rd, void *ctx, uint32_t zip_size, uint8_t
 	return -1;
 }
 
+/* No end record: a file that starts with a local header (PK\3\4) is a zip
+ * cut short (a download or copy stopped halfway), DAMAGED; anything else is
+ * not a zip. */
+static int no_end(romzip_read_fn rd, void *ctx, uint32_t zip_size)
+{
+	uint8_t first[4];
+	return zip_size >= 4 && rd(ctx, 0, first, 4) == 4 && le32(first) == 0x04034b50 ? ROMZIP_DAMAGED : ROMZIP_NOT_ZIP;
+}
+
 int romzip_find(romzip_read_fn rd, void *ctx, uint32_t zip_size, romzip_entry *e)
 {
 	memset(e, 0, sizeof(*e));
 	uint8_t end[22];
 	if (zip_size < 22)
-		return ROMZIP_NOT_ZIP;
+		return no_end(rd, ctx, zip_size);
 	const int64_t end_at = find_end(rd, ctx, zip_size, end);
 	if (end_at < 0)
-		return ROMZIP_NOT_ZIP;
+		return no_end(rd, ctx, zip_size);
 	const uint32_t count = le16(end + 10), cd_size = le32(end + 12), cd_at = le32(end + 16);
 	if (cd_at == 0xFFFFFFFFu || count == 0xFFFF || (int64_t)cd_at + cd_size > end_at || cd_size > 4 * 1024 * 1024)
 		return ROMZIP_NOT_ZIP; /* zip64, or a directory that does not fit */
@@ -145,8 +154,8 @@ int romzip_open(const char *path, romzip_entry *e, unsigned char first64[64], ui
 		return ROMZIP_READ;
 	if (zip_size && st.st_size >= 0 && (uint64_t)st.st_size <= 0xFFFFFFFFu)
 		*zip_size = (uint32_t)st.st_size; /* 0 when it does not fit in 32 bits */
-	if (st.st_size < 22 || st.st_size > 0x7FFFFFFF)
-		return ROMZIP_NOT_ZIP; /* no zip is smaller than its end record; larger ones would overflow fseek's long */
+	if (st.st_size > 0x7FFFFFFF)
+		return ROMZIP_NOT_ZIP; /* it would overflow fseek's long */
 	FILE *f = fopen(path, "rb");
 	if (!f)
 		return ROMZIP_READ;

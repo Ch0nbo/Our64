@@ -16,7 +16,7 @@ extern "C" {
 enum {
 	ROMZIP_OK,
 	ROMZIP_READ,     /* the file could not be read, or no memory */
-	ROMZIP_NOT_ZIP,  /* no zip directory at its end (or a zip64 one) */
+	ROMZIP_NOT_ZIP,  /* no zip directory at its end (or a zip64 one), and it does not start like a zip */
 	ROMZIP_NO_ROM,   /* no .z64, .n64 or .v64 inside */
 	ROMZIP_METHOD,   /* packed some way other than stored or deflate */
 	ROMZIP_PASSWORD, /* encrypted */
@@ -38,7 +38,8 @@ int romzip_is_zip_name(const char *file); /* ends in .zip, any case */
 int romzip_is_rom_name(const char *file); /* ends in .z64, .n64 or .v64; not a Mac's ._ file */
 
 /* The game's entry in a zip of zip_size bytes: ROMZIP_OK, READ, NOT_ZIP, NO_ROM or
- * DAMAGED (its directory points past the end). */
+ * DAMAGED (its directory points past the end, or it starts like a zip, PK\3\4,
+ * but has no end record: cut short). */
 int romzip_find(romzip_read_fn rd, void *ctx, uint32_t zip_size, romzip_entry *e);
 /* ROMZIP_OK when e can be unpacked, else why not: PASSWORD, METHOD, TOO_BIG, DAMAGED. */
 int romzip_check(const romzip_entry *e);
