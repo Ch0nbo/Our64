@@ -139,6 +139,7 @@ static int write_favorites(void);
 
 int library_scan(const char *root)
 {
+	const double t0 = report_now_us(); /* the scan's time: zips are opened to look inside */
 	snprintf(g_root, sizeof(g_root), "%s", root);
 	if (!g_games) {
 		g_games = calloc(MAX_GAMES, sizeof(*g_games));
@@ -215,10 +216,12 @@ int library_scan(const char *root)
 	g_view.category = LIBRARY_ALL;
 	g_view.count = library_show(g_games, g_count, LIBRARY_ALL, g_shown);
 	library_categories(g_games, g_count, g_view.has);
+	const double ms = (report_now_us() - t0) / 1000.0;
 	if (no_rom > 0)
-		report_line("OUR ROMS: %d games in %s (%d zips without a ROM left out)", g_count, g_roms, no_rom);
+		report_line("OUR ROMS: %d games in %s (%d zips without a ROM left out), listed in %.0f ms", g_count, g_roms,
+		            no_rom, ms);
 	else
-		report_line("OUR ROMS: %d games in %s", g_count, g_roms);
+		report_line("OUR ROMS: %d games in %s, listed in %.0f ms", g_count, g_roms, ms);
 	return g_count;
 }
 
