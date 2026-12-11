@@ -1129,9 +1129,18 @@ void draw_title_pill(const roms_view & rv, const library_game * g)
 	selectable(PILL_X, PILL_Y, PILL_W, PILL_H, focus, false, 0, 12, failed);
 	const our_surface & on = failed ? T.fail : focus ? T.select : T.bar; // selectable's
 	const int room = int(PILL_W - 36);
-	const char * second = rv.notice[0] || g == nullptr || !g->known || g->readable ? nullptr
-	                    : "Can't read this file. Copy it again with a computer.";
+	char why[160];
+	const char * second = rv.notice[0] || g == nullptr ? nullptr : library_unreadable_line(g, why, sizeof(why));
 	const char * s = rv.notice[0] ? rv.notice : g != nullptr ? g->title : "";
+	if (second != nullptr && text_width(second, 13) > room) { // a zip's reason: the title smaller, the reason on two lines
+		std::string two[2];
+		int ts = 14;
+		const int k = wrap_fit(second, ts, 13, room, two, 2);
+		text(PILL_X + PILL_W / 2, PILL_Y + 8, s, fit(s, 16, 13, room), rgb(on.ink), GUI_TEXT_JUSTIFY_CENTER);
+		for (int i = 0; i < k; i++)
+			text(PILL_X + PILL_W / 2, PILL_Y + 27 + i * (ts + 2), two[i].c_str(), ts, rgb(on.ink), GUI_TEXT_JUSTIFY_CENTER);
+		return;
+	}
 	if (second != nullptr) {
 		text(PILL_X + PILL_W / 2, PILL_Y + 9, s, fit(s, 22, 15, room), rgb(on.ink), GUI_TEXT_JUSTIFY_CENTER);
 		text(PILL_X + PILL_W / 2, PILL_Y + 40, second, fit(second, 18, 13, room), rgb(on.ink), GUI_TEXT_JUSTIFY_CENTER);
@@ -1373,8 +1382,18 @@ void draw_roms_list(const ui_view & v)
 	if (!g.known) {
 		// its saves are still being read: nothing yet rather than a guess
 	} else if (!g.readable) {
-		const char * no = "Can't read this file. Copy it again with a computer.";
-		text(lx + pad, dy, no, fit(no, 20, 14, room), rgb(on.ink));
+		char why[160];
+		const char * no = library_unreadable_line(&g, why, sizeof(why));
+		if (text_width(no, 14) <= room) {
+			text(lx + pad, dy, no, fit(no, 20, 14, room), rgb(on.ink));
+		} else { // a zip's reason: two lines
+			std::string two[2];
+			const bool low = dy > sel_y + 56; // under a two-line title: less room
+			int ts = low ? 13 : 16;
+			const int k = wrap_fit(no, ts, 13, room, two, 2);
+			for (int i = 0; i < k; i++)
+				text(lx + pad, (low ? sel_y + 58 : dy - 2) + i * (ts + 2), two[i].c_str(), ts, rgb(on.ink));
+		}
 	} else {
 		char save[64] = "";
 		if (g.autosave && g.autosave_ok) {
@@ -1388,8 +1407,8 @@ void draw_roms_list(const ui_view & v)
 		}
 		text(lx + pad, dy, save, fit(save, 20, 14, room), g.autosave && g.autosave_ok ? rgb(on.ink) : rgb(on.muted));
 	}
-	keys[n++] = pause_key{ rv.glyphs == INPUT_WIIMOTE ? GLYPH_2 : GLYPH_A,
-	                        g.autosave && g.autosave_ok ? "Resume" : "Start", g.known && !g.readable };
+	keys[n++] = pause_key{ rv.glyphs == INPUT_WIIMOTE ? GLYPH_2 : GLYPH_A, // on for a zip Our64 can't open: A says why (OUR-0107)
+	                        g.autosave && g.autosave_ok ? "Resume" : "Start", g.known && !g.readable && !library_zip_cant_open(&g) };
 	keys[n++] = pause_key{ rv.glyphs == INPUT_WIIMOTE || rv.glyphs == INPUT_NUNCHUK ? GLYPH_MINUS : GLYPH_Y,
 	                        g.favorite ? "Unfavorite" : "Favorite", 0 };
 	if (rv.glyphs != INPUT_WIIMOTE && rv.glyphs != INPUT_NUNCHUK) // X: a Wii Remote has none to spare
@@ -1448,7 +1467,7 @@ void draw_roms(const ui_view & v)
 	const library_game & g = rv.games[rv.shown[sel]];
 	keys[n++] = pause_key{ rv.glyphs == INPUT_WIIMOTE ? GLYPH_2 : GLYPH_A,
 	                        rv.bar_focus ? (rv.category == LIBRARY_SEARCH ? "Search" : "Games") : g.autosave && g.autosave_ok ? "Resume" : "Start",
-	                        !rv.bar_focus && g.known && !g.readable };
+	                        !rv.bar_focus && g.known && !g.readable && !library_zip_cant_open(&g) };
 	keys[n++] = pause_key{ rv.glyphs == INPUT_WIIMOTE || rv.glyphs == INPUT_NUNCHUK ? GLYPH_MINUS : GLYPH_Y,
 	                        g.favorite ? "Unfavorite" : "Favorite", 0 };
 	keys[n++] = pause_key{ GLYPH_PLUS, "Settings", 0 };

@@ -26,6 +26,7 @@ typedef struct {
 	char title[64];   /* for people: the file name without tags and extension */
 	library_rom rom;
 	int readable;     /* the header was read and is an N64 ROM's */
+	int zip_r;        /* a zip: romzip_open's result (ROMZIP_, romzip.h) when it was read; 0 otherwise */
 	/* filled by the console side */
 	int known;        /* the header and saves have been read (readable and below mean something) */
 	time_t autosave;  /* when its newest autosave was written (last played), 0 none */
@@ -40,6 +41,15 @@ typedef struct {
 } library_game;
 
 void library_game_init(library_game *g, const char *file);
+/* A read game that is no playable ROM as listed: a zip Our64 can't open
+ * (romzip_cant_open: A shows OUR-0107, so it stays on) gives its romzip
+ * result, else 0 (A is dimmed when the game is unreadable). */
+int  library_zip_cant_open(const library_game *g);
+/* Our ROMs' line under an unreadable game into out, size bytes: "Can't open
+ * this zip: <romzip_reason>" (library_zip_cant_open), else "Can't read this
+ * file. Copy it again with a computer."; out, or NULL for a game readable or
+ * not yet read. */
+const char *library_unreadable_line(const library_game *g, char *out, unsigned size);
 /* The letter bar (Zach, 2026-10-17): Favorites, a star, first (2026-10-25),
  * then Recent (2026-10-18), All, #, and A to Z. A title's category is its
  * first letter, or # for a digit or a symbol. Recent lists the games played

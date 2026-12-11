@@ -27,6 +27,7 @@
 #include "update.h"
 extern "C" {
 #include "states.h"
+#include "romzip.h"
 }
 
 using namespace our64ui;
@@ -688,6 +689,23 @@ void shots_roms()
 	}
 	g_games[0].readable = 0; // the first # game
 	roms_shot("roms-unreadable", library_category_of("#"), "", 0);
+	g_games[0].zip_r = ROMZIP_METHOD; // a zip Our64 can't open, the longest reason: says why, A stays on (OUR-0107)
+	roms_shot("roms-zip-cant-open", library_category_of("#"), "", 0);
+	g_games[0].zip_r = 0;
+	theme_use_layout(LAYOUT_LIST); // in the list, and under a title on two lines
+	for (library_game & g : g_games)
+		if (strstr(g.title, "Mario Kart")) {
+			const library_game keep = g;
+			g.readable = 0;
+			g.zip_r = ROMZIP_METHOD;
+			roms_shot("roms-list-zip-cant-open", library_category_of("M"), "Mario Kart", 0);
+			snprintf(g.title, sizeof(g.title), "Mario Kart 64 - Every Cup Unlocked (Hack)");
+			roms_shot("roms-list-zip-cant-open-long-title", library_category_of("M"), "Mario Kart", 0);
+			theme_use_layout(LAYOUT_COVERS);
+			roms_shot("roms-zip-cant-open-long-title", library_category_of("M"), "Mario Kart", 0);
+			g = keep;
+		}
+	theme_use_layout(LAYOUT_COVERS);
 	g_rv.total = 0;
 	roms_shot("roms-empty", LIBRARY_ALL, "", 0);
 	g_rv.usb = 1; // an empty folder on a USB drive

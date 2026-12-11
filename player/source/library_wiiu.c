@@ -255,9 +255,11 @@ static void read_info_of(library_game *g)
 	in_roms(g->file, path, sizeof(path));
 	unsigned char h[64];
 	struct stat st;
+	g->zip_r = ROMZIP_OK;
 	if (romzip_is_zip_name(g->file)) { /* the header and size of the ROM inside */
 		romzip_entry e;
-		g->readable = romzip_open(path, &e, h, NULL) == ROMZIP_OK && !library_header(h, e.size, &g->rom);
+		g->zip_r = romzip_open(path, &e, h, NULL); /* Our ROMs says why one can't be opened */
+		g->readable = g->zip_r == ROMZIP_OK && !library_header(h, e.size, &g->rom);
 	} else {
 		FILE *f = fopen(path, "rb");
 		g->readable = f && !stat(path, &st) && fread(h, 1, 64, f) == 64 && !library_header(h, (unsigned long)st.st_size, &g->rom);
@@ -602,6 +604,7 @@ static void take_result(int sel)
 	if (g_done == JOB_INFO) {
 		library_game *g = &g_games[game];
 		g->readable = g_done_info.readable;
+		g->zip_r = g_done_info.zip_r;
 		g->rom = g_done_info.rom;
 		g->known = 1;
 		g->autosave = g_done_info.autosave;

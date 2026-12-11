@@ -47,6 +47,23 @@ void library_game_init(library_game *g, const char *file)
 	ui_game_title(g->title, sizeof(g->title), file);
 }
 
+int library_zip_cant_open(const library_game *g)
+{
+	return g->known && !g->readable && romzip_cant_open(g->zip_r) ? g->zip_r : 0;
+}
+
+const char *library_unreadable_line(const library_game *g, char *out, unsigned size)
+{
+	if (!g->known || g->readable)
+		return NULL;
+	const int r = library_zip_cant_open(g);
+	if (r)
+		snprintf(out, size, "Can't open this zip: %s", romzip_reason(r));
+	else
+		snprintf(out, size, "Can't read this file. Copy it again with a computer.");
+	return out;
+}
+
 int library_category_of(const char *title)
 {
 	unsigned char c = (unsigned char)ui_sort_title(title)[0];

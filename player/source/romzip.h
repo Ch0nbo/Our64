@@ -79,6 +79,10 @@ int romzip_open(const char *path, romzip_entry *e, unsigned char first64[64], ui
 
 /* For people, after "Our64 could not open <file>: " (OUR-0107). */
 const char *romzip_reason(int r);
+/* 1 when r means the zip can't be opened (OUR-0107: NOT_ZIP, NO_ROM, METHOD,
+ * PASSWORD, TOO_BIG); 0 for OK and for a file that could not be read or is
+ * damaged (READ, DAMAGED: OUR-0104, copy it again). */
+int romzip_cant_open(int r);
 
 #ifdef __cplusplus
 }

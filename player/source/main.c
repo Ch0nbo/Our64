@@ -2281,7 +2281,7 @@ static int play_game(int index)
 		if (g_sweep_s)
 			return PLAY_BACK; /* nobody to press B: the sweep notes it */
 		char body[320];
-		if (zip_r && zip_r != ROMZIP_READ && zip_r != ROMZIP_DAMAGED) {
+		if (romzip_cant_open(zip_r)) {
 			snprintf(body, sizeof(body), "Our64 could not open %s: %s. Zip it again with normal settings, or unzip it "
 			         "on a computer.", lg->file, romzip_reason(zip_r));
 			show_message("CAN'T OPEN THE ZIP", body, "OUR-0107", 1, " Back to Our ROMs");

@@ -227,6 +227,11 @@ const char *romzip_reason(int r)
 	}
 }
 
+int romzip_cant_open(int r)
+{
+	return r != ROMZIP_OK && r != ROMZIP_READ && r != ROMZIP_DAMAGED;
+}
+
 int romzip_check(const romzip_entry *e)
 {
 	if (e->flags & 1)

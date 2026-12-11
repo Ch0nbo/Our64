@@ -3,6 +3,7 @@
 #include "library.h"
 #include "prompt.h"
 #include "gamedb.h"
+#include "romzip.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -472,10 +473,45 @@ static void a_zip_takes_over_only_once_its_rom_is_gone(void)
 	CHECK(library_zip_heir(g, 5, "Banjo.z64") == -1); /* a deleted zip takes nothing */
 }
 
+/* A game that can't be played as listed: a zip Our64 can't open says why,
+ * and A stays on (it shows OUR-0107); any other unreadable file says copy it
+ * again, and A is dimmed. */
+static void a_zip_that_cant_be_opened_says_why(void)
+{
+	library_game g;
+	library_game_init(&g, "Conker (USA).zip");
+	char line[200];
+	CHECK(library_unreadable_line(&g, line, sizeof(line)) == NULL && !library_zip_cant_open(&g)); /* not read yet */
+	g.known = 1;
+	g.readable = 1;
+	CHECK(library_unreadable_line(&g, line, sizeof(line)) == NULL && !library_zip_cant_open(&g));
+	g.readable = 0;
+	static const int open_fails[] = { ROMZIP_NOT_ZIP, ROMZIP_NO_ROM, ROMZIP_METHOD, ROMZIP_PASSWORD, ROMZIP_TOO_BIG };
+	for (unsigned i = 0; i < sizeof(open_fails) / sizeof(open_fails[0]); i++) {
+		g.zip_r = open_fails[i];
+		char want[200];
+		snprintf(want, sizeof(want), "Can't open this zip: %s", romzip_reason(open_fails[i]));
+		const char *got = library_unreadable_line(&g, line, sizeof(line));
+		CHECK(got != NULL && !strcmp(got, want) && library_zip_cant_open(&g) == open_fails[i]);
+	}
+	static const int read_fails[] = { ROMZIP_OK, ROMZIP_READ, ROMZIP_DAMAGED }; /* OK: the ROM inside is no N64 ROM */
+	for (unsigned i = 0; i < sizeof(read_fails) / sizeof(read_fails[0]); i++) {
+		g.zip_r = read_fails[i];
+		const char *got = library_unreadable_line(&g, line, sizeof(line));
+		CHECK(got != NULL && !strcmp(got, "Can't read this file. Copy it again with a computer.") && !library_zip_cant_open(&g));
+	}
+	char tiny[24]; /* cut to fit */
+	g.zip_r = ROMZIP_PASSWORD;
+	CHECK(library_unreadable_line(&g, tiny, sizeof(tiny)) == tiny && strlen(tiny) == sizeof(tiny) - 1);
+	CHECK(romzip_cant_open(ROMZIP_METHOD) && !romzip_cant_open(ROMZIP_OK) && !romzip_cant_open(ROMZIP_READ) &&
+	      !romzip_cant_open(ROMZIP_DAMAGED));
+}
+
 int main(void)
 {
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	RUN(read_a_z64_header);
+	RUN(a_zip_that_cant_be_opened_says_why);
 	RUN(read_byte_swapped_and_little_endian_headers);
 	RUN(not_a_rom_is_refused);
 	RUN(titles_come_from_file_names);
