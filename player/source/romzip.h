@@ -1,0 +1,72 @@
+/* Our64 player: N64 ROMs kept in .zip files (design:
+ * OurConsoles/apps/our64/docs/plans/2026-12-10-zip-roms-design.md). One game
+ * per zip: the first entry named .z64, .n64 or .v64. Stored or deflated
+ * entries; no zip64, no passwords. Plain C and zlib, so tests/ runs it on
+ * the PC. */
+#ifndef OUR64_ROMZIP_H
+#define OUR64_ROMZIP_H
+#include <stdint.h>
+#include <zlib.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define ROMZIP_MAX (64u * 1024 * 1024) /* the N64's cartridge space: no ROM is larger */
+
+enum {
+	ROMZIP_OK,
+	ROMZIP_READ,     /* the file could not be read */
+	ROMZIP_NOT_ZIP,  /* no zip directory at its end (or a zip64 one) */
+	ROMZIP_NO_ROM,   /* no .z64, .n64 or .v64 inside */
+	ROMZIP_METHOD,   /* packed some way other than stored or deflate */
+	ROMZIP_PASSWORD, /* encrypted */
+	ROMZIP_TOO_BIG,  /* larger than ROMZIP_MAX */
+	ROMZIP_DAMAGED,  /* its data does not unpack to its size, or its CRC32 differs */
+};
+
+/* Reads n bytes at offset at; the number read. ctx is the caller's. */
+typedef int (*romzip_read_fn)(void *ctx, uint32_t at, void *buf, uint32_t n);
+
+typedef struct {
+	char name[128];       /* as stored, folders included, cut to 127 bytes */
+	uint16_t method, flags;
+	uint32_t crc, packed, size;
+	uint32_t data_at;     /* where its packed data starts in the zip */
+} romzip_entry;
+
+int romzip_is_zip_name(const char *file); /* ends in .zip, any case */
+int romzip_is_rom_name(const char *file); /* ends in .z64, .n64 or .v64; not a Mac's ._ file */
+
+/* The game's entry in a zip of zip_size bytes: ROMZIP_OK, READ, NOT_ZIP or NO_ROM. */
+int romzip_find(romzip_read_fn rd, void *ctx, uint32_t zip_size, romzip_entry *e);
+/* ROMZIP_OK when e can be unpacked, else why not: PASSWORD, METHOD, TOO_BIG, DAMAGED. */
+int romzip_check(const romzip_entry *e);
+/* e's first 64 bytes unpacked (the header): ROMZIP_OK or why not. */
+int romzip_peek(romzip_read_fn rd, void *ctx, const romzip_entry *e, unsigned char first64[64]);
+
+/* Unpacking in pieces: begin, feed the packed bytes in order in any sizes, end. */
+typedef struct {
+	z_stream z;
+	const romzip_entry *e;
+	uint8_t *dest;   /* e->size bytes */
+	uint32_t out;    /* bytes unpacked so far */
+	uint32_t crc;
+	int check_crc, ended;
+} romzip_unpack;
+int romzip_unpack_begin(romzip_unpack *u, const romzip_entry *e, uint8_t *dest, int check_crc);
+int romzip_unpack_feed(romzip_unpack *u, const void *in, uint32_t n);
+int romzip_unpack_end(romzip_unpack *u); /* ROMZIP_OK when all of it came out (with its CRC32) */
+
+/* stdio: ctx is a FILE *. */
+int romzip_file_read(void *file, uint32_t at, void *buf, uint32_t n);
+/* path's entry and, with first64, its header: opens, finds, peeks, closes.
+ * *zip_size (may be NULL) the file's size. */
+int romzip_open(const char *path, romzip_entry *e, unsigned char first64[64], uint32_t *zip_size);
+
+/* For people, after "Our64 could not open <file>: " (OUR-0107). */
+const char *romzip_reason(int r);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

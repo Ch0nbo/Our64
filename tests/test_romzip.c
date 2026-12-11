@@ -1,0 +1,165 @@
+/* PC tests for player/source/romzip.c: ROMs in .zip files. The zips are
+ * built here with zlib, entry by entry. */
+#include "romzip.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <zlib.h>
+
+static int g_failed, g_run;
+#define CHECK(cond) do { if (!(cond)) { printf("  FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); g_failed++; return; } } while (0)
+#define RUN(t) do { g_run++; printf("%s\n", #t); t(); } while (0)
+
+/* ---- a zip built in memory ---- */
+typedef struct { uint8_t *p; uint32_t n, cap; } buf;
+static void put(buf *b, const void *d, uint32_t n)
+{
+	if (b->n + n > b->cap) { b->cap = (b->n + n) * 2 + 1024; b->p = realloc(b->p, b->cap); }
+	memcpy(b->p + b->n, d, n); b->n += n;
+}
+static void put16(buf *b, uint32_t v) { uint8_t x[2] = { v, v >> 8 }; put(b, x, 2); }
+static void put32(buf *b, uint32_t v) { uint8_t x[4] = { v, v >> 8, v >> 16, v >> 24 }; put(b, x, 4); }
+
+typedef struct {
+	const char *name; const uint8_t *data; uint32_t size;
+	int method;         /* 0 stored, 8 deflate, else written as is with the data stored */
+	int flags;          /* 1: encrypted, 8: sizes in a data descriptor (local header's are 0) */
+	int flip;           /* flip a byte of the packed data after the CRC is taken */
+} zentry;
+
+/* A zip of the entries, with an optional comment; *size its length. */
+static uint8_t *make_zip(const zentry *es, int k, const char *comment, uint32_t *size)
+{
+	buf z = { 0 }, cd = { 0 };
+	for (int i = 0; i < k; i++) {
+		const zentry *e = &es[i];
+		uint32_t crc = crc32(0, e->data, e->size), packed = e->size;
+		uint8_t *data = (uint8_t *)e->data, *owned = NULL;
+		if (e->method == 8) {
+			z_stream s = { 0 };
+			deflateInit2(&s, 6, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY);
+			owned = malloc(deflateBound(&s, e->size));
+			s.next_in = (uint8_t *)e->data; s.avail_in = e->size;
+			s.next_out = owned; s.avail_out = deflateBound(&s, e->size);
+			deflate(&s, Z_FINISH);
+			packed = s.total_out; deflateEnd(&s); data = owned;
+		}
+		if (e->flip) { if (!owned) { owned = malloc(packed); memcpy(owned, data, packed); data = owned; } data[packed / 2] ^= 0x5A; }
+		const uint32_t local = z.n, nlen = (uint32_t)strlen(e->name);
+		const int dd = e->flags & 8;
+		put32(&z, 0x04034b50); put16(&z, 20); put16(&z, e->flags); put16(&z, e->method);
+		put16(&z, 0); put16(&z, 0);
+		put32(&z, dd ? 0 : crc); put32(&z, dd ? 0 : packed); put32(&z, dd ? 0 : e->size);
+		put16(&z, nlen); put16(&z, 0); put(&z, e->name, nlen);
+		put(&z, data, packed);
+		if (dd) { put32(&z, 0x08074b50); put32(&z, crc); put32(&z, packed); put32(&z, e->size); }
+		put32(&cd, 0x02014b50); put16(&cd, 20); put16(&cd, 20); put16(&cd, e->flags); put16(&cd, e->method);
+		put16(&cd, 0); put16(&cd, 0); put32(&cd, crc); put32(&cd, packed); put32(&cd, e->size);
+		put16(&cd, nlen); put16(&cd, 0); put16(&cd, 0); put16(&cd, 0); put16(&cd, 0); put32(&cd, 0);
+		put32(&cd, local); put(&cd, e->name, nlen);
+		free(owned);
+	}
+	const uint32_t cd_at = z.n, clen = comment ? (uint32_t)strlen(comment) : 0;
+	put(&z, cd.p, cd.n);
+	put32(&z, 0x06054b50); put16(&z, 0); put16(&z, 0); put16(&z, k); put16(&z, k);
+	put32(&z, cd.n); put32(&z, cd_at); put16(&z, clen); if (clen) put(&z, comment, clen);
+	free(cd.p);
+	*size = z.n;
+	return z.p;
+}
+
+typedef struct { const uint8_t *p; uint32_t n; } mem;
+static int mem_read(void *ctx, uint32_t at, void *b, uint32_t n)
+{
+	const mem *m = ctx;
+	if (at >= m->n) return 0;
+	if (n > m->n - at) n = m->n - at;
+	memcpy(b, m->p + at, n);
+	return (int)n;
+}
+
+/* A ROM: an N64 header in byte order order (0 .z64, 1 .v64, 2 .n64), then bytes that compress. */
+static uint8_t *make_rom(uint32_t size, int order)
+{
+	uint8_t *r = malloc(size);
+	for (uint32_t i = 0; i < size; i++) r[i] = (uint8_t)((i * 7) ^ (i >> 9));
+	static const uint8_t magic[3][4] = { { 0x80, 0x37, 0x12, 0x40 }, { 0x37, 0x80, 0x40, 0x12 }, { 0x40, 0x12, 0x37, 0x80 } };
+	memcpy(r, magic[order], 4);
+	return r;
+}
+
+static const uint8_t readme[] = "Thanks for downloading.\n";
+
+static void names(void)
+{
+	CHECK(romzip_is_zip_name("Game (USA).zip") && romzip_is_zip_name("a.ZIP"));
+	CHECK(!romzip_is_zip_name("Game.z64") && !romzip_is_zip_name("zip") && !romzip_is_zip_name("a.zip.txt"));
+	CHECK(romzip_is_rom_name("Game.z64") && romzip_is_rom_name("dir/Game.N64") && romzip_is_rom_name("g.v64"));
+	CHECK(!romzip_is_rom_name("readme.txt") && !romzip_is_rom_name("__MACOSX/._Game.z64") && !romzip_is_rom_name("._Game.z64"));
+}
+
+static void finds_the_rom_after_a_readme_and_in_a_folder(void)
+{
+	uint8_t *rom = make_rom(2 * 1024 * 1024, 0);
+	zentry es[] = { { "readme.txt", readme, sizeof(readme), 0, 0, 0 }, { "roms/Game (USA).z64", rom, 2 * 1024 * 1024, 8, 0, 0 } };
+	uint32_t n; uint8_t *z = make_zip(es, 2, NULL, &n);
+	mem m = { z, n };
+	romzip_entry e;
+	CHECK(romzip_find(mem_read, &m, n, &e) == ROMZIP_OK);
+	CHECK(!strcmp(e.name, "roms/Game (USA).z64") && e.method == 8 && e.size == 2 * 1024 * 1024);
+	CHECK(e.crc == crc32(0, rom, 2 * 1024 * 1024));
+	CHECK(e.data_at > 30 + sizeof(readme)); /* after the readme and the ROM's own local header */
+	free(z); free(rom);
+}
+
+static void a_comment_at_the_end_is_skipped(void)
+{
+	uint8_t *rom = make_rom(1 << 20, 0);
+	zentry es[] = { { "Game.z64", rom, 1 << 20, 0, 0, 0 } };
+	char comment[3000]; memset(comment, 'c', sizeof(comment) - 1); comment[sizeof(comment) - 1] = 0;
+	uint32_t n; uint8_t *z = make_zip(es, 1, comment, &n);
+	mem m = { z, n };
+	romzip_entry e;
+	CHECK(romzip_find(mem_read, &m, n, &e) == ROMZIP_OK && e.size == 1 << 20);
+	free(z); free(rom);
+}
+
+static void sizes_only_in_the_directory_are_used(void)
+{
+	uint8_t *rom = make_rom(1 << 20, 0);
+	zentry es[] = { { "Game.z64", rom, 1 << 20, 8, 8, 0 } };
+	uint32_t n; uint8_t *z = make_zip(es, 1, NULL, &n);
+	mem m = { z, n };
+	romzip_entry e;
+	CHECK(romzip_find(mem_read, &m, n, &e) == ROMZIP_OK && e.size == 1 << 20 && e.packed > 0);
+	free(z); free(rom);
+}
+
+static void no_rom_and_not_a_zip(void)
+{
+	zentry es[] = { { "readme.txt", readme, sizeof(readme), 0, 0, 0 } };
+	uint32_t n; uint8_t *z = make_zip(es, 1, NULL, &n);
+	mem m = { z, n };
+	romzip_entry e;
+	CHECK(romzip_find(mem_read, &m, n, &e) == ROMZIP_NO_ROM);
+	static const uint8_t junk[4096] = { 1, 2, 3 };
+	mem j = { junk, sizeof(junk) };
+	CHECK(romzip_find(mem_read, &j, sizeof(junk), &e) == ROMZIP_NOT_ZIP);
+	mem tiny = { junk, 10 };
+	CHECK(romzip_find(mem_read, &tiny, 10, &e) == ROMZIP_NOT_ZIP);
+	CHECK(romzip_find(mem_read, &m, n - 30, &e) != ROMZIP_OK); /* cut off */
+	free(z);
+}
+
+int main(void)
+{
+	setvbuf(stdout, NULL, _IOLBF, 0);
+	RUN(names);
+	RUN(finds_the_rom_after_a_readme_and_in_a_folder);
+	RUN(a_comment_at_the_end_is_skipped);
+	RUN(sizes_only_in_the_directory_are_used);
+	RUN(no_rom_and_not_a_zip);
+	printf("%d of %d failed\n", g_failed, g_run);
+	return g_failed != 0;
+}
