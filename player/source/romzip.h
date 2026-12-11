@@ -1,5 +1,4 @@
-/* Our64 player: N64 ROMs kept in .zip files (design:
- * OurConsoles/apps/our64/docs/plans/2026-12-10-zip-roms-design.md). One game
+/* Our64 player: N64 ROMs kept in .zip files (design 2026-12-10). One game
  * per zip: the first entry named .z64, .n64 or .v64. Stored or deflated
  * entries; zip64 sizes in its directory, but no zip of 4 GB or more; no
  * passwords. Plain C and zlib, so tests/ runs it on the PC. */
