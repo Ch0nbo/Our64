@@ -61,7 +61,10 @@ int romzip_unpack_end(romzip_unpack *u); /* ROMZIP_OK when all of it came out (w
 /* stdio: ctx is a FILE *. */
 int romzip_file_read(void *file, uint32_t at, void *buf, uint32_t n);
 /* path's entry and, with first64, its header: opens, finds, peeks, closes.
- * *zip_size (may be NULL) the file's size. */
+ * The entry is checked (romzip_check) only when first64 is given: callers
+ * that pass NULL and then unpack must call romzip_check themselves.
+ * *zip_size (may be NULL): the file's size, written on every path; 0 when
+ * stat fails or the file is 4 GB or more. */
 int romzip_open(const char *path, romzip_entry *e, unsigned char first64[64], uint32_t *zip_size);
 
 /* For people, after "Our64 could not open <file>: " (OUR-0107). */

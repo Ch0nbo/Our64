@@ -194,6 +194,8 @@ int romzip_peek(romzip_read_fn rd, void *ctx, const romzip_entry *e, unsigned ch
 	if (e->method == 0)
 		return rd(ctx, e->data_at, first64, 64) == 64 ? ROMZIP_OK : ROMZIP_READ;
 	/* deflate: the start of its data is enough for 64 bytes */
+	if (e->packed == 0)
+		return ROMZIP_DAMAGED;
 	const uint32_t n = e->packed < 8192 ? e->packed : 8192;
 	uint8_t *in = malloc(n);
 	if (!in)

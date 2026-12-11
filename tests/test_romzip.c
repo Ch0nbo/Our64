@@ -26,7 +26,7 @@ typedef struct {
 	const char *name; const uint8_t *data; uint32_t size;
 	int method;         /* 0 stored, 8 deflate, else written as is with the data stored */
 	int flags;          /* 1: encrypted, 8: sizes in a data descriptor (local header's are 0) */
-	int flip;           /* flip a byte of the packed data after the CRC is taken */
+	int flip;           /* flip a byte of the packed data after the CRC is taken: 1 the middle one, 2 the first */
 	uint32_t name_len;  /* 0: strlen(name); else this many bytes (a name with a NUL in it) */
 } zentry;
 
@@ -47,7 +47,7 @@ static uint8_t *make_zip(const zentry *es, int k, const char *comment, uint32_t 
 			deflate(&s, Z_FINISH);
 			packed = s.total_out; deflateEnd(&s); data = owned;
 		}
-		if (e->flip) { if (!owned) { owned = malloc(packed); memcpy(owned, data, packed); data = owned; } data[packed / 2] ^= 0x5A; }
+		if (e->flip) { if (!owned) { owned = malloc(packed); memcpy(owned, data, packed); data = owned; } data[e->flip == 2 ? 0 : packed / 2] ^= 0x5A; }
 		const uint32_t local = z.n, nlen = e->name_len ? e->name_len : (uint32_t)strlen(e->name);
 		const int dd = e->flags & 8;
 		put32(&z, 0x04034b50); put16(&z, 20); put16(&z, e->flags); put16(&z, e->method);
@@ -259,9 +259,10 @@ static void romzip_open_reads_a_file(void)
 	close(fd);
 	romzip_entry e;
 	uint32_t size = 0;
-	const int r = wrote ? romzip_open(path, &e, NULL, &size) : -1;
+	unsigned char h[64];
+	const int r = wrote ? romzip_open(path, &e, h, &size) : -1;
 	unlink(path);
-	CHECK(wrote && r == ROMZIP_OK && size == n);
+	CHECK(wrote && r == ROMZIP_OK && size == n && !memcmp(h, rom, 64));
 	CHECK(!strcmp(e.name, "Game (USA).z64") && e.method == 8 && e.size == 1 << 18 && e.crc == crc32(0, rom, 1 << 18));
 	size = 12345;
 	CHECK(romzip_open("/tmp/our64-romzip-no-such-file.zip", &e, NULL, &size) == ROMZIP_READ && size == 0);
@@ -316,6 +317,36 @@ static void a_password_zip_has_no_header(void)
 	free(z); free(rom);
 }
 
+static void bad_deflate_data_peeks_as_damaged(void)
+{
+	romzip_entry e; unsigned char h[64];
+	uint8_t *rom = make_rom(1 << 20, 0);
+	zentry flipped[] = { { "Game.z64", rom, 1 << 20, 8, 0, 2, 0 } }; /* the middle byte is past the 64 bytes' input */
+	uint32_t n; uint8_t *z = make_zip(flipped, 1, NULL, &n);
+	mem m = { z, n };
+	CHECK(romzip_find(mem_read, &m, n, &e) == ROMZIP_OK);
+	CHECK(romzip_peek(mem_read, &m, &e, h) == ROMZIP_DAMAGED);
+	free(z);
+
+	zentry shortrom[] = { { "Game.z64", rom, 10, 8, 0, 0, 0 } };
+	z = make_zip(shortrom, 1, NULL, &n);
+	m = (mem){ z, n };
+	uint8_t *cd = z + rd32(z + n - 22 + 16);
+	wr32(cd + 24, 1 << 20); /* the directory says 1 MB: the stream ends after 10 bytes */
+	CHECK(romzip_find(mem_read, &m, n, &e) == ROMZIP_OK && e.size == 1 << 20);
+	CHECK(romzip_peek(mem_read, &m, &e, h) == ROMZIP_DAMAGED);
+	free(z);
+
+	zentry whole[] = { { "Game.z64", rom, 1 << 20, 8, 0, 0, 0 } };
+	z = make_zip(whole, 1, NULL, &n);
+	m = (mem){ z, n };
+	cd = z + rd32(z + n - 22 + 16);
+	wr32(cd + 20, 0); /* no packed data */
+	CHECK(romzip_find(mem_read, &m, n, &e) == ROMZIP_OK && e.packed == 0);
+	CHECK(romzip_peek(mem_read, &m, &e, h) == ROMZIP_DAMAGED);
+	free(z); free(rom);
+}
+
 int main(void)
 {
 	setvbuf(stdout, NULL, _IOLBF, 0);
@@ -334,6 +365,7 @@ int main(void)
 	RUN(what_cannot_be_unpacked_says_why);
 	RUN(the_header_comes_out_in_each_byte_order);
 	RUN(a_password_zip_has_no_header);
+	RUN(bad_deflate_data_peeks_as_damaged);
 	printf("%d of %d failed\n", g_failed, g_run);
 	return g_failed != 0;
 }
