@@ -152,6 +152,18 @@ static void recent_games_keep_the_last_five_played_newest_first(void)
 	CHECK(settings_parse("Recent games = \nLast game = X.z64\n", &r) == 0 && !r.recent[0][0]); /* none played since */
 }
 
+static void a_rename_or_a_zip_takes_recent_and_the_last_game(void)
+{
+	our_settings s;
+	memset(&s, 0, sizeof(s));
+	snprintf(s.last_game, sizeof(s.last_game), "Conker.z64");
+	snprintf(s.recent[0], sizeof(s.recent[0]), "Other.z64");
+	snprintf(s.recent[1], sizeof(s.recent[1]), "Conker.z64");
+	CHECK(settings_renamed(&s, "Conker.z64", "Conker.zip") == 1);
+	CHECK(!strcmp(s.last_game, "Conker.zip") && !strcmp(s.recent[1], "Conker.zip") && !strcmp(s.recent[0], "Other.z64"));
+	CHECK(settings_renamed(&s, "Nope.z64", "Nope.zip") == 0);
+}
+
 static void shader_and_rom_folder_round_trip(void)
 {
 	our_settings s;
@@ -455,6 +467,7 @@ int main(void)
 	test_settings();
 	test_settings_file();
 	recent_games_keep_the_last_five_played_newest_first();
+	a_rename_or_a_zip_takes_recent_and_the_last_game();
 	resolution_round_trip();
 	shader_and_rom_folder_round_trip();
 	shader_and_rom_folder_defaults();

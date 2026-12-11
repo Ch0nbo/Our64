@@ -52,6 +52,10 @@ int  pause_run(int captured);
 void setup_start(const char *root, const our_settings *s); /* settings.cfg as read at launch */
 const our_settings *setup_settings(void);
 int  setup_save_settings(void);    /* 0 when written */
+/* The ROM file from became to (Rename, or a zip of its name that replaced it):
+ * Recent, the last game and its own settings follow, and only what changed is
+ * written. 1 when anything changed. */
+int  setup_renamed(const char *from, const char *to);
 /* Our Settings, from the pause menu or Our ROMs. HOME there: settings_take_home is 1 after. */
 int  settings_run(int from_pause); /* 1: a paused game is to restart (a new default resolution it draws at, accepted) */
 int  settings_take_home(void);

@@ -77,5 +77,8 @@ int main(void){
 	assert(gameopt_draw_lines("Mario.z64",GAMEOPT_NATIVE)==720 && gameopt_draw_lines("Lambo.z64",720)==GAMEOPT_NATIVE);
 	assert(gameopt_draw_lines("Hack.z64",720)==720 && gameopt_draw_lines("Hack.z64",480)==480);
 	n=gameopt_text(t,sizeof t); assert(!strcmp(t,"Mario.z64\t720p\tmode=1\nLambo.z64\tnative\nHack.z64\tfixes=NZLE\n"));
+	/* a zip that replaced the ROM (or a rename): 1 when the line moved */
+	gameopt_parse("Conker.z64\t720p\n"); assert(gameopt_renamed("Conker.z64","Conker.zip")==1 && gameopt_lines("Conker.zip")==720);
+	assert(gameopt_renamed("Nope.z64","Nope.zip")==0);
 	(void)n;
 	puts("gameopt ok"); return 0; }

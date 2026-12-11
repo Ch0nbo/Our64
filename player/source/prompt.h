@@ -77,6 +77,9 @@ typedef struct {
 int settings_parse(const char *text, our_settings *s);
 /* A game started: it becomes the last game and the newest recent one. */
 void settings_played(our_settings *s, const char *file);
+/* The ROM file from was renamed to, or replaced by a zip of that name: the last
+ * game and Recent follow. 1 when anything changed. */
+int settings_renamed(our_settings *s, const char *from, const char *to);
 int settings_read(const char *path, our_settings *s);
 int settings_format_all(char *out, unsigned size, const our_settings *s);
 

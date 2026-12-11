@@ -210,9 +210,12 @@ int gameopt_set_fixes(const char *file, const char *code)
 	return 0;
 }
 
-void gameopt_renamed(const char *from, const char *to)
+int gameopt_renamed(const char *from, const char *to)
 {
 	const int i = find(from);
-	if (i >= 0 && strlen(to) < sizeof(g_opt[0].file) && find(to) < 0)
+	if (i >= 0 && strlen(to) < sizeof(g_opt[0].file) && find(to) < 0) {
 		snprintf(g_opt[i].file, sizeof(g_opt[i].file), "%s", to);
+		return 1;
+	}
+	return 0;
 }

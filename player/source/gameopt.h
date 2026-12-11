@@ -42,7 +42,7 @@ int  gameopt_picture(const char *file, int key);      /* the game's own value, -
 int  gameopt_set_picture(const char *file, int key, int value); /* value -1 clears it; 0, or -1 when no room is left */
 const char *gameopt_fixes(const char *file);          /* the game code picked in Fixes, "none", or NULL: Auto */
 int  gameopt_set_fixes(const char *file, const char *code); /* code NULL clears it; 0, or -1 when no room is left */
-void gameopt_renamed(const char *from, const char *to); /* the ROM file was renamed: its line follows */
+int  gameopt_renamed(const char *from, const char *to); /* the ROM file was renamed (or replaced by a zip of its name): its line follows; 1 when it moved */
 
 #ifdef __cplusplus
 }

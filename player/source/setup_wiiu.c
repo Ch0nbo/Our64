@@ -860,6 +860,17 @@ static int gameopt_save(void)
 	return r;
 }
 
+int setup_renamed(const char *from, const char *to)
+{
+	const int settings = settings_renamed(&g_settings, from, to);
+	const int options = gameopt_renamed(from, to);
+	if (settings)
+		setup_save_settings();
+	if (options)
+		gameopt_save();
+	return settings || options;
+}
+
 /* Sets the game's lines and writes the file; on a failed write the old value stays (-1). */
 static int set_game_lines(const char *file, int lines)
 {
@@ -1451,14 +1462,7 @@ int game_options_run(const char *file, const char *title, int glyphs, int paused
 							write_failed();
 						} else {
 							/* the name also lives in Recent, the last game and its own options */
-							for (int i = 0; i < RECENT_GAMES; i++)
-								if (!strcmp(g_settings.recent[i], old))
-									snprintf(g_settings.recent[i], sizeof(g_settings.recent[i]), "%s", to);
-							if (!strcmp(g_settings.last_game, old))
-								snprintf(g_settings.last_game, sizeof(g_settings.last_game), "%s", to);
-							setup_save_settings();
-							gameopt_renamed(old, to);
-							gameopt_save();
+							setup_renamed(old, to);
 							result = 4;
 						}
 					}

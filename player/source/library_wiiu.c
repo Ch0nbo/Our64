@@ -135,6 +135,8 @@ static int zip_has_rom(const char *name)
 
 static const char *folder_label(const char *f);
 
+static int write_favorites(void);
+
 int library_scan(const char *root)
 {
 	snprintf(g_root, sizeof(g_root), "%s", root);
@@ -186,9 +188,27 @@ int library_scan(const char *root)
 	}
 	library_sort(g_games, g_count);
 	memset(g_info, 0, MAX_GAMES);
-	library_mark_recent(g_games, g_count, setup_settings()->recent, RECENT_GAMES);
 	snprintf(g_favorites_path, sizeof(g_favorites_path), "%s/config/favorites.txt", root);
 	report_line("OUR ROMS: %d favorites", library_favorites_read(g_favorites_path));
+	/* A zip that replaced a ROM of the same name (Conker.z64 to Conker.zip) takes
+	 * its own settings, Recent, the last game and its star, once that ROM is gone
+	 * (design 2026-12-10). While both are here each keeps its own. Nothing is
+	 * written when nothing moved. */
+	int favorites_moved = 0;
+	for (int i = 0; i < g_count; i++) {
+		char old[128];
+		for (int k = 0; library_zip_former(g_games[i].file, k, old, sizeof(old)); k++)
+			if (library_find(g_games, g_count, old) < 0) {
+				const int favorite = library_favorite_renamed(old, g_games[i].file);
+				const int moved = setup_renamed(old, g_games[i].file) | favorite;
+				favorites_moved |= favorite;
+				if (moved)
+					report_line("OUR ROMS: %s takes %s's settings", g_games[i].file, old);
+			}
+	}
+	if (favorites_moved)
+		write_favorites();
+	library_mark_recent(g_games, g_count, setup_settings()->recent, RECENT_GAMES);
 	library_mark_favorites(g_games, g_count);
 	g_view.category = LIBRARY_ALL;
 	g_view.count = library_show(g_games, g_count, LIBRARY_ALL, g_shown);

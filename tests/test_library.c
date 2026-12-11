@@ -418,6 +418,29 @@ static void start_on_picks_the_first_tab(void)
 	CHECK(library_start_category(START_RECENT, has, 1) == LIBRARY_RECENT);
 }
 
+static void a_zip_takes_the_names_of_the_rom_it_replaced(void)
+{
+	char out[128];
+	CHECK(library_zip_former("Conker (USA).zip", 0, out, sizeof(out)) && !strcmp(out, "Conker (USA).z64"));
+	CHECK(library_zip_former("Conker (USA).zip", 1, out, sizeof(out)) && !strcmp(out, "Conker (USA).n64"));
+	CHECK(library_zip_former("Conker (USA).zip", 2, out, sizeof(out)) && !strcmp(out, "Conker (USA).v64"));
+	CHECK(!library_zip_former("Conker (USA).zip", 3, out, sizeof(out)));
+	CHECK(!library_zip_former("Conker (USA).z64", 0, out, sizeof(out))); /* only a zip takes over */
+	/* favorites: the line follows */
+	char path[] = "/tmp/our64-test-favorites-XXXXXX";
+	int fd = mkstemp(path);
+	CHECK(fd >= 0);
+	CHECK(write(fd, "Conker (USA).z64\n", 17) == 17);
+	close(fd);
+	CHECK(library_favorites_read(path) == 1);
+	unlink(path);
+	CHECK(library_favorite_renamed("Conker (USA).z64", "Conker (USA).zip") == 1);
+	char t[256];
+	library_favorites_text(t, sizeof(t));
+	CHECK(!strcmp(t, "# Our64 favorites: one ROM file per line.\nConker (USA).zip\n")); /* the header line, then the moved name */
+	CHECK(library_favorite_renamed("Nope.z64", "Nope.zip") == 0);
+}
+
 int main(void)
 {
 	setvbuf(stdout, NULL, _IOLBF, 0);
@@ -434,6 +457,7 @@ int main(void)
 	RUN(the_last_game_is_found_by_file_name);
 	RUN(rom_names_skip_a_macs_dot_underscore_files);
 	RUN(a_zip_is_a_rom_file_and_its_title_drops_zip);
+	RUN(a_zip_takes_the_names_of_the_rom_it_replaced);
 	RUN(a_long_folder_is_cut_in_the_middle);
 	RUN(a_deleted_game_is_in_no_list);
 	RUN(paks_follow_the_game_not_the_rumble_switch);

@@ -73,6 +73,13 @@ int  library_favorites_read(const char *path);
 void library_mark_favorites(library_game *g, int n);
 int  library_favorite_toggle(library_game *g);
 int  library_favorites_text(char *out, unsigned size);
+/* A favorite's ROM file was renamed, or replaced by a zip of its name: its
+ * line follows. 1 when it was a favorite (and to was not one already). */
+int  library_favorite_renamed(const char *from, const char *to);
+/* The k-th name (k 0-2: .z64, .n64, .v64) of the ROM a zip may replace
+ * (Conker.zip: Conker.z64, ...) into out: 1, or 0 past the last or for a file
+ * that is not a zip. */
+int  library_zip_former(const char *zip, int k, char *out, unsigned size);
 void library_bar_rect(int category, int r[4]); /* the letter bar's tab, under the header */
 int  library_bar_hit(int x, int y);            /* the category tapped, -1 */
 /* In the bar's order: # first, then A to Z, ignoring case. */

@@ -131,6 +131,25 @@ int library_favorite_toggle(library_game *g)
 	return g->favorite = at < 0 && favorite_at(g->file) >= 0;
 }
 
+int library_favorite_renamed(const char *from, const char *to)
+{
+	const int i = favorite_at(from);
+	if (i < 0 || favorite_at(to) >= 0)
+		return 0;
+	snprintf(g_favorites[i], sizeof(g_favorites[i]), "%s", to);
+	return 1;
+}
+
+int library_zip_former(const char *zip, int k, char *out, unsigned size)
+{
+	static const char *const ext[3] = { ".z64", ".n64", ".v64" };
+	if (k < 0 || k > 2 || !romzip_is_zip_name(zip))
+		return 0;
+	const int stem = (int)(strrchr(zip, '.') - zip);
+	snprintf(out, size, "%.*s%s", stem, zip, ext[k]);
+	return 1;
+}
+
 int library_favorites_text(char *out, unsigned size)
 {
 	int n = snprintf(out, out ? size : 0, "# Our64 favorites: one ROM file per line.\n");

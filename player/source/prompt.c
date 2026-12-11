@@ -182,6 +182,21 @@ void settings_played(our_settings *s, const char *file)
 	snprintf(s->last_game, sizeof(s->last_game), "%s", file);
 }
 
+int settings_renamed(our_settings *s, const char *from, const char *to)
+{
+	int changed = 0;
+	for (int i = 0; i < RECENT_GAMES; i++)
+		if (!strcmp(s->recent[i], from)) {
+			snprintf(s->recent[i], sizeof(s->recent[i]), "%s", to);
+			changed = 1;
+		}
+	if (!strcmp(s->last_game, from)) {
+		snprintf(s->last_game, sizeof(s->last_game), "%s", to);
+		changed = 1;
+	}
+	return changed;
+}
+
 int settings_read(const char *path, our_settings *s)
 {
 	FILE *f = fopen(path, "rb");
