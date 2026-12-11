@@ -13,6 +13,10 @@
 #include "theme.h"
 #include "version.h"
 
+#ifndef OUR64_ROOT
+#define OUR64_ROOT "wiiu/our64" /* as report.h: make TEST=<name> sets it */
+#endif
+
 namespace our64ui {
 
 ImageRenderer * g_images;
@@ -1265,7 +1269,7 @@ void drawer_cover(const roms_view & rv, int at, float d)
 // centred.
 void draw_roms_none(const roms_view & rv, float x, float head_y, float body_y, int w, bool centred)
 {
-	const char * folder = rv.folder[0] ? rv.folder : "SD card: /wiiu/our64/roms";
+	const char * folder = rv.folder[0] ? rv.folder : "SD card: /" OUR64_ROOT "/roms";
 	const char * head = "No games yet.";
 	char body[sizeof(rv.folder) + 100];
 	if (rv.missing) { // a USB drive not plugged in, or a folder deleted: one message (Zach, 2026-11-04)

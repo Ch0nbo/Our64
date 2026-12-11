@@ -138,7 +138,7 @@ const char *report_sd_root(void)
 			g_mounted = true;
 			snprintf(g_root, sizeof(g_root), "%s/wiiu", WHBGetSdCardMountPath());
 			mkdir(g_root, 0777);
-			snprintf(g_root, sizeof(g_root), "%s/wiiu/our64", WHBGetSdCardMountPath());
+			snprintf(g_root, sizeof(g_root), "%s/" OUR64_ROOT, WHBGetSdCardMountPath());
 			mkdir(g_root, 0777);
 			snprintf(g_path, sizeof(g_path), "%s/" REPORT_FILE, g_root);
 		}

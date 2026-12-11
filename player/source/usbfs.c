@@ -8,6 +8,10 @@
 #include <string.h>
 #include <strings.h>
 
+#ifndef OUR64_ROOT
+#define OUR64_ROOT "wiiu/our64" /* as report.h: make TEST=<name> sets it */
+#endif
+
 /* FatFs's table: logical drive -> physical drive (0 or 1) and partition.
  * Partition 1 is switched to 0 (FatFs's own search) while it is tried as a
  * superfloppy; see usbfs_mount_all. */
@@ -265,7 +269,7 @@ void usbfs_folder_label(const char *folder, const char *drive_label, const usbfs
 	const char *rest;
 	if (!folder[0]) {
 		snprintf(name, sizeof(name), "SD card");
-		rest = "wiiu/our64/roms";
+		rest = OUR64_ROOT "/roms";
 	} else if (!strncmp(folder, "sd:/", 4)) {
 		snprintf(name, sizeof(name), "SD card");
 		rest = folder + 4;

@@ -74,7 +74,7 @@ void blackbox_start(const char *root)
 		return;
 	}
 	FSInitCmdBlock(&g_cmd);
-	if (FSOpenFile(&g_client, &g_cmd, "/vol/external01/wiiu/our64/blackbox.txt", "w", &g_file, FS_ERROR_FLAG_ALL) < 0) {
+	if (FSOpenFile(&g_client, &g_cmd, "/vol/external01/" OUR64_ROOT "/blackbox.txt", "w", &g_file, FS_ERROR_FLAG_ALL) < 0) {
 		report_line("BLACKBOX: could not open sd:/wiiu/our64/blackbox.txt");
 		FSDelClient(&g_client, FS_ERROR_FLAG_ALL);
 		return;

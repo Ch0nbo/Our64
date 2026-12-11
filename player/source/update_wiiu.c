@@ -680,6 +680,11 @@ static int copy_file(const char *from, const char *to)
 
 int updater_install(void)
 {
+#ifdef OUR64_TEST
+	/* a test build (make TEST=...) is never replaced: the release would use the real data */
+	report_line("UPDATE: not placed: this is a test build");
+	return UPDATE_NOT_PLACED;
+#endif
 	char staged[320], old[340], path[320];
 	struct stat st;
 	path_in(staged, sizeof(staged), "update", UPDATE_APP_NAME);

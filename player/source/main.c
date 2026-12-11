@@ -1416,7 +1416,7 @@ void our64_task_cut(unsigned cmds)
 	if (!dumped) {
 		dumped = 1;
 		extern int our64_dl_dump(const char *path); /* GLideN64 RSP.cpp */
-		g_task_cut_dump = our64_dl_dump("/vol/external01/wiiu/our64/dl-dump.bin") ?
+		g_task_cut_dump = our64_dl_dump("/vol/external01/" OUR64_ROOT "/dl-dump.bin") ?
 			"; writing sd:/wiiu/our64/dl-dump.bin failed" : "; its memory is in sd:/wiiu/our64/dl-dump.bin";
 	}
 #endif
@@ -1523,7 +1523,7 @@ static int watchdog(int argc, const char **argv)
 					dl_dumped = 1;
 					extern int our64_dl_dump(const char *path); /* GLideN64 RSP.cpp */
 					const OSTime t0 = OSGetSystemTime();
-					const int r = our64_dl_dump("/vol/external01/wiiu/our64/dl-dump.bin");
+					const int r = our64_dl_dump("/vol/external01/" OUR64_ROOT "/dl-dump.bin");
 					report_line("  memory written to sd:/wiiu/our64/dl-dump.bin: %d in %u ms", r,
 					            (unsigned)OSTicksToMilliseconds(OSGetSystemTime() - t0));
 					report_save();

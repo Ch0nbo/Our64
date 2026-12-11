@@ -12,6 +12,15 @@ endif
 
 APP_NAME	:= Our64
 APP_SHORTNAME	:= Our64
+# make TEST=<name>: a test build beside the real Our64. Its own app
+# (our64-<name>.wuhb, "Our64 <name>" on the Wii U Menu) keeps its settings,
+# saves, states, shaders and log in sd:/wiiu/our64-<name>, so it never touches
+# the real games or saves, and it never installs an update over itself.
+TEST		?=
+ifneq ($(TEST),)
+APP_NAME	:= Our64 $(TEST)
+APP_SHORTNAME	:= Our64 $(TEST)
+endif
 APP_AUTHOR	:= Our64
 
 # The public build's icon is the grey N64 controller (tools/make-icon.sh
@@ -62,6 +71,11 @@ else
 TARGET		:=	our64
 BUILD		:=	build
 REL_DEFINES	:=
+endif
+ifneq ($(TEST),)
+TARGET		:=	our64-$(TEST)
+BUILD		:=	build-$(TEST)
+REL_DEFINES	+=	-DOUR64_TEST -DOUR64_ROOT='"wiiu/our64-$(TEST)"'
 endif
 
 # The same Not64 core as the bench, minus nothing.
