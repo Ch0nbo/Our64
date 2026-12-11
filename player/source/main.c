@@ -2093,10 +2093,19 @@ static int zip_into_cache(const char *path, unsigned *size, int progress)
 		r = ROMZIP_DAMAGED; /* no game is this small: OUR-0104, as the same file unzipped */
 	if (r)
 		return r;
+	/* The ROM cache still holds the last game's ROM (ROMCache_load frees it
+	 * only when it reads the next): freed first, or a large ROM and then a
+	 * large zip need both at once (B3313's 96 MB after a 64 MB game: 163 MB).
+	 * No game runs here, and ROMCache_load after this frees NULL. */
+	ROMCache_deinit();
 	uint8_t *rom = memalign(64, (g_zip_entry.size + 3) & ~3u);
+	if (!rom)
+		report_line("LOAD: no memory for the zip's ROM, %.1f MB", g_zip_entry.size / 1048576.0);
 	int slots = 0;
 	for (; rom && slots < ZIP_SLOTS && (g_zip_slot[slots] = memalign(64, ZIP_SLOT)); slots++)
 		;
+	if (rom && slots < ZIP_SLOTS)
+		report_line("LOAD: no memory for the zip's read slots, %d MB", ZIP_SLOTS * ZIP_SLOT / (1024 * 1024));
 	g_zip_file = rom && slots == ZIP_SLOTS ? fopen(path, "rb") : NULL;
 	romzip_unpack u;
 	memset(&u, 0, sizeof(u));
