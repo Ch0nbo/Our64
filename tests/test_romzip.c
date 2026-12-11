@@ -263,7 +263,56 @@ static void romzip_open_reads_a_file(void)
 	unlink(path);
 	CHECK(wrote && r == ROMZIP_OK && size == n);
 	CHECK(!strcmp(e.name, "Game (USA).z64") && e.method == 8 && e.size == 1 << 18 && e.crc == crc32(0, rom, 1 << 18));
-	CHECK(romzip_open("/tmp/our64-romzip-no-such-file.zip", &e, NULL, NULL) == ROMZIP_READ);
+	size = 12345;
+	CHECK(romzip_open("/tmp/our64-romzip-no-such-file.zip", &e, NULL, &size) == ROMZIP_READ && size == 0);
+	char tiny[] = "/tmp/our64-romzip-XXXXXX"; /* a 2-byte file: not a zip, its size still given */
+	const int tfd = mkstemp(tiny);
+	CHECK(tfd >= 0);
+	const int wrote2 = write(tfd, "PK", 2) == 2;
+	close(tfd);
+	size = 12345;
+	const int r2 = wrote2 ? romzip_open(tiny, &e, NULL, &size) : -1;
+	unlink(tiny);
+	CHECK(wrote2 && r2 == ROMZIP_NOT_ZIP && size == 2);
+	free(z); free(rom);
+}
+
+static void what_cannot_be_unpacked_says_why(void)
+{
+	romzip_entry e = { .method = 8, .size = 1 << 20, .packed = 1000 };
+	CHECK(romzip_check(&e) == ROMZIP_OK);
+	e.flags = 1; CHECK(romzip_check(&e) == ROMZIP_PASSWORD); e.flags = 0;
+	e.method = 9; CHECK(romzip_check(&e) == ROMZIP_METHOD);   /* deflate64 */
+	e.method = 14; CHECK(romzip_check(&e) == ROMZIP_METHOD);  /* LZMA */
+	e.method = 8; e.size = ROMZIP_MAX + 1; CHECK(romzip_check(&e) == ROMZIP_TOO_BIG);
+	e.method = 0; e.size = 1 << 20; e.packed = 1000; CHECK(romzip_check(&e) == ROMZIP_DAMAGED); /* stored: the two must agree */
+	CHECK(romzip_reason(ROMZIP_PASSWORD)[0] && romzip_reason(ROMZIP_METHOD)[0] && romzip_reason(ROMZIP_OK)[0] == 0);
+}
+
+static void the_header_comes_out_in_each_byte_order(void)
+{
+	for (int order = 0; order < 3; order++)
+		for (int method = 0; method <= 8; method += 8) {
+			uint8_t *rom = make_rom(1 << 20, order);
+			zentry es[] = { { "Game.z64", rom, 1 << 20, method, 0, 0, 0 } };
+			uint32_t n; uint8_t *z = make_zip(es, 1, NULL, &n);
+			mem m = { z, n };
+			romzip_entry e; unsigned char h[64];
+			CHECK(romzip_find(mem_read, &m, n, &e) == ROMZIP_OK);
+			CHECK(romzip_peek(mem_read, &m, &e, h) == ROMZIP_OK && !memcmp(h, rom, 64));
+			free(z); free(rom);
+		}
+}
+
+static void a_password_zip_has_no_header(void)
+{
+	uint8_t *rom = make_rom(1 << 20, 0);
+	zentry es[] = { { "Game.z64", rom, 1 << 20, 0, 1, 0, 0 } };
+	uint32_t n; uint8_t *z = make_zip(es, 1, NULL, &n);
+	mem m = { z, n };
+	romzip_entry e; unsigned char h[64];
+	CHECK(romzip_find(mem_read, &m, n, &e) == ROMZIP_OK);
+	CHECK(romzip_peek(mem_read, &m, &e, h) == ROMZIP_PASSWORD);
 	free(z); free(rom);
 }
 
@@ -282,6 +331,9 @@ int main(void)
 	RUN(a_nul_in_a_name);
 	RUN(a_directory_pointing_past_the_end_is_damaged);
 	RUN(romzip_open_reads_a_file);
+	RUN(what_cannot_be_unpacked_says_why);
+	RUN(the_header_comes_out_in_each_byte_order);
+	RUN(a_password_zip_has_no_header);
 	printf("%d of %d failed\n", g_failed, g_run);
 	return g_failed != 0;
 }

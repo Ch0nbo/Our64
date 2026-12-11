@@ -139,12 +139,14 @@ int romzip_open(const char *path, romzip_entry *e, unsigned char first64[64], ui
 {
 	struct stat st;
 	memset(e, 0, sizeof(*e));
+	if (zip_size)
+		*zip_size = 0;
 	if (stat(path, &st))
 		return ROMZIP_READ;
+	if (zip_size && st.st_size >= 0 && (uint64_t)st.st_size <= 0xFFFFFFFFu)
+		*zip_size = (uint32_t)st.st_size; /* 0 when it does not fit in 32 bits */
 	if (st.st_size < 22 || st.st_size > 0x7FFFFFFF)
 		return ROMZIP_NOT_ZIP; /* no zip is smaller than its end record; larger ones would overflow fseek's long */
-	if (zip_size)
-		*zip_size = (uint32_t)st.st_size;
 	FILE *f = fopen(path, "rb");
 	if (!f)
 		return ROMZIP_READ;
@@ -169,6 +171,49 @@ const char *romzip_reason(int r)
 	}
 }
 
-int romzip_check(const romzip_entry *e) { (void)e; return ROMZIP_OK; }
+int romzip_check(const romzip_entry *e)
+{
+	if (e->flags & 1)
+		return ROMZIP_PASSWORD;
+	if (e->method != 0 && e->method != 8)
+		return ROMZIP_METHOD;
+	if (e->size > ROMZIP_MAX)
+		return ROMZIP_TOO_BIG;
+	if (e->method == 0 && e->packed != e->size)
+		return ROMZIP_DAMAGED;
+	return ROMZIP_OK;
+}
+
 int romzip_peek(romzip_read_fn rd, void *ctx, const romzip_entry *e, unsigned char first64[64])
-{ (void)rd; (void)ctx; (void)e; (void)first64; return ROMZIP_DAMAGED; }
+{
+	int r = romzip_check(e);
+	if (r)
+		return r;
+	if (e->size < 64)
+		return ROMZIP_DAMAGED;
+	if (e->method == 0)
+		return rd(ctx, e->data_at, first64, 64) == 64 ? ROMZIP_OK : ROMZIP_READ;
+	/* deflate: the start of its data is enough for 64 bytes */
+	const uint32_t n = e->packed < 8192 ? e->packed : 8192;
+	uint8_t *in = malloc(n);
+	if (!in)
+		return ROMZIP_READ;
+	r = ROMZIP_READ;
+	if (rd(ctx, e->data_at, in, n) == (int)n) {
+		z_stream z;
+		memset(&z, 0, sizeof(z));
+		r = ROMZIP_DAMAGED;
+		if (inflateInit2(&z, -MAX_WBITS) == Z_OK) {
+			z.next_in = in;
+			z.avail_in = n;
+			z.next_out = first64;
+			z.avail_out = 64;
+			const int zr = inflate(&z, Z_SYNC_FLUSH);
+			if ((zr == Z_OK || zr == Z_STREAM_END || zr == Z_BUF_ERROR) && z.total_out == 64)
+				r = ROMZIP_OK;
+			inflateEnd(&z);
+		}
+	}
+	free(in);
+	return r;
+}
