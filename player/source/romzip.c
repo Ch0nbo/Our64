@@ -95,6 +95,40 @@ static int zip64_values(const uint8_t *x, uint32_t xlen, uint64_t *size, uint64_
 	return ROMZIP_DAMAGED;
 }
 
+/* The end record at end_at says its values are in a zip64 end record (0xFFFF
+ * or 0xFFFFFFFF; Info-ZIP's zip -fz writes one for any size): the locator
+ * (PK\6\7, 20 bytes) right before it gives that record's offset (PK\6\6, 56
+ * bytes), which must lie before the locator. Its count, directory size and
+ * offset are used when they fit in 32 bits. ROMZIP_OK; NOT_ZIP with no
+ * locator (the 0xFFFF and 0xFFFFFFFF were meant as they are) or a value past
+ * 32 bits (a zip of 4 GB or more); DAMAGED when the locator points outside
+ * the file or not at a zip64 end record; READ. */
+static int zip64_end(romzip_read_fn rd, void *ctx, int64_t end_at, uint32_t *count, uint32_t *cd_size, uint32_t *cd_at)
+{
+	uint8_t loc[20], rec[56];
+	if (end_at < 20)
+		return ROMZIP_NOT_ZIP;
+	const int64_t loc_at = end_at - 20;
+	if (rd(ctx, (uint32_t)loc_at, loc, 20) != 20)
+		return ROMZIP_READ;
+	if (le32(loc) != 0x07064b50)
+		return ROMZIP_NOT_ZIP;
+	const uint64_t rec_at = le64(loc + 8);
+	if (rec_at > (uint64_t)loc_at || (uint64_t)loc_at - rec_at < 56)
+		return ROMZIP_DAMAGED; /* past the locator, or the end of the file */
+	if (rd(ctx, (uint32_t)rec_at, rec, 56) != 56)
+		return ROMZIP_READ;
+	if (le32(rec) != 0x06064b50)
+		return ROMZIP_DAMAGED;
+	const uint64_t n = le64(rec + 32), size = le64(rec + 40), at = le64(rec + 48);
+	if (n > 0xFFFFFFFFu || size > 0xFFFFFFFFu || at > 0xFFFFFFFFu)
+		return ROMZIP_NOT_ZIP;
+	*count = (uint32_t)n;
+	*cd_size = (uint32_t)size;
+	*cd_at = (uint32_t)at;
+	return ROMZIP_OK;
+}
+
 /* No end record: a file that starts with a local header (PK\3\4) is a zip
  * cut short (a download or copy stopped halfway), DAMAGED; anything else is
  * not a zip. */
@@ -113,9 +147,14 @@ int romzip_find(romzip_read_fn rd, void *ctx, uint32_t zip_size, romzip_entry *e
 	const int64_t end_at = find_end(rd, ctx, zip_size, end);
 	if (end_at < 0)
 		return no_end(rd, ctx, zip_size);
-	const uint32_t count = le16(end + 10), cd_size = le32(end + 12), cd_at = le32(end + 16);
-	if (cd_at == 0xFFFFFFFFu || count == 0xFFFF || (int64_t)cd_at + cd_size > end_at || cd_size > 4 * 1024 * 1024)
-		return ROMZIP_NOT_ZIP; /* zip64, or a directory that does not fit */
+	uint32_t count = le16(end + 10), cd_size = le32(end + 12), cd_at = le32(end + 16);
+	if (count == 0xFFFF || cd_size == 0xFFFFFFFFu || cd_at == 0xFFFFFFFFu) {
+		const int r = zip64_end(rd, ctx, end_at, &count, &cd_size, &cd_at);
+		if (r)
+			return r;
+	}
+	if ((int64_t)cd_at + cd_size > end_at || cd_size > 4 * 1024 * 1024)
+		return ROMZIP_NOT_ZIP; /* a directory that does not fit */
 	uint8_t *cd = malloc(cd_size ? cd_size : 1);
 	if (!cd)
 		return ROMZIP_READ;

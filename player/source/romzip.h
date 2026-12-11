@@ -1,6 +1,6 @@
 /* Our64 player: N64 ROMs kept in .zip files (design 2026-12-10). One game
  * per zip: the first entry named .z64, .n64 or .v64. Stored or deflated
- * entries; zip64 sizes in its directory, but no zip of 4 GB or more; no
+ * entries; zip64 sizes and end records, but no zip of 4 GB or more; no
  * passwords. Plain C and zlib, so tests/ runs it on the PC. */
 #ifndef OUR64_ROMZIP_H
 #define OUR64_ROMZIP_H
@@ -15,7 +15,7 @@ extern "C" {
 enum {
 	ROMZIP_OK,
 	ROMZIP_READ,     /* the file could not be read, or no memory */
-	ROMZIP_NOT_ZIP,  /* no zip directory at its end (or a zip64 one), and it does not start like a zip */
+	ROMZIP_NOT_ZIP,  /* no zip directory at its end (or one past 4 GB), and it does not start like a zip */
 	ROMZIP_NO_ROM,   /* no .z64, .n64 or .v64 inside */
 	ROMZIP_METHOD,   /* packed some way other than stored or deflate */
 	ROMZIP_PASSWORD, /* encrypted */
@@ -41,7 +41,8 @@ int romzip_is_rom_name(const char *file); /* ends in .z64, .n64 or .v64; not a M
  * end, its zip64 field is missing or cut short, or it starts like a zip,
  * PK\3\4, but has no end record: cut short). The entry's sizes and offset
  * may be zip64 ones (its directory's 0xFFFFFFFF, the values in its zip64
- * extra field); a zip64 end record (a zip of 4 GB or more) is NOT_ZIP. */
+ * extra field), and its directory's in a zip64 end record when they fit in
+ * 32 bits (else NOT_ZIP; a locator pointing wrong is DAMAGED). */
 int romzip_find(romzip_read_fn rd, void *ctx, uint32_t zip_size, romzip_entry *e);
 /* ROMZIP_OK when e can be unpacked, else why not: PASSWORD, METHOD, TOO_BIG, DAMAGED. */
 int romzip_check(const romzip_entry *e);

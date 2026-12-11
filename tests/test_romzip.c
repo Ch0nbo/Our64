@@ -35,7 +35,11 @@ typedef struct {
  * value in a zip64 extra field (id 0x0001), in the spec's order: 1 the size,
  * 2 the packed size, 4 the local header's offset. 8: a timestamp field
  * (0x5455) before it. 16: the zip64 field cut 8 bytes short. 32: no zip64
- * field at all. 64: the size written in it as more than 4 GB. */
+ * field at all. 64: the size written in it as more than 4 GB. 128: a zip64
+ * end record and its locator (PK\6\6, PK\6\7) hold the count, directory size
+ * and offset, the end record 0xFFFF and 0xFFFFFFFF. With 128, the locator
+ * points: 256 past itself, 512 at the directory (not PK\6\6); 1024: the zip64
+ * record's directory offset past 4 GB. */
 static int g_zip64;
 
 /* A zip of the entries, with an optional comment; *size its length. */
@@ -86,8 +90,19 @@ static uint8_t *make_zip(const zentry *es, int k, const char *comment, uint32_t 
 	}
 	const uint32_t cd_at = z.n, clen = comment ? (uint32_t)strlen(comment) : 0;
 	put(&z, cd.p, cd.n);
-	put32(&z, 0x06054b50); put16(&z, 0); put16(&z, 0); put16(&z, k); put16(&z, k);
-	put32(&z, cd.n); put32(&z, cd_at); put16(&z, clen); if (clen) put(&z, comment, clen);
+	const int e64 = g_zip64 & 128;
+	if (e64) {
+		const uint32_t rec = z.n;
+		put32(&z, 0x06064b50); put32(&z, 44); put32(&z, 0); /* size of the rest (8 bytes), made by 45, needs 45 */
+		put16(&z, 45); put16(&z, 45); put32(&z, 0); put32(&z, 0); /* versions; disk, disk of the directory */
+		put32(&z, k); put32(&z, 0); put32(&z, k); put32(&z, 0);   /* entries here, entries in all */
+		put32(&z, cd.n); put32(&z, 0); put32(&z, cd_at); put32(&z, g_zip64 & 1024 ? 1 : 0);
+		const uint32_t loc = z.n;
+		put32(&z, 0x07064b50); put32(&z, 0);
+		put32(&z, g_zip64 & 256 ? loc + 4 : g_zip64 & 512 ? cd_at : rec); put32(&z, 0); put32(&z, 1);
+	}
+	put32(&z, 0x06054b50); put16(&z, 0); put16(&z, 0); put16(&z, e64 ? 0xFFFF : k); put16(&z, e64 ? 0xFFFF : k);
+	put32(&z, e64 ? 0xFFFFFFFFu : cd.n); put32(&z, e64 ? 0xFFFFFFFFu : cd_at); put16(&z, clen); if (clen) put(&z, comment, clen);
 	free(cd.p);
 	*size = z.n;
 	return z.p;
@@ -650,6 +665,54 @@ static void zip64_sizes_in_the_directory_are_read(void)
 	free(z); free(rom);
 }
 
+/* A zip64 end record (Info-ZIP's zip -fz writes one for any size): its
+ * count, directory size and offset are used when they fit in 32 bits; a
+ * locator pointing past itself or not at a zip64 end record is damage; a
+ * directory past 4 GB is not a zip Our64 can read. */
+static void a_zip64_end_record_is_followed(void)
+{
+	uint8_t *rom = make_rom(1 << 20, 0);
+	zentry es[] = { { "readme.txt", readme, sizeof(readme), 0, 0, 0, 0 }, { "Game.z64", rom, 1 << 20, 8, 0, 0, 0 } };
+	static const int ok[] = { 128, 128 | 7 };
+	for (unsigned i = 0; i < sizeof(ok) / sizeof(ok[0]); i++) {
+		g_zip64 = ok[i];
+		uint32_t n; uint8_t *z = make_zip(es, 2, i ? "a comment" : NULL, &n);
+		g_zip64 = 0;
+		mem m = { z, n };
+		romzip_entry e;
+		unsigned char h[64];
+		uint8_t *out = NULL;
+		const int found = romzip_find(mem_read, &m, n, &e);
+		const int peeked = found ? -1 : romzip_peek(mem_read, &m, &e, h);
+		const int unpacked = unpack_all(z, n, 65536, &out, 1);
+		if (found || peeked || unpacked) printf("  zip64 end %d: find %d peek %d unpack %d\n", ok[i], found, peeked, unpacked);
+		const int same = out && !memcmp(out, rom, 1 << 20);
+		free(out); free(z);
+		CHECK(found == ROMZIP_OK && e.size == 1 << 20 && !strcmp(e.name, "Game.z64"));
+		CHECK(peeked == ROMZIP_OK && !memcmp(h, rom, 64));
+		CHECK(unpacked == ROMZIP_OK && same);
+	}
+	static const int bad[][2] = { { 128 | 256, ROMZIP_DAMAGED }, { 128 | 512, ROMZIP_DAMAGED }, { 128 | 1024, ROMZIP_NOT_ZIP } };
+	for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+		g_zip64 = bad[i][0];
+		uint32_t n; uint8_t *z = make_zip(es, 2, NULL, &n);
+		g_zip64 = 0;
+		mem m = { z, n };
+		romzip_entry e;
+		const int r = romzip_find(mem_read, &m, n, &e);
+		if (r != bad[i][1]) printf("  zip64 end %d: find %d, not %d\n", bad[i][0], r, bad[i][1]);
+		/* the locator's offset past the end of the file, and the locator gone */
+		uint8_t *loc = z + n - 22 - 20;
+		wr32(loc + 8, n + 100);
+		const int past = romzip_find(mem_read, &m, n, &e);
+		wr32(loc, 0);
+		const int none = romzip_find(mem_read, &m, n, &e);
+		free(z);
+		CHECK(r == bad[i][1] && past == ROMZIP_DAMAGED && none == ROMZIP_NOT_ZIP);
+	}
+	free(rom);
+}
+
 int main(void)
 {
 	setvbuf(stdout, NULL, _IOLBF, 0);
@@ -667,6 +730,7 @@ int main(void)
 	RUN(a_directory_pointing_past_the_end_is_damaged);
 	RUN(romzip_open_reads_a_file);
 	RUN(zip64_sizes_in_the_directory_are_read);
+	RUN(a_zip64_end_record_is_followed);
 	RUN(what_cannot_be_unpacked_says_why);
 	RUN(the_header_comes_out_in_each_byte_order);
 	RUN(a_password_zip_has_no_header);
