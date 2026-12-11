@@ -428,6 +428,122 @@ static void a_short_stream_is_damage(void)
 	free(dest); free(z); free(rom);
 }
 
+static void a_failed_begin_fails_feed_and_end_too(void)
+{
+	uint8_t *rom = make_rom(1 << 16, 0);
+	zentry es[] = { { "Game.z64", rom, 1 << 16, 0, 1, 0, 0 } }; /* stored, with the password flag */
+	uint32_t n; uint8_t *z = make_zip(es, 1, NULL, &n);
+	mem m = { z, n };
+	romzip_entry e;
+	CHECK(romzip_find(mem_read, &m, n, &e) == ROMZIP_OK);
+	uint8_t *dest = malloc(e.size);
+	memset(dest, 0xA5, e.size);
+	romzip_unpack u;
+	CHECK(romzip_unpack_begin(&u, &e, dest, 1) == ROMZIP_PASSWORD);
+	CHECK(romzip_unpack_feed(&u, z + e.data_at, e.packed) == ROMZIP_PASSWORD);
+	CHECK(romzip_unpack_end(&u) == ROMZIP_PASSWORD);
+	int untouched = 1;
+	for (uint32_t i = 0; i < e.size; i++) untouched &= dest[i] == 0xA5;
+	CHECK(untouched);
+	free(dest); free(z); free(rom);
+}
+
+static void stored_input_past_its_size_fails_the_end_too(void)
+{
+	uint8_t *rom = make_rom(1 << 16, 0);
+	zentry es[] = { { "Game.z64", rom, 1 << 16, 0, 0, 0, 0 } };
+	uint32_t n; uint8_t *z = make_zip(es, 1, NULL, &n);
+	mem m = { z, n };
+	romzip_entry e;
+	CHECK(romzip_find(mem_read, &m, n, &e) == ROMZIP_OK);
+	uint8_t *dest = malloc(e.size);
+	romzip_unpack u;
+	CHECK(romzip_unpack_begin(&u, &e, dest, 1) == ROMZIP_OK);
+	CHECK(romzip_unpack_feed(&u, z + e.data_at, e.packed) == ROMZIP_OK);
+	CHECK(romzip_unpack_feed(&u, z, 1) == ROMZIP_DAMAGED); /* one byte more than its size */
+	CHECK(romzip_unpack_end(&u) == ROMZIP_DAMAGED);
+	free(dest); free(z); free(rom);
+}
+
+static void a_stream_one_byte_longer_than_its_size_is_damage(void)
+{
+	uint8_t *rom = make_rom(1 << 16, 0);
+	zentry es[] = { { "Game.z64", rom, 1 << 16, 8, 0, 0, 0 } };
+	uint32_t n; uint8_t *z = make_zip(es, 1, NULL, &n);
+	uint8_t *cd = z + rd32(z + n - 22 + 16);
+	wr32(cd + 24, (1 << 16) - 1); /* the directory says one byte less */
+	uint8_t *out;
+	CHECK(unpack_all(z, n, 4096, &out, 0) == ROMZIP_DAMAGED);
+	free(out);
+	CHECK(unpack_all(z, n, 1 << 20, &out, 0) == ROMZIP_DAMAGED);
+	free(out); free(z); free(rom);
+}
+
+static void bytes_after_a_deflate_streams_end_are_ignored(void)
+{
+	uint8_t *rom = make_rom(1 << 16, 0);
+	zentry es[] = { { "Game.z64", rom, 1 << 16, 8, 0, 0, 0 } };
+	uint32_t n; uint8_t *z = make_zip(es, 1, NULL, &n);
+	mem m = { z, n };
+	romzip_entry e;
+	CHECK(romzip_find(mem_read, &m, n, &e) == ROMZIP_OK);
+	uint8_t *in = malloc(e.packed + 16), *dest = malloc(e.size);
+	memcpy(in, z + e.data_at, e.packed);
+	memset(in + e.packed, 0x77, 16);
+	romzip_unpack u;
+	CHECK(romzip_unpack_begin(&u, &e, dest, 1) == ROMZIP_OK);
+	CHECK(romzip_unpack_feed(&u, in, e.packed + 16) == ROMZIP_OK);
+	CHECK(romzip_unpack_end(&u) == ROMZIP_OK && !memcmp(dest, rom, 1 << 16));
+	free(in); free(dest); free(z); free(rom);
+}
+
+static void feeding_nothing_mid_stream_changes_nothing(void)
+{
+	uint8_t *rom = make_rom(1 << 16, 0);
+	for (int method = 0; method <= 8; method += 8) {
+		zentry es[] = { { "Game.z64", rom, 1 << 16, method, 0, 0, 0 } };
+		uint32_t n; uint8_t *z = make_zip(es, 1, NULL, &n);
+		mem m = { z, n };
+		romzip_entry e;
+		CHECK(romzip_find(mem_read, &m, n, &e) == ROMZIP_OK);
+		uint8_t *dest = malloc(e.size);
+		romzip_unpack u;
+		const uint32_t half = e.packed / 2;
+		CHECK(romzip_unpack_begin(&u, &e, dest, 1) == ROMZIP_OK);
+		CHECK(romzip_unpack_feed(&u, z + e.data_at, half) == ROMZIP_OK);
+		const uint32_t out = u.out, crc = u.crc;
+		CHECK(romzip_unpack_feed(&u, z + e.data_at + half, 0) == ROMZIP_OK);
+		CHECK(u.out == out && u.crc == crc && !u.ended);
+		CHECK(romzip_unpack_feed(&u, z + e.data_at + half, e.packed - half) == ROMZIP_OK);
+		CHECK(romzip_unpack_end(&u) == ROMZIP_OK && !memcmp(dest, rom, 1 << 16));
+		free(dest); free(z);
+	}
+	free(rom);
+}
+
+static void every_two_piece_split_unpacks_the_same_rom(void)
+{
+	const uint32_t size = 20000;
+	uint8_t *rom = make_rom(size, 0);
+	zentry es[] = { { "Game.z64", rom, size, 8, 0, 0, 0 } };
+	uint32_t n; uint8_t *z = make_zip(es, 1, NULL, &n);
+	mem m = { z, n };
+	romzip_entry e;
+	CHECK(romzip_find(mem_read, &m, n, &e) == ROMZIP_OK);
+	uint8_t *dest = malloc(size);
+	for (uint32_t split = 0; split <= e.packed; split++) {
+		memset(dest, 0, size);
+		romzip_unpack u;
+		int r = romzip_unpack_begin(&u, &e, dest, 1);
+		if (!r) r = romzip_unpack_feed(&u, z + e.data_at, split);
+		if (!r) r = romzip_unpack_feed(&u, z + e.data_at + split, e.packed - split);
+		const int end = romzip_unpack_end(&u);
+		if (r || end || memcmp(dest, rom, size)) printf("  split at %u of %u\n", split, e.packed);
+		CHECK(!r && end == ROMZIP_OK && !memcmp(dest, rom, size));
+	}
+	free(dest); free(z); free(rom);
+}
+
 int main(void)
 {
 	setvbuf(stdout, NULL, _IOLBF, 0);
@@ -451,6 +567,12 @@ int main(void)
 	RUN(flipped_bytes_are_damage);
 	RUN(without_the_crc_a_stored_flip_passes);
 	RUN(a_short_stream_is_damage);
+	RUN(a_failed_begin_fails_feed_and_end_too);
+	RUN(stored_input_past_its_size_fails_the_end_too);
+	RUN(a_stream_one_byte_longer_than_its_size_is_damage);
+	RUN(bytes_after_a_deflate_streams_end_are_ignored);
+	RUN(feeding_nothing_mid_stream_changes_nothing);
+	RUN(every_two_piece_split_unpacks_the_same_rom);
 	printf("%d of %d failed\n", g_failed, g_run);
 	return g_failed != 0;
 }

@@ -15,7 +15,7 @@ extern "C" {
 
 enum {
 	ROMZIP_OK,
-	ROMZIP_READ,     /* the file could not be read */
+	ROMZIP_READ,     /* the file could not be read, or no memory */
 	ROMZIP_NOT_ZIP,  /* no zip directory at its end (or a zip64 one) */
 	ROMZIP_NO_ROM,   /* no .z64, .n64 or .v64 inside */
 	ROMZIP_METHOD,   /* packed some way other than stored or deflate */
@@ -45,7 +45,12 @@ int romzip_check(const romzip_entry *e);
 /* e's first 64 bytes unpacked (the header): ROMZIP_OK or why not. */
 int romzip_peek(romzip_read_fn rd, void *ctx, const romzip_entry *e, unsigned char first64[64]);
 
-/* Unpacking in pieces: begin, feed the packed bytes in order in any sizes, end. */
+/* Unpacking in pieces: begin, feed the packed bytes in order in any sizes, end.
+ * Feed exactly e->packed bytes in all: input past e->size is DAMAGED for a
+ * stored entry and ignored after a deflate stream's end. in must not point
+ * into dest (stored data is copied there). Once begin or a feed fails, every
+ * later feed and end returns that same error and touches nothing; call end
+ * on every path all the same (it releases zlib's state). */
 typedef struct {
 	z_stream z;
 	const romzip_entry *e;
@@ -53,6 +58,7 @@ typedef struct {
 	uint32_t out;    /* bytes unpacked so far */
 	uint32_t crc;
 	int check_crc, ended;
+	int failed;      /* the first error from begin or a feed, then returned by all */
 } romzip_unpack;
 int romzip_unpack_begin(romzip_unpack *u, const romzip_entry *e, uint8_t *dest, int check_crc);
 int romzip_unpack_feed(romzip_unpack *u, const void *in, uint32_t n);
