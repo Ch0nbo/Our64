@@ -29,6 +29,7 @@
 #include "our64_jit.h"
 #include "version.h"
 #include "report.h"
+#include "romzip.h"
 #include "capture.h"
 #include "player.h"
 #include "frame_pace.h"
@@ -58,6 +59,7 @@
 #include <coreinit/energysaver.h>
 #include <coreinit/foreground.h>
 #include <coreinit/mcp.h>
+#include <coreinit/semaphore.h>
 #include <coreinit/systeminfo.h>
 #include <coreinit/thread.h>
 #include <coreinit/time.h>
@@ -2037,6 +2039,128 @@ static int loading_cancelled(void)
 	return g_closing;
 }
 
+/* ---- a zipped ROM (romzip.h) ----
+ * Read on core 0, 1 MB at a time into three slots, while this thread unpacks
+ * each slot straight into the ROM's buffer (design 2026-12-10: the card and
+ * the unzip run at once, so a zip that barely packs loads about as fast as
+ * the .z64). The buffer goes to the ROM cache (romcache_give). */
+extern void romcache_give(void *buf); /* bench/source/romcache.c */
+#define ZIP_SLOTS 3
+#define ZIP_SLOT (1024 * 1024)
+static OSThread g_zip_thread __attribute__((aligned(16)));
+static uint8_t g_zip_stack[32 * 1024] __attribute__((aligned(16)));
+static OSSemaphore g_zip_free, g_zip_full;
+static uint8_t *g_zip_slot[ZIP_SLOTS];
+static uint32_t g_zip_len[ZIP_SLOTS]; /* 0: the read failed */
+static FILE *g_zip_file;
+static romzip_entry g_zip_entry;
+static volatile int g_zip_stop;
+static OSTime g_zip_card_waited; /* the reader waiting for a free slot */
+
+static int zip_reader(int argc, const char **argv)
+{
+	(void)argc; (void)argv;
+	uint32_t at = 0;
+	int ok = !fseek(g_zip_file, (long)g_zip_entry.data_at, SEEK_SET);
+	for (int k = 0; at < g_zip_entry.packed; k = (k + 1) % ZIP_SLOTS) {
+		const OSTime w = OSGetSystemTime();
+		OSWaitSemaphore(&g_zip_free);
+		g_zip_card_waited += OSGetSystemTime() - w;
+		if (g_zip_stop)
+			break; /* the unzip stopped: no more slots are read */
+		const uint32_t n = g_zip_entry.packed - at < ZIP_SLOT ? g_zip_entry.packed - at : ZIP_SLOT;
+		ok = ok && fread(g_zip_slot[k], 1, n, g_zip_file) == n;
+		g_zip_len[k] = ok ? n : 0;
+		at += n;
+		OSSignalSemaphore(&g_zip_full);
+		if (!ok)
+			break;
+	}
+	return 0;
+}
+
+/* path, a .zip, unpacked into a buffer the ROM cache takes at the next
+ * rom_read; *size its unpacked size. ROMZIP_OK, or why not (nothing given
+ * then). progress: the loading bar follows it. */
+static int zip_into_cache(const char *path, unsigned *size, int progress)
+{
+	const OSTime t0 = OSGetSystemTime();
+	uint32_t zip_size = 0;
+	int r = romzip_open(path, &g_zip_entry, NULL, &zip_size);
+	if (!r)
+		r = romzip_check(&g_zip_entry);
+	if (!r && g_zip_entry.size <= 0x1000)
+		r = ROMZIP_DAMAGED; /* no game is this small: OUR-0104, as the same file unzipped */
+	if (r)
+		return r;
+	uint8_t *rom = memalign(64, (g_zip_entry.size + 3) & ~3u);
+	int slots = 0;
+	for (; rom && slots < ZIP_SLOTS && (g_zip_slot[slots] = memalign(64, ZIP_SLOT)); slots++)
+		;
+	g_zip_file = rom && slots == ZIP_SLOTS ? fopen(path, "rb") : NULL;
+	romzip_unpack u;
+	memset(&u, 0, sizeof(u));
+	r = g_zip_file ? romzip_unpack_begin(&u, &g_zip_entry, rom, 1) : ROMZIP_READ;
+	OSTime unzip_waited = 0;
+	g_zip_card_waited = 0;
+	if (!r) {
+		OSInitSemaphore(&g_zip_free, ZIP_SLOTS);
+		OSInitSemaphore(&g_zip_full, 0);
+		g_zip_stop = 0;
+		if (!OSCreateThread(&g_zip_thread, zip_reader, 0, NULL, g_zip_stack + sizeof(g_zip_stack), sizeof(g_zip_stack), 20,
+		                    OS_THREAD_ATTRIB_AFFINITY_CPU0))
+			r = ROMZIP_READ;
+		if (r)
+			romzip_unpack_end(&u);
+	} else if (g_zip_file) {
+		romzip_unpack_end(&u); /* begin failed: end releases what it kept */
+	}
+	if (!r) {
+		OSSetThreadName(&g_zip_thread, "Our64 zip read");
+		OSResumeThread(&g_zip_thread);
+		uint32_t taken = 0;
+		for (int k = 0; !r && taken < g_zip_entry.packed; k = (k + 1) % ZIP_SLOTS) {
+			const OSTime w = OSGetSystemTime();
+			OSWaitSemaphore(&g_zip_full);
+			unzip_waited += OSGetSystemTime() - w;
+			if (!g_zip_len[k]) {
+				r = ROMZIP_READ; /* the reader stopped after this slot */
+				break;
+			}
+			r = romzip_unpack_feed(&u, g_zip_slot[k], g_zip_len[k]);
+			taken += g_zip_len[k];
+			OSSignalSemaphore(&g_zip_free);
+			if (progress)
+				reading_progress(u.out, g_zip_entry.size);
+		}
+		g_zip_stop = 1;
+		OSSignalSemaphore(&g_zip_free); /* a reader waiting for a slot sees the stop */
+		int ret;
+		OSJoinThread(&g_zip_thread, &ret);
+		const int end = romzip_unpack_end(&u);
+		if (!r)
+			r = end;
+	}
+	if (g_zip_file)
+		fclose(g_zip_file);
+	g_zip_file = NULL;
+	for (int k = 0; k < slots; k++)
+		free(g_zip_slot[k]);
+	report_line("LOAD: ROM from zip, %.1f MB packed, %.1f MB unpacked, in %.0f ms; unzip waited %.0f ms for the card, "
+	            "the card waited %.0f ms for unzip, %.0f ms into the load%s",
+	            g_zip_entry.packed / 1048576.0, g_zip_entry.size / 1048576.0,
+	            OSTicksToMicroseconds(OSGetSystemTime() - t0) / 1e3, OSTicksToMicroseconds(unzip_waited) / 1e3,
+	            OSTicksToMicroseconds(g_zip_card_waited) / 1e3, OSTicksToMicroseconds(OSGetSystemTime() - g_load_t0) / 1e3,
+	            r ? ": FAILED" : "");
+	if (r) {
+		free(rom);
+		return r;
+	}
+	romcache_give(rom);
+	*size = g_zip_entry.size;
+	return ROMZIP_OK;
+}
+
 /* The autosave cannot be used: say why and wait for A (start fresh) or B (back). */
 static int autosave_unusable(int launch, time_t when)
 {
@@ -2132,27 +2256,36 @@ static int play_game(int index)
 	sd_ready();
 	romcache_progress = reading_progress;
 	OSTime read_t0 = OSGetSystemTime();
-	int unread = size <= 0x1000 || rom_read(&f);
+	const int zipped = romzip_is_zip_name(g_rom);
+	const int zip_r = zipped ? zip_into_cache(g_rom, &size, 1) : ROMZIP_OK;
+	f.size = size;
+	int unread = zip_r || size <= 0x1000 || rom_read(&f);
 	romcache_progress = NULL;
-	if (!unread) {
+	if (!unread && !zipped) {
 		double read_ms = OSTicksToMicroseconds(OSGetSystemTime() - read_t0) / 1e3;
 		report_line("LOAD: ROM, %.1f MB, read in %.0f ms (%.1f MB/s), %.0f ms into the load", size / 1048576.0, read_ms,
 		            read_ms > 0 ? size / 1048576.0 / (read_ms / 1e3) : 0.0,
 		            OSTicksToMicroseconds(OSGetSystemTime() - g_load_t0) / 1e3);
 	}
 	if (unread) {
-		report_line("Cannot read %s", g_rom);
+		report_line("Cannot read %s%s%s", g_rom, zip_r ? ": " : "", zip_r ? romzip_reason(zip_r) : "");
 		if (g_sweep_s)
 			return PLAY_BACK; /* nobody to press B: the sweep notes it */
 		char body[320];
-		if (library_on_usb())
-			snprintf(body, sizeof(body), "Our64 could not read %s. The file may be damaged, or the USB drive could not "
-			         "be read: check that the USB drive is plugged in firmly, or copy the file again from a computer.",
-			         lg->file);
-		else
-			snprintf(body, sizeof(body), "Our64 could not read %s. The file may be damaged, or the SD card could not be "
-			         "read: put the card back in firmly, or copy the file again from a computer.", lg->file);
-		show_message("CAN'T READ THE GAME", body, "OUR-0104", 1, " Back to Our ROMs");
+		if (zip_r && zip_r != ROMZIP_READ && zip_r != ROMZIP_DAMAGED) {
+			snprintf(body, sizeof(body), "Our64 could not open %s: %s. Zip it again with normal settings, or unzip it "
+			         "on a computer.", lg->file, romzip_reason(zip_r));
+			show_message("CAN'T OPEN THE ZIP", body, "OUR-0107", 1, " Back to Our ROMs");
+		} else {
+			if (library_on_usb())
+				snprintf(body, sizeof(body), "Our64 could not read %s. The file may be damaged, or the USB drive could not "
+				         "be read: check that the USB drive is plugged in firmly, or copy the file again from a computer.",
+				         lg->file);
+			else
+				snprintf(body, sizeof(body), "Our64 could not read %s. The file may be damaged, or the SD card could not be "
+				         "read: put the card back in firmly, or copy the file again from a computer.", lg->file);
+			show_message("CAN'T READ THE GAME", body, "OUR-0104", 1, " Back to Our ROMs");
+		}
 		for (;;) {
 			player_menu_wait();
 			input_menu m;
@@ -2767,6 +2900,11 @@ static int build_rom_shaders(int index, char *line, unsigned size_line)
 	f.size = size;
 	format_mempacks();
 	tlb_mem2_init();
+	if (romzip_is_zip_name(g_rom) && zip_into_cache(g_rom, &size, 0)) {
+		snprintf(line, size_line, "%s: could not open the zip", lg->file);
+		return -1;
+	}
+	f.size = size;
 	if (size <= 0x1000 || rom_read(&f)) {
 		snprintf(line, size_line, "%s: could not read the ROM", lg->file);
 		return -1;

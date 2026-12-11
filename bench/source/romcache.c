@@ -83,9 +83,19 @@ void ROMCache_write(u8 *ram_src, u32 rom_offset, u32 length)
  * player's loading bar); NULL for none. */
 void (*romcache_progress)(unsigned done, unsigned total);
 
+/* The ROM already read into buf (memalign 64, its whole length rounded up to
+ * 4), by the player before the game was chosen: the next load takes it. */
+static u8 *g_given;
+void romcache_give(void *buf) { g_given = buf; }
+
 int ROMCache_load(fileBrowser_file *file)
 {
 	free(g_rom);
+	if (g_given) {
+		g_rom = g_given;
+		g_given = NULL;
+		goto swap;
+	}
 	g_rom = memalign(64, (rom_length + 3) & ~3);
 	if (!g_rom) return ROM_CACHE_ERROR_READ;
 	file->offset = 0;
@@ -97,6 +107,7 @@ int ROMCache_load(fileBrowser_file *file)
 		if (romcache_progress)
 			romcache_progress((unsigned)(at + n), (unsigned)rom_length);
 	}
+swap:
 	if (init_byte_swap(*(u32 *)g_rom) == BYTE_SWAP_BAD)
 		return ROM_CACHE_INVALID_ROM;
 	byte_swap((char *)g_rom, rom_length);
