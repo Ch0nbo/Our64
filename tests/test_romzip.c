@@ -30,6 +30,14 @@ typedef struct {
 	uint32_t name_len;  /* 0: strlen(name); else this many bytes (a name with a NUL in it) */
 } zentry;
 
+/* The central directory's zip64 sizes (some tools write them even for small
+ * files): bits of g_zip64 are the fields written as 0xFFFFFFFF with their
+ * value in a zip64 extra field (id 0x0001), in the spec's order: 1 the size,
+ * 2 the packed size, 4 the local header's offset. 8: a timestamp field
+ * (0x5455) before it. 16: the zip64 field cut 8 bytes short. 32: no zip64
+ * field at all. 64: the size written in it as more than 4 GB. */
+static int g_zip64;
+
 /* A zip of the entries, with an optional comment; *size its length. */
 static uint8_t *make_zip(const zentry *es, int k, const char *comment, uint32_t *size)
 {
@@ -56,10 +64,24 @@ static uint8_t *make_zip(const zentry *es, int k, const char *comment, uint32_t 
 		put16(&z, nlen); put16(&z, 0); put(&z, e->name, nlen);
 		put(&z, data, packed);
 		if (dd) { put32(&z, 0x08074b50); put32(&z, crc); put32(&z, packed); put32(&z, e->size); }
-		put32(&cd, 0x02014b50); put16(&cd, 20); put16(&cd, 20); put16(&cd, e->flags); put16(&cd, e->method);
-		put16(&cd, 0); put16(&cd, 0); put32(&cd, crc); put32(&cd, packed); put32(&cd, e->size);
-		put16(&cd, nlen); put16(&cd, 0); put16(&cd, 0); put16(&cd, 0); put16(&cd, 0); put32(&cd, 0);
-		put32(&cd, local); put(&cd, e->name, nlen);
+		const int z64 = g_zip64 & 7;
+		buf x = { 0 }; /* the directory entry's extra fields */
+		if (g_zip64 & 8) { put16(&x, 0x5455); put16(&x, 5); uint8_t t[5] = { 1, 2, 3, 4, 5 }; put(&x, t, 5); }
+		if (z64 && !(g_zip64 & 32)) {
+			buf f = { 0 };
+			if (z64 & 1) { put32(&f, e->size); put32(&f, g_zip64 & 64 ? 1 : 0); }
+			if (z64 & 2) { put32(&f, packed); put32(&f, 0); }
+			if (z64 & 4) { put32(&f, local); put32(&f, 0); }
+			if (g_zip64 & 16) f.n -= 8;
+			put16(&x, 1); put16(&x, f.n); put(&x, f.p, f.n);
+			free(f.p);
+		}
+		put32(&cd, 0x02014b50); put16(&cd, 45); put16(&cd, z64 ? 45 : 20); put16(&cd, e->flags); put16(&cd, e->method);
+		put16(&cd, 0); put16(&cd, 0); put32(&cd, crc); put32(&cd, z64 & 2 ? 0xFFFFFFFFu : packed);
+		put32(&cd, z64 & 1 ? 0xFFFFFFFFu : e->size);
+		put16(&cd, nlen); put16(&cd, x.n); put16(&cd, 0); put16(&cd, 0); put16(&cd, 0); put32(&cd, 0);
+		put32(&cd, z64 & 4 ? 0xFFFFFFFFu : local); put(&cd, e->name, nlen); put(&cd, x.p, x.n);
+		free(x.p);
 		free(owned);
 	}
 	const uint32_t cd_at = z.n, clen = comment ? (uint32_t)strlen(comment) : 0;
@@ -571,6 +593,63 @@ static void every_two_piece_split_unpacks_the_same_rom(void)
 	free(dest); free(z); free(rom);
 }
 
+/* Sizes and the local header's offset in a zip64 extra field: found, peeked
+ * and unpacked as in a plain zip; a field cut short or missing is damage; a
+ * size past 4 GB is too big. */
+static void zip64_sizes_in_the_directory_are_read(void)
+{
+	uint8_t *rom = make_rom(1 << 20, 0);
+	zentry es[] = { { "readme.txt", readme, sizeof(readme), 0, 0, 0, 0 }, { "Game.z64", rom, 1 << 20, 8, 0, 0, 0 } };
+	static const int ok[] = { 1, 2, 4, 3, 5, 6, 7, 7 | 8 };
+	for (unsigned i = 0; i < sizeof(ok) / sizeof(ok[0]); i++) {
+		g_zip64 = ok[i];
+		uint32_t n; uint8_t *z = make_zip(es, 2, NULL, &n);
+		mem m = { z, n };
+		romzip_entry e;
+		unsigned char h[64];
+		uint8_t *out = NULL;
+		const int found = romzip_find(mem_read, &m, n, &e);
+		const int peeked = found ? -1 : romzip_peek(mem_read, &m, &e, h);
+		const int unpacked = unpack_all(z, n, 65536, &out, 1);
+		if (found || peeked || unpacked) printf("  zip64 %d: find %d peek %d unpack %d\n", g_zip64, found, peeked, unpacked);
+		const int same = out && !memcmp(out, rom, 1 << 20);
+		free(out); free(z);
+		g_zip64 = 0;
+		CHECK(found == ROMZIP_OK && e.size == 1 << 20 && e.packed > 0 && e.packed < 1 << 20 && !strcmp(e.name, "Game.z64"));
+		CHECK(peeked == ROMZIP_OK && !memcmp(h, rom, 64));
+		CHECK(unpacked == ROMZIP_OK && same);
+	}
+	static const int bad[][2] = { { 7 | 16, ROMZIP_DAMAGED }, { 1 | 16, ROMZIP_DAMAGED }, { 4 | 8 | 16, ROMZIP_DAMAGED },
+	                              { 7 | 32, ROMZIP_DAMAGED }, { 1 | 64, ROMZIP_TOO_BIG }, { 7 | 64, ROMZIP_TOO_BIG } };
+	for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+		g_zip64 = bad[i][0];
+		uint32_t n; uint8_t *z = make_zip(es, 2, NULL, &n);
+		g_zip64 = 0;
+		mem m = { z, n };
+		romzip_entry e;
+		const int r = romzip_find(mem_read, &m, n, &e);
+		if (r != bad[i][1]) printf("  zip64 %d: find %d, not %d\n", bad[i][0], r, bad[i][1]);
+		free(z);
+		CHECK(r == bad[i][1]);
+	}
+	/* an extra field's length running past the directory entry's extra */
+	g_zip64 = 7;
+	uint32_t n; uint8_t *z = make_zip(es, 2, NULL, &n);
+	g_zip64 = 0;
+	mem m = { z, n };
+	romzip_entry e;
+	const uint32_t cd_at = rd32(z + n - 22 + 16);
+	uint8_t *cd = z + cd_at;
+	CHECK(rd32(cd) == 0x02014b50);
+	const uint32_t first = 46 /* the readme's entry first */ + (cd[28] | cd[29] << 8) + (cd[30] | cd[31] << 8);
+	uint8_t *game = cd + first;
+	CHECK(rd32(game) == 0x02014b50);
+	uint8_t *x = game + 46 + (game[28] | game[29] << 8);
+	x[2] = 24 + 4; /* the zip64 field claims 28 bytes; the entry's extra holds 4 + 24 */
+	CHECK(romzip_find(mem_read, &m, n, &e) == ROMZIP_DAMAGED);
+	free(z); free(rom);
+}
+
 int main(void)
 {
 	setvbuf(stdout, NULL, _IOLBF, 0);
@@ -587,6 +666,7 @@ int main(void)
 	RUN(a_nul_in_a_name);
 	RUN(a_directory_pointing_past_the_end_is_damaged);
 	RUN(romzip_open_reads_a_file);
+	RUN(zip64_sizes_in_the_directory_are_read);
 	RUN(what_cannot_be_unpacked_says_why);
 	RUN(the_header_comes_out_in_each_byte_order);
 	RUN(a_password_zip_has_no_header);

@@ -63,6 +63,38 @@ static int64_t find_end(romzip_read_fn rd, void *ctx, uint32_t zip_size, uint8_t
 	return -1;
 }
 
+static uint64_t le64(const uint8_t *p) { return le32(p) | (uint64_t)le32(p + 4) << 32; }
+
+/* The zip64 values of a directory entry whose size, packed size or local
+ * header offset is 0xFFFFFFFF (some tools write them so even for small
+ * files): its extra fields (xlen bytes at x) hold a zip64 one (id 0x0001)
+ * with 8 bytes for each of those, in that order. ROMZIP_OK, or DAMAGED when
+ * there is none or it is cut short. */
+static int zip64_values(const uint8_t *x, uint32_t xlen, uint64_t *size, uint64_t *packed, uint64_t *local)
+{
+	const uint8_t *q = x, *end = x + xlen;
+	while (end - q >= 4) {
+		const uint32_t id = le16(q), len = le16(q + 2);
+		q += 4;
+		if (len > (uint32_t)(end - q))
+			return ROMZIP_DAMAGED; /* a field running past the entry's extra */
+		if (id == 0x0001) {
+			uint64_t *const v[3] = { size, packed, local };
+			uint32_t at = 0;
+			for (int k = 0; k < 3; k++)
+				if (*v[k] == 0xFFFFFFFFu) {
+					if (at + 8 > len)
+						return ROMZIP_DAMAGED;
+					*v[k] = le64(q + at);
+					at += 8;
+				}
+			return ROMZIP_OK;
+		}
+		q += len;
+	}
+	return ROMZIP_DAMAGED;
+}
+
 /* No end record: a file that starts with a local header (PK\3\4) is a zip
  * cut short (a download or copy stopped halfway), DAMAGED; anything else is
  * not a zip. */
@@ -110,9 +142,24 @@ int romzip_find(romzip_read_fn rd, void *ctx, uint32_t zip_size, romzip_entry *e
 			e->flags = le16(p + 8);
 			e->method = le16(p + 10);
 			e->crc = le32(p + 16);
-			e->packed = le32(p + 20);
-			e->size = le32(p + 24);
-			const uint32_t local = le32(p + 42);
+			uint64_t packed = le32(p + 20), size = le32(p + 24), local64 = le32(p + 42);
+			if (packed == 0xFFFFFFFFu || size == 0xFFFFFFFFu || local64 == 0xFFFFFFFFu) { /* zip64 values */
+				r = p + 46 + nlen + xlen > stop ? ROMZIP_DAMAGED
+				                                : zip64_values(p + 46 + nlen, xlen, &size, &packed, &local64);
+				if (r)
+					break;
+				if (size > 0xFFFFFFFFu) {
+					r = ROMZIP_TOO_BIG;
+					break;
+				}
+				if (packed > 0xFFFFFFFFu || local64 > 0xFFFFFFFFu) {
+					r = ROMZIP_DAMAGED; /* past the end of a zip under 4 GB */
+					break;
+				}
+			}
+			e->packed = (uint32_t)packed;
+			e->size = (uint32_t)size;
+			const uint32_t local = (uint32_t)local64;
 			uint8_t lh[30];
 			if ((uint64_t)local + 30 > zip_size)
 				r = ROMZIP_DAMAGED; /* its local header is past the end */
