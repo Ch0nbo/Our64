@@ -27,6 +27,7 @@ typedef struct {
 	library_rom rom;
 	int readable;     /* the header was read and is an N64 ROM's */
 	int zip_r;        /* a zip: romzip_open's result (ROMZIP_, romzip.h) when it was read; 0 otherwise */
+	int load_failed;  /* a load of it failed this session (library_load_failed): why, a ROMZIP_ code; 0 none */
 	/* filled by the console side */
 	int known;        /* the header and saves have been read (readable and below mean something) */
 	time_t autosave;  /* when its newest autosave was written (last played), 0 none */
@@ -50,6 +51,14 @@ int  library_zip_cant_open(const library_game *g);
  * file. Copy it again with a computer."; out, or NULL for a game readable or
  * not yet read. */
 const char *library_unreadable_line(const library_game *g, char *out, unsigned size);
+/* A load of g failed (OUR-0104 or OUR-0107): r is the zip's romzip result, or
+ * 0 for a file that could not be read (ROMZIP_READ is kept). A zip damaged
+ * inside its game data, or a ROM that can't be read past its header, looks
+ * fine to the header read; from now on until the next scan it shows as
+ * unreadable with that reason. library_keep_failed puts the mark back over a
+ * header read again (library_refresh, the loader's result). */
+void library_load_failed(library_game *g, int r);
+void library_keep_failed(library_game *g);
 /* The letter bar (Zach, 2026-10-17): Favorites, a star, first (2026-10-25),
  * then Recent (2026-10-18), All, #, and A to Z. A title's category is its
  * first letter, or # for a digit or a symbol. Recent lists the games played
@@ -117,8 +126,8 @@ int  library_find(const library_game *g, int n, const char *file); /* by file na
 
 /* A ROM file's name: .z64, .n64 or .v64, or a .zip (one game per zip), ignoring
  * case, and not a Mac's "._" file beside it (AppleDouble, written on FAT
- * drives). Our ROMs and the ROM folder browser's count both go by it; Our ROMs
- * also leaves out a zip whose directory names no ROM. */
+ * drives). Our ROMs and the ROM folder browser's count both go by it; a zip
+ * with no ROM inside is listed too, and shows why once its header is read. */
 int  library_is_rom(const char *name);
 /* s cut to at most max characters (UTF-8, max >= 3) with "…" in the middle,
  * so a long folder's drive and its last folder both stay in view; s as it is

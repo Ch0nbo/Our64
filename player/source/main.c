@@ -2278,6 +2278,7 @@ static int play_game(int index)
 	}
 	if (unread) {
 		report_line("Cannot read %s%s%s", g_rom, zip_r ? ": " : "", zip_r ? romzip_reason(zip_r) : "");
+		library_mark_failed(index, zip_r); /* Our ROMs shows it red with why: a header read can't tell (a zip damaged mid-game) */
 		if (g_sweep_s)
 			return PLAY_BACK; /* nobody to press B: the sweep notes it */
 		char body[320];

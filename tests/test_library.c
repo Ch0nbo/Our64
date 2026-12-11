@@ -507,11 +507,47 @@ static void a_zip_that_cant_be_opened_says_why(void)
 	      !romzip_cant_open(ROMZIP_DAMAGED));
 }
 
+/* A zip damaged inside its game data passes the header read and lists as a
+ * game; only a load finds it (OUR-0104). From then on until the next scan it
+ * shows as unreadable, and a header read again does not undo it. */
+static void a_game_that_failed_to_load_stays_unreadable(void)
+{
+	library_game g;
+	library_game_init(&g, "Conker (USA).zip");
+	char line[200];
+	g.known = 1;
+	g.readable = 1;
+	g.zip_r = ROMZIP_OK;
+	library_keep_failed(&g); /* never failed: as it was */
+	CHECK(g.readable && g.zip_r == ROMZIP_OK && library_unreadable_line(&g, line, sizeof(line)) == NULL);
+	library_load_failed(&g, ROMZIP_DAMAGED);
+	CHECK(g.known && !g.readable && !library_zip_cant_open(&g));
+	CHECK(library_unreadable_line(&g, line, sizeof(line)) &&
+	      !strcmp(line, "Can't read this file. Copy it again with a computer."));
+	g.readable = 1; /* the header read again (library_refresh, the loader) */
+	g.zip_r = ROMZIP_OK;
+	library_keep_failed(&g);
+	CHECK(!g.readable && g.zip_r == ROMZIP_DAMAGED);
+	library_game raw; /* a ROM that could not be read: 0 is kept as READ */
+	library_game_init(&raw, "Banjo.z64");
+	raw.known = raw.readable = 1;
+	library_load_failed(&raw, 0);
+	CHECK(raw.load_failed == ROMZIP_READ && !raw.readable && raw.zip_r == ROMZIP_READ && !library_zip_cant_open(&raw) &&
+	      library_unreadable_line(&raw, line, sizeof(line)) &&
+	      !strcmp(line, "Can't read this file. Copy it again with a computer."));
+	library_load_failed(&g, ROMZIP_NO_ROM); /* OUR-0107: its reason */
+	CHECK(library_zip_cant_open(&g) == ROMZIP_NO_ROM && library_unreadable_line(&g, line, sizeof(line)) &&
+	      !strcmp(line, "Can't open this zip: it has no .z64, .n64 or .v64 file inside"));
+	library_game_init(&g, "Conker (USA).zip"); /* a scan forgets it */
+	CHECK(!g.load_failed && !g.known);
+}
+
 int main(void)
 {
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	RUN(read_a_z64_header);
 	RUN(a_zip_that_cant_be_opened_says_why);
+	RUN(a_game_that_failed_to_load_stays_unreadable);
 	RUN(read_byte_swapped_and_little_endian_headers);
 	RUN(not_a_rom_is_refused);
 	RUN(titles_come_from_file_names);

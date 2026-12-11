@@ -64,6 +64,21 @@ const char *library_unreadable_line(const library_game *g, char *out, unsigned s
 	return out;
 }
 
+void library_load_failed(library_game *g, int r)
+{
+	g->load_failed = r ? r : ROMZIP_READ;
+	library_keep_failed(g);
+}
+
+void library_keep_failed(library_game *g)
+{
+	if (!g->load_failed)
+		return;
+	g->known = 1;
+	g->readable = 0;
+	g->zip_r = g->load_failed;
+}
+
 int library_category_of(const char *title)
 {
 	unsigned char c = (unsigned char)ui_sort_title(title)[0];

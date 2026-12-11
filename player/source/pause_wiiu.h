@@ -105,6 +105,7 @@ const library_game *library_get(int i);
 int  library_index_of(const char *file); /* -1 */
 void library_path(int i, char *out, unsigned size);
 void library_refresh(int i);            /* after playing: its autosave and save states again */
+void library_mark_failed(int i, int r);  /* its load failed (r: romzip result, 0 unread): unreadable until the next scan */
 int  library_run(int *game, const char *notice);
 void library_rescan(void);              /* Settings chose another ROM folder: its games listed now (indices change) */
 int  library_usb_rescan(void);          /* usbfs_rescan, the loader idle first, and the ROM folder's device found again */

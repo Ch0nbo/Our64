@@ -120,26 +120,13 @@ static void in_roms(const char *file, char *out, unsigned size)
 	snprintf(out, size, "%s%s%s", g_roms, n && g_roms[n - 1] == '/' ? "" : "/", file);
 }
 
-/* A .zip is listed when its directory names a .z64, .n64 or .v64 (design
- * 2026-12-10): two small reads, the end of the file and its directory. A zip
- * Our64 can't read stays listed, and says why when chosen (OUR-0107). */
-static int zip_has_rom(const char *name)
-{
-	if (!romzip_is_zip_name(name))
-		return 1;
-	char path[sizeof(g_roms) + 1 + sizeof(((struct dirent *)0)->d_name)]; /* folder, '/', any name: never cut */
-	in_roms(name, path, sizeof(path));
-	romzip_entry e;
-	return romzip_open(path, &e, NULL, NULL) != ROMZIP_NO_ROM;
-}
-
 static const char *folder_label(const char *f);
 
 static int write_favorites(void);
 
 int library_scan(const char *root)
 {
-	const double t0 = report_now_us(); /* the scan's time: zips are opened to look inside */
+	const double t0 = report_now_us(); /* the scan's time: a zip is listed by its name, as a .z64 (opening each took 19 ms) */
 	snprintf(g_root, sizeof(g_root), "%s", root);
 	if (!g_games) {
 		g_games = calloc(MAX_GAMES, sizeof(*g_games));
@@ -167,15 +154,10 @@ int library_scan(const char *root)
 		if (!d && f[0]) /* the default folder that can't be made reads as no games yet, as before */
 			g_view.missing = ROMS_NO_FOLDER;
 	}
-	int no_rom = 0; /* zips whose directory names no ROM, left out */
 	if (d) {
 		struct dirent *e;
 		while ((e = readdir(d)) && g_count < MAX_GAMES)
 			if (library_is_rom(e->d_name) && !library_is_folder(g_roms, e)) {
-				if (!zip_has_rom(e->d_name)) {
-					no_rom++;
-					continue;
-				}
 				if (strlen(e->d_name) >= sizeof(g_games[0].file)) /* listed cut: it won't open */
 					report_line("OUR ROMS: file name too long, cut to %d bytes: %s", (int)sizeof(g_games[0].file) - 1, e->d_name);
 				library_game_init(&g_games[g_count++], e->d_name);
@@ -217,11 +199,7 @@ int library_scan(const char *root)
 	g_view.count = library_show(g_games, g_count, LIBRARY_ALL, g_shown);
 	library_categories(g_games, g_count, g_view.has);
 	const double ms = (report_now_us() - t0) / 1000.0;
-	if (no_rom > 0)
-		report_line("OUR ROMS: %d games in %s (%d zips without a ROM left out), listed in %.0f ms", g_count, g_roms,
-		            no_rom, ms);
-	else
-		report_line("OUR ROMS: %d games in %s, listed in %.0f ms", g_count, g_roms, ms);
+	report_line("OUR ROMS: %d games in %s, listed in %.0f ms", g_count, g_roms, ms);
 	return g_count;
 }
 
@@ -267,6 +245,7 @@ static void read_info_of(library_game *g)
 			fclose(f);
 	}
 	g->known = 1;
+	library_keep_failed(g); /* a load found it damaged or unreadable this session */
 	g->autosave = 0;
 	g->autosave_ok = 0;
 	g->states = 0;
@@ -569,6 +548,17 @@ void library_cover_saved(const char *id)
 	}
 }
 
+/* play_game's load of game i failed (OUR-0104, OUR-0107): r the zip's
+ * romzip result, 0 for a file that could not be read. Our ROMs shows it as
+ * unreadable until the next scan (a folder change forgets it). */
+void library_mark_failed(int i, int r)
+{
+	if (i >= 0 && i < g_count) {
+		library_load_failed(&g_games[i], r);
+		report_line("OUR ROMS: %s marked unreadable: %s", g_games[i].file, romzip_reason(g_games[i].load_failed));
+	}
+}
+
 void library_refresh(int i)
 {
 	if (i >= 0 && i < g_count) {
@@ -613,6 +603,7 @@ static void take_result(int sel)
 		g->art = g_done_info.art;
 		g->art_custom = g_done_info.art_custom;
 		g->art_fetched = g_done_info.art_fetched;
+		library_keep_failed(g); /* read before a load failed: the mark stays */
 		g_info[game] = 1;
 	} else if (!g_done_ok) {
 		g_games[game].art = 0; /* not a PNG it can read: the poster card instead */
