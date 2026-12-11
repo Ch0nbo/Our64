@@ -876,7 +876,7 @@ static void delete_game(void)
 	 * zip takes its star and settings now, as the next scan would */
 	const int heir = library_zip_heir(g_games, g_count, g->file);
 	if (heir >= 0) {
-		setup_renamed(g->file, g_games[heir].file, 1);
+		const int moved = setup_renamed(g->file, g_games[heir].file, 1);
 		library_mark_recent(g_games, g_count, setup_settings()->recent, RECENT_GAMES);
 		if (g->favorite && library_favorite_renamed(g->file, g_games[heir].file)) {
 			g->favorite = 0;
@@ -886,7 +886,8 @@ static void delete_game(void)
 			if (r)
 				snprintf(v->notice, sizeof(v->notice), "Couldn't save to the SD card: check its lock switch or free space. OUR-0203");
 		}
-		report_line("OUR ROMS: %s takes %s's settings", g_games[heir].file, g->file);
+		if (moved) /* the star has its own line above */
+			report_line("OUR ROMS: %s takes %s's settings", g_games[heir].file, g->file);
 	}
 	if (g->favorite)
 		toggle_favorite(); /* the file follows */
