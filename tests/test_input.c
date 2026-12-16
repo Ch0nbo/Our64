@@ -384,6 +384,23 @@ static void test_gameshark_equal_held_and_profiles(void)
 	prof.gs_own = 1; /* its own None */
 	input_profile_resolve(&prof, &all);
 	CHECK(prof.gs == 0 && prof.gs_own == 1);
+	/* C13 over D12: an inherited button the profile uses for an N64 input stays that input's */
+	input_default_map(INPUT_PRO, &prof);
+	prof.sources[N64_L] |= BIT(SRC_MINUS);
+	all.gs = BIT(SRC_MINUS) | BIT(SRC_LSTICK_PRESS);
+	input_profile_resolve(&prof, &all);
+	CHECK(prof.gs == BIT(SRC_LSTICK_PRESS) && prof.gs_own == 0);
+	CHECK(prof.sources[N64_L] == (BIT(SRC_L) | BIT(SRC_MINUS)));
+	all.gs = BIT(SRC_MINUS);
+	input_profile_resolve(&prof, &all);
+	CHECK(prof.gs == 0 && (prof.sources[N64_L] & BIT(SRC_MINUS)));
+	/* a profile that owns its button is untouched */
+	input_map owned = prof;
+	owned.gs = BIT(SRC_RSTICK_PRESS);
+	owned.gs_own = 1;
+	input_map before = owned;
+	input_profile_resolve(&owned, &all);
+	CHECK(!memcmp(&owned, &before, sizeof(owned)));
 }
 
 int main(void)

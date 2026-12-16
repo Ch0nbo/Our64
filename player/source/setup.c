@@ -1949,6 +1949,7 @@ static int change(mapping_ui *m, int pending)
 void mapping_written(mapping_ui *m)
 {
 	if (m->tab == MAP_TAB_GAME) {
+		input_profile_resolve(&m->edit, &m->all); /* a button freed from an N64 input may be All games' GameShark button */
 		m->profile = m->edit;
 		m->has_profile = 1; /* the first change on the game's tab makes its profile */
 	} else {

@@ -57,7 +57,10 @@ uint32_t input_eval(const input_map *m, const input_raw *r);
  * as input_eval presses a digital N64 input with it (past half, after the
  * dead zone). 0 when gs is None. */
 int input_gs_held(const input_map *m, const input_raw *r);
-/* D12: a game profile with no GameShark line takes All games' button. */
+/* D12: a game profile with no GameShark line takes All games' button, less
+ * any source the profile uses for an N64 input (C13: a source presses one
+ * input, and the N64 input wins). Only the map in memory changes, never the
+ * profile's file. A profile that owns its button (gs_own) is untouched. */
 void input_profile_resolve(input_map *profile, const input_map *all);
 /* The sources a controller type has (bit per SRC_), in SRC_ order. */
 uint32_t input_type_sources(int type);

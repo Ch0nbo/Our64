@@ -178,8 +178,12 @@ int input_gs_held(const input_map *m, const input_raw *r)
 
 void input_profile_resolve(input_map *profile, const input_map *all)
 {
-	if (!profile->gs_own)
-		profile->gs = all->gs;
+	if (profile->gs_own)
+		return;
+	uint32_t used = 0;
+	for (int i = 0; i < N64_INPUTS; i++)
+		used |= profile->sources[i];
+	profile->gs = all->gs & ~used; /* a source presses one input: the profile's N64 input wins */
 }
 
 uint32_t input_type_sources(int type)

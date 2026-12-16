@@ -950,6 +950,30 @@ static void gameshark_profile_uses_the_default_until_it_owns_one(void)
 	CHECK(written(mapping_capture(&g_m, BIT(SRC_MINUS))) && g_m.profile.gs == BIT(SRC_MINUS) && g_m.profile.gs_own);
 }
 
+/* The reviewer's case: the game's profile has - on N64 L, then All games sets
+ * - as its GameShark button; the game's tab keeps - on L only (C13 over D12). */
+static void gameshark_inherited_never_shares_a_profile_input(void)
+{
+	char label[64], value[64];
+	input_default_map(INPUT_PRO, &g_all);
+	g_prof = g_all;
+	g_prof.sources[N64_L] |= BIT(SRC_MINUS);
+	mapping_open(&g_m, INPUT_PRO, &g_all, &g_prof, "Game");
+	mev(MEV_TAB); /* All games */
+	g_m.row = MAP_GS;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_MINUS))) && g_m.all.gs == BIT(SRC_MINUS));
+	mev(MEV_TAB); /* the game's tab */
+	CHECK(g_m.tab == MAP_TAB_GAME && (g_m.edit.sources[N64_L] & BIT(SRC_MINUS)) && !(g_m.edit.gs & BIT(SRC_MINUS)));
+	mapping_row_text(&g_m, MAP_GS, label, sizeof(label), value, sizeof(value));
+	CHECK(!strcmp(value, "None"));
+	/* L gives up - (Change to a free button: no swap): the profile, still not owning one, now gets All games' - */
+	g_m.row = N64_L;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_RSTICK_PRESS))) && !g_m.profile.gs_own);
+	CHECK(g_m.edit.gs == BIT(SRC_MINUS) && g_m.profile.gs == BIT(SRC_MINUS));
+}
+
 static void the_legend_follows_the_row_and_the_controller(void)
 {
 	pause_key k[8];
@@ -1492,6 +1516,7 @@ int main(void)
 	RUN(gameshark_button_captured_on_an_n64_row_leaves_it);
 	RUN(gameshark_free_buttons_line);
 	RUN(gameshark_profile_uses_the_default_until_it_owns_one);
+	RUN(gameshark_inherited_never_shares_a_profile_input);
 	RUN(each_controller_has_its_buttons_for_the_actions);
 	RUN(taps_select_a_row_then_change_it_and_switch_tabs_at_once);
 	RUN(games_rows_and_fetch_progress);
