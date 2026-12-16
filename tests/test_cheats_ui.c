@@ -94,15 +94,17 @@ static void apply(int fail)
 	cheats_ui_done(&g_u, fail);
 }
 
-static void select_row(int row)
+static int select_to(int row)
 {
 	for (int i = 0; i < 20 && g_u.row != row; i++)
 		ev(PEV_DOWN);
+	return g_u.row == row;
 }
+#define select_row(row) CHECK(select_to(row))
 
 static void rows_are_the_cheats_then_find_in_a_game(void)
 {
-	char name[96], tag[32], value[48];
+	char name[CHEATS_NAME_MAX], tag[CHEATS_TAG_MAX], value[CHEATS_VALUE_MAX];
 	open_at(1, -1);
 	CHECK(cheats_ui_rows(&g_u) == NCHEATS + 1 && cheats_ui_find_row(&g_u) == NCHEATS);
 	for (int i = 0; i < NCHEATS; i++) {
@@ -117,7 +119,7 @@ static void rows_are_the_cheats_then_find_in_a_game(void)
 
 static void the_value_is_on_off_or_the_variant(void)
 {
-	char value[48];
+	char value[CHEATS_VALUE_MAX];
 	open_at(1, -1);
 	cheats_ui_row(&g_u, LIVES, NULL, 0, NULL, 0, value, sizeof value);
 	CHECK(!strcmp(value, "Off"));
@@ -135,8 +137,7 @@ static void the_value_is_on_off_or_the_variant(void)
 	cheats_ui_row(&g_u, TYPO, NULL, 0, NULL, 0, value, sizeof value);
 	CHECK(!strcmp(value, "Off"));
 	/* Find a new code... counts the matches while a search is open */
-	g_u.search_open = 1;
-	g_u.matches = 2314;
+	cheats_ui_status(&g_u, 1, 1, 2314);
 	cheats_ui_row(&g_u, NCHEATS, NULL, 0, NULL, 0, value, sizeof value);
 	CHECK(!strcmp(value, "2,314 matches"));
 	cheats_ui_matches(value, sizeof value, 1);
@@ -150,7 +151,7 @@ static void the_value_is_on_off_or_the_variant(void)
 /* R26: the tag apart from the name, so drawing cuts the name and never the tag. */
 static void tags_come_apart_from_the_name(void)
 {
-	char name[96], tag[32];
+	char name[CHEATS_NAME_MAX], tag[CHEATS_TAG_MAX];
 	open_at(1, -1);
 	cheats_ui_row(&g_u, JUMP, name, sizeof name, tag, sizeof tag, NULL, 0);
 	CHECK(!strcmp(name, "Moon Jump") && !strcmp(tag, "(GameShark button)"));
@@ -167,7 +168,7 @@ static void tags_come_apart_from_the_name(void)
 /* R23: A toggles, the row stays, the value is the caller's state. */
 static void a_toggles_a_plain_cheat(void)
 {
-	char value[48];
+	char value[CHEATS_VALUE_MAX];
 	open_at(1, LIVES);
 	CHECK(ev(PEV_OK) == CUA_TOGGLE && g_u.act.cheat == LIVES && g_u.act.on == 1);
 	apply(CUF_OK);
@@ -185,7 +186,7 @@ static void a_toggles_a_plain_cheat(void)
 /* R38, R39 and the manifest's states: a failed write keeps the cheat and shows the red line. */
 static void a_failed_save_keeps_the_cheat_and_shows_the_red_line(void)
 {
-	char out[CHEATS_LINE_MAX], value[48];
+	char out[CHEATS_LINE_MAX], value[CHEATS_VALUE_MAX];
 	open_at(1, LIVES);
 	CHECK(ev(PEV_OK) == CUA_TOGGLE);
 	apply(CUF_CONFIG);
@@ -251,7 +252,7 @@ static void a_on_a_bad_line_does_nothing(void)
 /* R10, R36: Y asks on a player's cheat, Cancel focused, Delete right; Y elsewhere nothing. */
 static void y_asks_before_deleting_a_players_cheat(void)
 {
-	char q[160];
+	char q[CHEATS_ASK_MAX];
 	open_at(1, MINE);
 	CHECK(ev(PEV_DELETE) == CUA_NONE && g_u.screen == CUS_ASK && g_u.focus == 0);
 	cheats_ui_ask(&g_u, q, sizeof q);
@@ -294,7 +295,7 @@ static void y_asks_before_deleting_a_players_cheat(void)
 /* R37: after Delete the row after it is selected. */
 static void after_delete_the_row_after_is_selected(void)
 {
-	char name[96];
+	char name[CHEATS_NAME_MAX];
 	open_at(1, MINE);
 	ev(PEV_DELETE);
 	ev(PEV_RIGHT);
@@ -303,6 +304,7 @@ static void after_delete_the_row_after_is_selected(void)
 	g_c[MINE] = g_c[TYPO];
 	g_s[MINE] = g_s[TYPO];
 	g_l.n = NCHEATS - 1;
+	cheats_ui_done(&g_u, CUF_OK);
 	cheats_ui_refresh(&g_u, &g_l, g_s, g_u.act.cheat);
 	cheats_ui_row(&g_u, g_u.row, name, sizeof name, NULL, 0, NULL, 0);
 	CHECK(g_u.row == MINE && !strcmp(name, "Typo Code") && cheats_ui_rows(&g_u) == NCHEATS);
@@ -403,7 +405,7 @@ static void the_line_takes_the_first_that_applies(void)
 	g_c[TYPO].bad_line = 0;
 	g_c[TYPO].button = 1;
 	snprintf(g_c[TYPO].note, sizeof(g_c[TYPO].note), "A note");
-	g_u.gs_set = 0;
+	cheats_ui_status(&g_u, 0, g_u.search_open, g_u.matches);
 	select_row(TYPO);
 	CHECK(line(out, NULL) == CUL_SET_GS);
 	/* Can't read line beats Set a GameShark button */
@@ -434,7 +436,7 @@ static void a_button_code_asks_for_a_gameshark_button(void)
 	char out[CHEATS_LINE_MAX];
 	open_at(1, JUMP);
 	CHECK(line(out, NULL) == CUL_NONE); /* gs_set */
-	g_u.gs_set = 0;
+	cheats_ui_status(&g_u, 0, g_u.search_open, g_u.matches);
 	CHECK(line(out, NULL) == CUL_SET_GS && !strcmp(out, "Set a GameShark button: Settings > Controllers > Edit buttons"));
 	ev(PEV_OK);
 	apply(CUF_OK);
@@ -525,7 +527,7 @@ static void added_to_your_codes(void)
 	CHECK(line(out, NULL) != CUL_ADDED);
 	/* Set a GameShark button comes first: a button code made with no button set */
 	g_c[MINE].button = 1;
-	g_u.gs_set = 0;
+	cheats_ui_status(&g_u, 0, g_u.search_open, g_u.matches);
 	cheats_ui_added(&g_u, &g_l, g_s, MINE);
 	CHECK(line(out, NULL) == CUL_SET_GS);
 }
@@ -739,11 +741,28 @@ static void the_picker_holds_140_variants(void)
 		CHECK(v->row >= v->top && v->row < v->top + CHEATS_SHOWN);
 	}
 	CHECK(v->row == CHEATS_VARIANTS_MAX);
-	CHECK(ev(PEV_OK) == CUA_VARIANT && g_u.act.var == CHEATS_VARIANTS_MAX - 1);
 	for (int i = 0; i < 200; i++) {
 		ev(PEV_UP);
-		CHECK(g_u.screen != CUS_VARIANT || (v->row >= v->top && v->row < v->top + CHEATS_SHOWN));
+		CHECK(g_u.screen == CUS_VARIANT && v->row >= v->top && v->row < v->top + CHEATS_SHOWN);
 	}
+	CHECK(v->row == 0 && v->top == 0);
+	for (int i = 0; i < CHEATS_VARIANTS_MAX; i++)
+		ev(PEV_DOWN);
+	CHECK(ev(PEV_OK) == CUA_VARIANT && g_u.act.var == CHEATS_VARIANTS_MAX - 1);
+	/* a saved variant past what the picker shows (a stale config/ entry): its name in the list, no ring */
+	char value[CHEATS_VALUE_MAX];
+	g_s[LAPS].var = CHEATS_VARIANTS_MAX + 2;
+	cheats_ui_row(&g_u, LAPS, NULL, 0, NULL, 0, value, sizeof value);
+	CHECK(!strcmp(value, "Level 143"));
+	ev(PEV_OK);
+	for (int i = 0; i < v->count; i++)
+		CHECK(!variant_ring(v, i));
+	/* variant_name of a cheat that is not in the list: "" */
+	variant_ui bad = *v;
+	bad.cheat = NCHEATS + 3;
+	CHECK(!strcmp(variant_name(&bad, 1), "") && !strcmp(variant_title(&bad), ""));
+	bad.cheat = -1;
+	CHECK(!strcmp(variant_name(&bad, 1), ""));
 }
 
 /* R4: rows at least 62 px tall; a tap selects, a tap on the selected row is A. */
@@ -796,7 +815,7 @@ static void never_two_lines(void)
 			for (int fail = 0; fail < 4; fail++)
 				for (int row = 0; row < NCHEATS + paused; row++) {
 					open_at(paused, row);
-					g_u.gs_set = gs;
+					cheats_ui_status(&g_u, gs, g_u.search_open, g_u.matches);
 					g_u.resumes = 1;
 					for (int i = 0; i < NCHEATS; i++)
 						snprintf(g_c[i].note, sizeof(g_c[i].note), "Note %d", i);
@@ -806,11 +825,64 @@ static void never_two_lines(void)
 						ev(PEV_OK);
 					if (a == CUA_TOGGLE || g_u.act_kind)
 						apply(fail);
-					int kinds = 0, k = line(out, NULL);
-					kinds += k != CUL_NONE;
-					CHECK(kinds <= 1 && !strchr(out, '\n'));
+					const int k = line(out, NULL);
+					CHECK(!strchr(out, '\n') && (k == CUL_NONE) == !out[0]);
 					CHECK((k == CUL_RED) == (fail != CUF_OK && a != CUA_NONE && a != CUA_FIND));
 				}
+}
+
+/* A touch begun on one screen is not a tap on the next (probe: finger down on
+ * a row, A, B, lift reopened the picker). */
+static void a_touch_does_not_cross_screens(void)
+{
+	open_at(1, LAPS);
+	cheats_ui_event(&g_u, PEV_TOUCH_DOWN, LAPS);
+	ev(PEV_OK);
+	CHECK(g_u.screen == CUS_VARIANT);
+	ev(PEV_BACK);
+	CHECK(cheats_ui_event(&g_u, PEV_TOUCH_UP, LAPS) == CUA_NONE && g_u.screen == CUS_LIST);
+	/* down in the picker, B, up on the list: nothing */
+	ev(PEV_OK);
+	cheats_ui_event(&g_u, PEV_TOUCH_DOWN, 1);
+	ev(PEV_BACK);
+	CHECK(cheats_ui_event(&g_u, PEV_TOUCH_UP, 1) == CUA_NONE && g_u.row == LAPS && g_u.screen == CUS_LIST);
+	/* down on the confirm's Delete, B, Y, up on it: still asking, Cancel focused */
+	open_at(1, MINE);
+	ev(PEV_DELETE);
+	ev(PEV_RIGHT);
+	cheats_ui_event(&g_u, PEV_TOUCH_DOWN, 1);
+	ev(PEV_BACK);
+	ev(PEV_DELETE);
+	CHECK(cheats_ui_event(&g_u, PEV_TOUCH_UP, 1) == CUA_NONE && g_u.screen == CUS_ASK && g_u.focus == 0);
+}
+
+/* A refresh keeps the list where it was, scrolled only as far as the selection needs. */
+static void a_refresh_keeps_the_list_where_it_was(void)
+{
+	open_at(1, -1);
+	select_row(MINE);
+	CHECK(g_u.top == 1);
+	cheats_ui_refresh(&g_u, &g_l, g_s, MINE);
+	CHECK(g_u.row == MINE && g_u.top == 1);
+	g_l.n = 2; /* shorter: top clamped */
+	cheats_ui_refresh(&g_u, &g_l, g_s, 1);
+	CHECK(g_u.row == 1 && g_u.top == 0);
+}
+
+/* cheats_ui_status: what the caller learns while the page is up. */
+static void the_status_follows_the_caller(void)
+{
+	char out[CHEATS_LINE_MAX], value[CHEATS_VALUE_MAX];
+	open_at(1, JUMP);
+	cheats_ui_status(&g_u, 0, 0, 0);
+	CHECK(line(out, NULL) == CUL_SET_GS);
+	cheats_ui_status(&g_u, 1, 1, 12);
+	CHECK(line(out, NULL) == CUL_NONE);
+	cheats_ui_row(&g_u, NCHEATS, NULL, 0, NULL, 0, value, sizeof value);
+	CHECK(!strcmp(value, "12 matches"));
+	open_at(0, JUMP); /* no search outside a game */
+	cheats_ui_status(&g_u, 1, 1, 12);
+	CHECK(!g_u.search_open);
 }
 
 int main(void)
@@ -842,6 +914,9 @@ int main(void)
 	RUN(the_picker_holds_140_variants);
 	RUN(a_tap_selects_and_a_second_tap_acts);
 	RUN(never_two_lines);
+	RUN(a_touch_does_not_cross_screens);
+	RUN(a_refresh_keeps_the_list_where_it_was);
+	RUN(the_status_follows_the_caller);
 	printf("%d of %d failed\n", g_failed, g_run);
 	return g_failed != 0;
 }

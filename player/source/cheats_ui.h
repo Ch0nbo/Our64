@@ -18,14 +18,15 @@
  *   player's file and reads the list again (a later cheat of the same name
  *   loses its " (2)": the caller moves its on/off entry), then
  *   cheats_ui_refresh(c, list, state, c->act.cheat): the row after the
- *   deleted one sits at that index and is selected. A failed write:
- *   cheats_ui_done(c, CUF_CODES), the row stays.
+ *   deleted one sits at that index and is selected. Always cheats_ui_done
+ *   first (CUF_OK, or CUF_CODES when the write failed and the row stays),
+ *   then any refresh: a refresh clears the action's line.
  * - Make a code (Task 10) saved a new cheat: the caller reads the list again
  *   and calls cheats_ui_added with its row ("Added to your codes").
  * - The row last used for this game this session is the caller's to keep
  *   (c->row when the page closes) and to pass back at the next open.
  * - gs_set, search_open and matches may change while the page is up (a
- *   controller connected): the caller sets the fields.
+ *   controller connected): the caller passes them with cheats_ui_status.
  *
  * Rows: the cheats in list order (bundled, then the player's), then
  * "Find a new code..." only when paused (opened in a game). Up/down wrap.
@@ -38,7 +39,8 @@
  * stays ..." or "Added to your codes"; the cheat's note; on the last row the
  * path of the player's file. The red line and the lines an action made
  * belong to the row they were made on: they go when the selection moves, and
- * at the next A.
+ * at the next A. A saved variant past the picker's rows (a stale config/
+ * entry) reads by its name in the list and has no ring in the picker.
  *
  * The variant picker (cheats_ui.screen CUS_VARIANT) is its own list here, not
  * setup.h's choice_ui: up to CHEATS_VARIANTS_MAX variants and Off, more than
@@ -61,6 +63,10 @@ extern "C" {
 
 #define CHEATS_SHOWN 4           /* rows on screen at once, the cheats' and the picker's */
 #define CHEATS_VARIANTS_MAX 140  /* a picker shows Off and at most this many variants */
+#define CHEATS_NAME_MAX 96       /* cheats_ui_row's name: cheat.name's size */
+#define CHEATS_TAG_MAX 40        /* its tag: "(GameShark button) (at game start)" and the NUL */
+#define CHEATS_VALUE_MAX 48      /* its value: a variant's name (cheat_variant.name) or "4,294,967,295 matches" */
+#define CHEATS_ASK_MAX 104       /* cheats_ui_ask's out: "Delete ", a 95-byte name, "?" and the NUL */
 #define CHEATS_LINE_MAX 512      /* cheats_ui_line's out: the longer lead (37), a full dir (191), a 255-byte file name and ".txt": 487 and the NUL */
 
 enum { CUS_LIST, CUS_ASK, CUS_VARIANT };
@@ -114,8 +120,8 @@ typedef struct {
 	int act_kind;            /* CUA_ waiting for cheats_ui_done, CUA_NONE */
 	int was_on, was_var;     /* that cheat before the action */
 	int fail;                /* CUF_ of the red line, CUF_OK none */
-	int said;                /* CUL_RESET, CUL_STAYS or CUL_ADDED: a line an action made, CUL_NONE */
-	int said_row;            /* the row the red line or said belongs to */
+	int said;                /* CUL_RESET, CUL_STAYS or CUL_ADDED: a line an action made, CUL_NONE;
+	                          * it and fail are the selected row's: any change of row clears both */
 	variant_ui pick;
 } cheats_ui;
 
@@ -126,12 +132,15 @@ void cheats_ui_open(cheats_ui *c, const cheats_ui_from *f);
 void cheats_ui_refresh(cheats_ui *c, const cheat_list *list, const cheat_state *state, int select_row);
 /* Make a code saved a cheat at row: refresh, that row selected, "Added to your codes". */
 void cheats_ui_added(cheats_ui *c, const cheat_list *list, const cheat_state *state, int row);
+/* What the caller learns while the page is up (a controller connected, a
+ * search step): gs_set, search_open (kept only when paused) and its matches. */
+void cheats_ui_status(cheats_ui *c, int gs_set, int search_open, uint32_t matches);
 int  cheats_ui_rows(const cheats_ui *c);
 int  cheats_ui_find_row(const cheats_ui *c);   /* Find a new code...'s row, -1 when not paused */
 /* target: for touches, cheats_ui_hit at the touch, -1 none. A tap selects; a
  * tap on the selected row is A (on release, on the same row). */
 int  cheats_ui_event(cheats_ui *c, int event, int target);
-/* After CUA_TOGGLE, CUA_VARIANT or a failed CUA_DELETE: fail CUF_. */
+/* After CUA_TOGGLE, CUA_VARIANT or CUA_DELETE: fail CUF_; before any refresh. */
 void cheats_ui_done(cheats_ui *c, int fail);
 
 /* ---- words ---- */
@@ -139,7 +148,8 @@ void cheats_ui_done(cheats_ui *c, int fail);
 const char *cheats_ui_warning(void);     /* the line under the headline, in every state */
 /* Row row: its name ("No Damage: Player 1", "Find a new code..."), its tag
  * ("(GameShark button)", "(at game start)", "" none) and its value at the
- * right ("On", "Off", "5 Laps", "2,314 matches", ""). Any out may be NULL. */
+ * right ("On", "Off", "5 Laps", "2,314 matches", ""). Any out may be NULL;
+ * CHEATS_NAME_MAX, CHEATS_TAG_MAX and CHEATS_VALUE_MAX bytes hold them whole. */
 void cheats_ui_row(const cheats_ui *c, int row, char *name, unsigned name_size, char *tag, unsigned tag_size,
                    char *value, unsigned value_size);
 /* The line under the list for the selected row: its CUL_ kind (CUL_RED is
@@ -150,7 +160,7 @@ void cheats_ui_row(const cheats_ui *c, int row, char *name, unsigned name_size, 
 int  cheats_ui_line(const cheats_ui *c, char *out, unsigned size, int *wrap_at);
 /* "2,314 matches", "1 match", "No matches". */
 void cheats_ui_matches(char *out, unsigned size, uint32_t matches);
-/* The confirm's question, "Delete Moon Jump?"; its buttons are Cancel and "Delete". */
+/* The confirm's question, "Delete Moon Jump?" (CHEATS_ASK_MAX bytes hold it); its buttons are Cancel and "Delete". */
 void cheats_ui_ask(const cheats_ui *c, char *out, unsigned size);
 #define CHEATS_DELETE_BUTTON "Delete"
 

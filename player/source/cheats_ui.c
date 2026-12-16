@@ -53,6 +53,13 @@ static void centre(int row, int count, int *top)
 	scroll(row, count, top);
 }
 
+/* Every change of screen: a touch begun on one is not a tap on the next. */
+static void set_screen(cheats_ui *c, int screen)
+{
+	c->screen = screen;
+	c->touched = c->pick.touched = -1;
+}
+
 static const cheat *cheat_at(const cheats_ui *c, int row)
 {
 	return c->list && row >= 0 && row < c->list->n ? &c->list->c[row] : NULL;
@@ -74,6 +81,13 @@ static int variant_rows(const cheat *ch)
 
 /* ---- the list ---- */
 
+void cheats_ui_status(cheats_ui *c, int gs_set, int search_open, uint32_t matches)
+{
+	c->gs_set = gs_set;
+	c->search_open = c->paused && search_open; /* a search runs only in a game */
+	c->matches = matches;
+}
+
 int cheats_ui_rows(const cheats_ui *c) { return (c->list ? c->list->n : 0) + (c->paused ? 1 : 0); }
 
 int cheats_ui_find_row(const cheats_ui *c) { return c->paused ? (c->list ? c->list->n : 0) : -1; }
@@ -85,16 +99,6 @@ static void forget_lines(cheats_ui *c)
 	c->act_kind = CUA_NONE;
 }
 
-static void select_at(cheats_ui *c, int row)
-{
-	const int rows = cheats_ui_rows(c);
-	if (row >= rows)
-		row = rows - 1;
-	if (row < 0)
-		row = 0;
-	c->row = row;
-	centre(c->row, rows, &c->top);
-}
 
 void cheats_ui_open(cheats_ui *c, const cheats_ui_from *f)
 {
@@ -109,29 +113,34 @@ void cheats_ui_open(cheats_ui *c, const cheats_ui_from *f)
 	c->gs_set = f->gs_set;
 	c->resumes = f->resumes;
 	c->touched = c->pick.touched = -1;
-	c->said_row = -1;
 	/* cheats D8: Find a new code... while a search is open, else the row last used, else the first */
 	int row = c->search_open ? cheats_ui_find_row(c) : f->row;
-	select_at(c, row >= 0 && row < cheats_ui_rows(c) ? row : 0);
+	c->row = row >= 0 && row < cheats_ui_rows(c) ? row : 0;
+	centre(c->row, cheats_ui_rows(c), &c->top); /* opened on it: in view, near the middle */
 }
 
 void cheats_ui_refresh(cheats_ui *c, const cheat_list *list, const cheat_state *state, int select_row)
 {
 	c->list = list;
 	c->state = state;
-	c->screen = CUS_LIST;
+	set_screen(c, CUS_LIST);
 	forget_lines(c);
-	select_at(c, select_row);
+	const int rows = cheats_ui_rows(c);
+	c->row = select_row >= rows ? rows - 1 : select_row;
+	if (c->row < 0)
+		c->row = 0;
+	scroll(c->row, rows, &c->top); /* the list stays where it was, moved only as far as the selection needs */
 }
 
 void cheats_ui_added(cheats_ui *c, const cheat_list *list, const cheat_state *state, int row)
 {
 	cheats_ui_refresh(c, list, state, row);
 	c->said = CUL_ADDED;
-	c->said_row = c->row;
 }
 
-/* The selection moved: the red line and an action's line go (R39). */
+/* The selection moved: the red line and an action's line go (R39). This is
+ * the only rule that ties them to their row: every other change of row
+ * (open, refresh) clears them too, so a line is always the selected row's. */
 static void move_to(cheats_ui *c, int row)
 {
 	if (row != c->row) {
@@ -152,13 +161,14 @@ static void open_picker(cheats_ui *c, int i)
 	v->list = c->list;
 	v->cheat = i;
 	v->count = count;
-	v->touched = -1;
-	v->ring = is_on(c, i) ? saved : 0;            /* an On cheat out of range: no filled ring */
+	/* A saved variant past the picker's rows (a stale config/ entry, or one past
+	 * CHEATS_VARIANTS_MAX) reads by its name in the list but has no ring here. */
+	v->ring = is_on(c, i) ? saved : 0;
 	if (is_on(c, i) && !saved)
 		v->ring = -1;
 	v->row = saved ? saved : 1;                   /* R46: the saved one, else the first variant */
 	centre(v->row, v->count, &v->top);
-	c->screen = CUS_VARIANT;
+	set_screen(c, CUS_VARIANT);
 }
 
 /* An action on cheat i to on/var: the caller writes it, then cheats_ui_done. */
@@ -171,22 +181,29 @@ static int act(cheats_ui *c, int kind, int i, int on, int var)
 	return kind;
 }
 
+/* What A does on the selected row: the legend names it, list_ok does it. */
+enum { A_NOTHING, A_FIND, A_PICK, A_TOGGLE };
+static int a_does(const cheats_ui *c)
+{
+	if (c->row == cheats_ui_find_row(c))
+		return A_FIND;
+	const cheat *ch = cheat_at(c, c->row);
+	if (!ch || ch->bad_line) /* an empty list; cheats D5: a code that can't be read can't be turned on */
+		return A_NOTHING;
+	return has_variants(ch) ? A_PICK : A_TOGGLE;
+}
+
 static int list_ok(cheats_ui *c)
 {
 	c->fail = CUF_OK; /* R39: the red line goes at the next A */
 	c->said = CUL_NONE;
-	if (c->row == cheats_ui_find_row(c))
-		return CUA_FIND;
-	const cheat *ch = cheat_at(c, c->row);
-	if (!ch || ch->bad_line) { /* cheats D5: a code that can't be read can't be turned on */
-		c->refused++;
-		return CUA_NONE;
+	switch (a_does(c)) {
+	case A_FIND: return CUA_FIND;
+	case A_PICK: open_picker(c, c->row); return CUA_NONE;
+	case A_TOGGLE: return act(c, CUA_TOGGLE, c->row, !is_on(c, c->row), 0);
 	}
-	if (has_variants(ch)) {
-		open_picker(c, c->row);
-		return CUA_NONE;
-	}
-	return act(c, CUA_TOGGLE, c->row, !is_on(c, c->row), 0);
+	c->refused++;
+	return CUA_NONE;
 }
 
 static int list_event(cheats_ui *c, int event)
@@ -206,9 +223,8 @@ static int list_event(cheats_ui *c, int event)
 	case PEV_DELETE: {
 		const cheat *ch = cheat_at(c, c->row);
 		if (ch && ch->mine) { /* only the player's own codes can go */
-			c->screen = CUS_ASK;
+			set_screen(c, CUS_ASK);
 			c->focus = 0;
-			c->touched = -1; /* a touch begun on the list is not one on the confirm */
 		}
 		break;
 	}
@@ -221,7 +237,7 @@ static int list_event(cheats_ui *c, int event)
 static int ask_event(cheats_ui *c, int event, int target)
 {
 	if (event == PEV_HOME) {
-		c->screen = CUS_LIST;
+		set_screen(c, CUS_LIST);
 		return CUA_HOME;
 	}
 	/* R4: a tap selects a button, a tap on the selected one acts (pause's own confirm);
@@ -240,7 +256,7 @@ static int ask_event(cheats_ui *c, int event, int target)
 	const int r = exit_ask_event(&c->focus, event, -1);
 	if (r == 0)
 		return CUA_NONE;
-	c->screen = CUS_LIST;
+	set_screen(c, CUS_LIST);
 	if (r < 0)
 		return CUA_NONE;
 	c->fail = CUF_OK;
@@ -275,7 +291,7 @@ static int picker_event(cheats_ui *c, int event, int target)
 		break;
 	}
 	case PEV_OK: {
-		c->screen = CUS_LIST;
+		set_screen(c, CUS_LIST);
 		const int i = v->cheat, on = is_on(c, i), var = c->state ? c->state[i].var : 0;
 		if (v->row == 0) /* Off: for an Off cheat nothing changes and no line shows */
 			return on ? act(c, CUA_VARIANT, i, 0, var) : CUA_NONE;
@@ -283,9 +299,9 @@ static int picker_event(cheats_ui *c, int event, int target)
 			return CUA_NONE;
 		return act(c, CUA_VARIANT, i, 1, v->row - 1);
 	}
-	case PEV_BACK: c->screen = CUS_LIST; break;
+	case PEV_BACK: set_screen(c, CUS_LIST); break;
 	case PEV_HOME: /* as on the list and the confirm: closed, nothing changed */
-		c->screen = CUS_LIST;
+		set_screen(c, CUS_LIST);
 		return CUA_HOME;
 	}
 	return CUA_NONE;
@@ -316,7 +332,6 @@ void cheats_ui_done(cheats_ui *c, int fail)
 	const int kind = c->act_kind;
 	c->act_kind = CUA_NONE;
 	c->said = CUL_NONE;
-	c->said_row = c->row;
 	if (fail != CUF_OK) {
 		c->fail = fail;
 		return;
@@ -400,8 +415,7 @@ int cheats_ui_line(const cheats_ui *c, char *out, unsigned size, int *wrap_at)
 		*wrap_at = 0;
 	if (size)
 		out[0] = 0;
-	const int mine = c->said_row == c->row; /* the red line and an action's line belong to their row */
-	if (c->fail != CUF_OK && mine)
+	if (c->fail != CUF_OK)
 		return say(out, size, CUL_RED,
 		           c->fail == CUF_CODES ? "Couldn't save to the SD card (full, locked or removed?). OUR-0207"
 		           : c->fail == CUF_FULL ? "Too many cheats on: turn some off in other games"
@@ -414,11 +428,11 @@ int cheats_ui_line(const cheats_ui *c, char *out, unsigned size, int *wrap_at)
 	}
 	if (ch && ch->button && !c->gs_set)
 		return say(out, size, CUL_SET_GS, "Set a GameShark button: Settings > Controllers > Edit buttons");
-	if (mine && c->said == CUL_RESET)
+	if (c->said == CUL_RESET)
 		return say(out, size, CUL_RESET, "Takes effect after Reset game");
-	if (mine && c->said == CUL_STAYS)
+	if (c->said == CUL_STAYS)
 		return say(out, size, CUL_STAYS, "What it changed stays until the game changes it back, or Reset game");
-	if (mine && c->said == CUL_ADDED)
+	if (c->said == CUL_ADDED)
 		return say(out, size, CUL_ADDED, "Added to your codes");
 	if (ch && ch->note[0])
 		return say(out, size, CUL_NOTE, ch->note);
@@ -488,9 +502,10 @@ int cheats_ui_legend(const cheats_ui *c, int type, pause_key *keys, int max)
 	if (ch && ch->mine)
 		keys_add(keys, &n, max, wii ? GLYPH_MINUS : GLYPH_Y, "Delete", 0);
 	/* (A) only where A acts: not on an empty list, nor on a code that can't be read */
-	if (c->row == cheats_ui_find_row(c) || has_variants(ch))
+	const int a = a_does(c);
+	if (a == A_FIND || a == A_PICK)
 		keys_add(keys, &n, max, ok, "Choose", 0);
-	else if (ch && !ch->bad_line)
+	else if (a == A_TOGGLE)
 		keys_add(keys, &n, max, ok, is_on(c, c->row) ? "Turn off" : "Turn on", 0);
 	return n;
 }
@@ -506,7 +521,7 @@ const char *variant_name(const variant_ui *v, int row)
 {
 	if (row == 0)
 		return "Off";
-	if (!v->list || row < 0 || row >= v->count)
+	if (!v->list || v->cheat < 0 || v->cheat >= v->list->n || row < 0 || row >= v->count)
 		return "";
 	return v->list->vars[v->list->c[v->cheat].var0 + row - 1].name;
 }
