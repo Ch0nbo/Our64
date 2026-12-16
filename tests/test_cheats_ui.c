@@ -229,6 +229,9 @@ static void a_on_a_cheat_with_variants_opens_the_picker(void)
 	CHECK(ev(PEV_OK) == CUA_NONE && g_u.screen == CUS_VARIANT && g_u.pick.cheat == LAPS);
 	CHECK(!strcmp(variant_title(&g_u.pick), "Laps Of Race"));
 	CHECK(ev(PEV_BACK) == CUA_NONE && g_u.screen == CUS_LIST && g_u.row == LAPS);
+	/* HOME on the picker acts as on the list, the picker closed with nothing changed */
+	ev(PEV_OK);
+	CHECK(ev(PEV_HOME) == CUA_HOME && g_u.screen == CUS_LIST && g_u.row == LAPS && !g_s[LAPS].on);
 }
 
 /* R33, cheats D5: a cheat with a bad line can't be turned on; its line stays. */
@@ -265,7 +268,18 @@ static void y_asks_before_deleting_a_players_cheat(void)
 	int r[4];
 	pause_button_rect(1, r);
 	CHECK(cheats_ui_hit(&g_u, r[0] + 4, r[1] + 4) == 1);
-	CHECK(tap(1) == CUA_DELETE && g_u.act.cheat == MINE);
+	/* R4: the first tap on Delete only selects it; a tap on the selected button acts */
+	g_u.act.cheat = -1;
+	CHECK(tap(1) == CUA_NONE && g_u.screen == CUS_ASK && g_u.focus == 1 && g_u.act.cheat == -1);
+	CHECK(tap(1) == CUA_DELETE && g_u.act.cheat == MINE && g_u.screen == CUS_LIST);
+	/* a tap on the focused Cancel cancels; down on one button, up on the other: nothing */
+	ev(PEV_DELETE);
+	CHECK(tap(0) == CUA_NONE && g_u.screen == CUS_LIST);
+	ev(PEV_DELETE);
+	cheats_ui_event(&g_u, PEV_TOUCH_DOWN, 1);
+	CHECK(cheats_ui_event(&g_u, PEV_TOUCH_UP, 0) == CUA_NONE && g_u.screen == CUS_ASK && g_u.focus == 0);
+	/* HOME on the confirm: closed, CUA_HOME */
+	CHECK(ev(PEV_HOME) == CUA_HOME && g_u.screen == CUS_LIST);
 	/* Y on a bundled cheat, the bad-line one aside, and Find: nothing */
 	for (int row = 0; row <= NCHEATS; row++) {
 		open_at(1, row);
@@ -547,6 +561,18 @@ static void the_last_row_says_where_your_codes_go(void)
 	cheats_ui_open(&g_u, &g_f);
 	CHECK(line(out, &wrap) == CUL_PATH && strstr(out, longname));
 	CHECK(!strcmp(out + strlen(out) - 8, ".z64.txt"));
+	/* the longest: the longer lead, a full folder, a 255-byte file name, all whole */
+	static char dir[192], file[256];
+	memset(dir, 'd', sizeof dir - 2);
+	dir[sizeof dir - 2] = '/';
+	memset(file, 'f', sizeof file - 1);
+	g_f.file = file;
+	g_f.codes_dir = dir;
+	cheats_ui_open(&g_u, &g_f);
+	g_l.n = 0;
+	cheats_ui_refresh(&g_u, &g_l, g_s, 0);
+	CHECK(line(out, &wrap) == CUL_EMPTY && strlen(out) == strlen("No cheats for this game. Your codes: ") + 191 + 255 + 4);
+	CHECK(!strcmp(out + strlen(out) - 4, ".txt"));
 }
 
 static void an_empty_list_says_where_your_codes_go(void)
@@ -632,6 +658,7 @@ static void the_legend_names_what_a_does(void)
 	open_at(1, MINE);
 	ev(PEV_DELETE);
 	CHECK(has_key(INPUT_PRO, GLYPH_B, "Cancel") && !strcmp(ok_label(), "OK"));
+	CHECK(has_key(INPUT_PRO, GLYPH_HOME, "Wii U Menu")); /* HOME acts there, as in pause's confirm */
 	/* the picker: Choose */
 	open_at(1, LAPS);
 	ev(PEV_OK);

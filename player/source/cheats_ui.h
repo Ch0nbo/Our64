@@ -44,7 +44,9 @@
  * setup.h's choice_ui: up to CHEATS_VARIANTS_MAX variants and Off, more than
  * choice_ui's CHOICES_MAX. It does not wrap (as choice_ui). The delete
  * confirm (CUS_ASK) is pause.h's two-button question: exit_ask_event's keys,
- * pause_button_rect's places, exit_ask_legend's legend.
+ * pause_button_rect's places, HOME and exit_ask_legend's legend; a tap
+ * selects a button and a tap on the selected one acts (R4), as pause's own.
+ * HOME closes the picker and the confirm, nothing changed, and is CUA_HOME.
  *
  * Function names are cheats_ui_ and variant_, so none meets cheats.h's
  * cheats_. */
@@ -59,7 +61,7 @@ extern "C" {
 
 #define CHEATS_SHOWN 4           /* rows on screen at once, the cheats' and the picker's */
 #define CHEATS_VARIANTS_MAX 140  /* a picker shows Off and at most this many variants */
-#define CHEATS_LINE_MAX 400      /* cheats_ui_line's out: the path line with a 256-byte file name */
+#define CHEATS_LINE_MAX 512      /* cheats_ui_line's out: the longer lead (37), a full dir (191), a 255-byte file name and ".txt": 487 and the NUL */
 
 enum { CUS_LIST, CUS_ASK, CUS_VARIANT };
 /* What the caller must do. TOGGLE: act.cheat to act.on (a cheat without

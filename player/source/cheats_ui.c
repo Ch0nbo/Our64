@@ -208,6 +208,7 @@ static int list_event(cheats_ui *c, int event)
 		if (ch && ch->mine) { /* only the player's own codes can go */
 			c->screen = CUS_ASK;
 			c->focus = 0;
+			c->touched = -1; /* a touch begun on the list is not one on the confirm */
 		}
 		break;
 	}
@@ -223,7 +224,20 @@ static int ask_event(cheats_ui *c, int event, int target)
 		c->screen = CUS_LIST;
 		return CUA_HOME;
 	}
-	const int r = exit_ask_event(&c->focus, event, target);
+	/* R4: a tap selects a button, a tap on the selected one acts (pause's own confirm);
+	 * exit_ask_event alone would act on the first tap */
+	if (event == PEV_TOUCH_DOWN || event == PEV_TOUCH_UP) {
+		int e = tap(&c->touched, event, target, target == c->focus);
+		if (e == -2) {
+			if (target == 0 || target == 1)
+				c->focus = target;
+			return CUA_NONE;
+		}
+		if (e < 0)
+			return CUA_NONE;
+		event = e;
+	}
+	const int r = exit_ask_event(&c->focus, event, -1);
 	if (r == 0)
 		return CUA_NONE;
 	c->screen = CUS_LIST;
@@ -270,7 +284,9 @@ static int picker_event(cheats_ui *c, int event, int target)
 		return act(c, CUA_VARIANT, i, 1, v->row - 1);
 	}
 	case PEV_BACK: c->screen = CUS_LIST; break;
-	case PEV_HOME: return CUA_HOME;
+	case PEV_HOME: /* as on the list and the confirm: closed, nothing changed */
+		c->screen = CUS_LIST;
+		return CUA_HOME;
 	}
 	return CUA_NONE;
 }
@@ -451,8 +467,11 @@ int cheats_ui_hit(const cheats_ui *c, int x, int y)
 
 int cheats_ui_legend(const cheats_ui *c, int type, pause_key *keys, int max)
 {
-	if (c->screen == CUS_ASK)
-		return exit_ask_legend(type, keys, max);
+	if (c->screen == CUS_ASK) { /* HOME acts there, so it is named, as in pause's confirm */
+		int n = 0;
+		keys_add(keys, &n, max, GLYPH_HOME, "Wii U Menu", 0);
+		return n + exit_ask_legend(type, keys + n, max - n);
+	}
 	const int wii = type == INPUT_WIIMOTE || type == INPUT_NUNCHUK;
 	const int ok = type == INPUT_WIIMOTE ? GLYPH_2 : GLYPH_A, back = type == INPUT_WIIMOTE ? GLYPH_1 : GLYPH_B;
 	int n = 0;
