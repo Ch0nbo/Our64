@@ -14,7 +14,11 @@
  * several discs (OurPS1's .m3u) has a seventh, Change disc, in the second
  * column's fourth place (every other item where it always is); while the
  * panel of what failed takes the room under the items, the items are three
- * columns of three and Change disc heads the third (hci review 2026-10-23). */
+ * columns of three and Change disc heads the third (hci review 2026-10-23).
+ * Now 4 and 4 (Zach's ruling 2026-12-16, cheats D1): Cheats heads the second
+ * column, one press from pause, as cheats are switched mid-play. Our64 never
+ * has a second disc, so Change disc left that grid; with the panel up the
+ * third column is This Game's Settings, Cheats, then Change disc. */
 #ifndef OUR64_PAUSE_H
 #define OUR64_PAUSE_H
 #include <stdint.h>
@@ -27,11 +31,14 @@ extern "C" {
 enum { PAUSE_MENU, PAUSE_SLOTS, PAUSE_ASK };
 /* Two columns of three (Zach, 2026-10-17), the first column first: Resume,
  * Settings, Exit to Our ROMs; then Save state, Load state, Reset game.
- * Change disc only for a game on several discs (pause_ui.discs). */
+ * Change disc only for a game on several discs (pause_ui.discs), and only in
+ * the three-column layout (cheats D1). */
 /* This Game's Settings (2026-11-11): the running game's own settings, the first
  * column's second, above Settings (Zach). Up on a column's first item goes to
- * its last and Down on the last to the first (Zach: seven items now). */
-enum { ITEM_RESUME, ITEM_SETTINGS, ITEM_EXIT, ITEM_SAVE, ITEM_LOAD, ITEM_RESET, ITEM_DISC, ITEM_OPTIONS, ITEMS };
+ * its last and Down on the last to the first (Zach: seven items now).
+ * Cheats (2026-12-16, cheats D1): the second column's first, above Save state;
+ * "Cheats (2 on)" while any is on (pause_ui.cheats_on). */
+enum { ITEM_RESUME, ITEM_SETTINGS, ITEM_EXIT, ITEM_SAVE, ITEM_LOAD, ITEM_RESET, ITEM_DISC, ITEM_OPTIONS, ITEM_CHEATS, ITEMS };
 #define ITEM_ROWS 3 /* items in a column, without Change disc */
 enum { SLOTS_SAVE, SLOTS_LOAD };
 enum { CARD_EMPTY, CARD_FILLED, CARD_DAMAGED, CARD_OTHER_VERSION, CARD_OTHER_GAME };
@@ -59,6 +66,7 @@ typedef struct {
 	int discs, disc;   /* the game's discs (Change disc shows for 2 or more) and the one in, from 0 */
 	int disc_wanted;   /* PACT_DISC: the disc to put in; disc changes only when the engine took it */
 	int failure_shown; /* the panel of what failed is under the items: three columns, no fourth row */
+	int cheats_on;     /* cheats turned on for this game: Cheats reads "Cheats (2 on)" */
 	pause_card cards[CARDS];
 	char line[160];    /* save-slots: what the last action did ("Saved to Slot 2") */
 	char failed_title[64], failed_body[320]; /* ASK_FAILED */
@@ -71,7 +79,8 @@ enum { PEV_UP, PEV_DOWN, PEV_LEFT, PEV_RIGHT, PEV_OK, PEV_BACK, PEV_DELETE, PEV_
 /* What the caller must do; the card is p->card (PACT_SAVE) or p->ask_card. */
 enum { PACT_NONE, PACT_RESUME, PACT_SAVE, PACT_OVERWRITE, PACT_LOAD, PACT_DELETE, PACT_RESET,
        PACT_EXIT_ROMS, PACT_EXIT_WIIU, PACT_SETTINGS, PACT_OPTIONS,
-       PACT_DISC /* put in p->disc_wanted; the caller sets p->disc once the engine took it */ };
+       PACT_DISC, /* put in p->disc_wanted; the caller sets p->disc once the engine took it */
+       PACT_CHEATS /* open the Cheats page */ };
 /* target: for touches, pause_hit at the touch, -1 for none. A tap selects;
  * a tap on the selected thing acts as A. A touch counts only when it goes
  * down and comes up on the same thing. */

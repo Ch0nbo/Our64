@@ -11,7 +11,7 @@
 
 /* ---- layout ---- */
 
-/* Six items in two columns of three under the header (Zach, 2026-10-17). */
+/* Items in two columns under the header (Zach, 2026-10-17), now 4 and 4 (cheats D1). */
 #define ITEM_X 40
 #define ITEM_Y 136
 #define ITEM_W 381
@@ -36,17 +36,20 @@ int pause_item_shown(const pause_ui *p, int item)
 	return item >= 0 && item < ITEMS && (item != ITEM_DISC || p->discs > 1);
 }
 
-/* The grid: each column's items top to bottom. Change disc is the second
- * column's fourth, or, while what failed takes the fourth row's room, the
- * third column's first. */
+/* The grid: each column's items top to bottom, 4 and 4. Cheats heads the
+ * second column, beside Resume: cheats are switched mid-play, so one press
+ * from pause (Zach's ruling 2026-12-16, cheats D1). Our64 never has a second
+ * disc, so Change disc has no place in it. */
 #define COLUMNS 3
 static const int g_columns[COLUMNS][4] = { { ITEM_RESUME, ITEM_OPTIONS, ITEM_SETTINGS, ITEM_EXIT },
-                                           { ITEM_SAVE, ITEM_LOAD, ITEM_RESET, ITEM_DISC },
+                                           { ITEM_CHEATS, ITEM_SAVE, ITEM_LOAD, ITEM_RESET },
                                            { -1, -1, -1, -1 } };
-/* This Game's Settings is a fourth row too: with the panel up it heads the third column, Change disc under it. */
+/* While what failed takes the fourth row's room: three columns of three, the
+ * fourth rows (This Game's Settings, Cheats) heading the third column in
+ * their columns' order, Change disc (several discs only) under them (cheats D1). */
 static const int g_columns_failed[COLUMNS][4] = { { ITEM_RESUME, ITEM_SETTINGS, ITEM_EXIT, -1 },
                                                   { ITEM_SAVE, ITEM_LOAD, ITEM_RESET, -1 },
-                                                  { ITEM_OPTIONS, ITEM_DISC, -1, -1 } };
+                                                  { ITEM_OPTIONS, ITEM_CHEATS, ITEM_DISC, -1 } };
 static const int (*columns(const pause_ui *p))[4]
 {
 	return p->failure_shown ? g_columns_failed : g_columns;
@@ -305,6 +308,7 @@ static int menu_event(pause_ui *p, int event)
 		case ITEM_EXIT: return PACT_EXIT_ROMS;
 		case ITEM_SETTINGS: return PACT_SETTINGS;
 		case ITEM_OPTIONS: return PACT_OPTIONS;
+		case ITEM_CHEATS: return PACT_CHEATS;
 		case ITEM_SAVE: open_slots(p, SLOTS_SAVE); break;
 		case ITEM_LOAD: open_slots(p, SLOTS_LOAD); break;
 		case ITEM_RESET: ask(p, ASK_RESET, -1); break;
@@ -452,7 +456,7 @@ int pause_events(int type, uint32_t pressed, int *out, int max)
 /* ---- words ---- */
 
 static const char *const g_item[ITEMS] = { "Resume", "Settings", "Exit to Our ROMs", "Save state", "Load state",
-                                           "Reset game", "Change disc", "This Game's Settings" };
+                                           "Reset game", "Change disc", "This Game's Settings", "Cheats" };
 
 const char *pause_item_name(const pause_ui *p, int item)
 {
@@ -461,6 +465,11 @@ const char *pause_item_name(const pause_ui *p, int item)
 	if (item == ITEM_DISC) { /* the disc in now; A puts the next one in */
 		static char name[48];
 		snprintf(name, sizeof(name), "Change disc (disc %d in)", p->disc + 1);
+		return name;
+	}
+	if (item == ITEM_CHEATS && p->cheats_on > 0) { /* running cheats in its name, so the game is not blamed */
+		static char name[32];
+		snprintf(name, sizeof(name), "Cheats (%d on)", p->cheats_on);
 		return name;
 	}
 	return item >= 0 && item < ITEMS ? g_item[item] : "";

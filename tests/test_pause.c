@@ -73,11 +73,12 @@ static void the_menu_opens_on_resume_every_time(void)
 }
 
 /* Two columns of three (Zach, 2026-10-17): Resume, Settings, Exit to Our
- * ROMs; then Save state, Load state, Reset game. */
+ * ROMs; then Save state, Load state, Reset game. Now 4 and 4: This Game's
+ * Settings (2026-11-11) and Cheats (cheats D1, 2026-12-16) head their rows. */
 static void six_items_in_two_columns_of_three(void)
 {
 	open_with(NULL, 0);
-	CHECK(ITEMS == 8 && !pause_item_shown(&g_p, ITEM_DISC)); /* seven shown: Change disc only for several discs */
+	CHECK(ITEMS == 9 && !pause_item_shown(&g_p, ITEM_DISC)); /* eight shown: Change disc only for several discs */
 	ev(PEV_LEFT);
 	CHECK(g_p.item == ITEM_RESUME);
 	ev(PEV_UP);
@@ -92,27 +93,103 @@ static void six_items_in_two_columns_of_three(void)
 	ev(PEV_DOWN);
 	CHECK(g_p.item == ITEM_EXIT);
 	ev(PEV_RIGHT);
-	CHECK(g_p.item == ITEM_RESET); /* the second column's last, it being shorter */
+	CHECK(g_p.item == ITEM_RESET); /* the second column's last, on the same row */
 	ev(PEV_DOWN);
-	CHECK(g_p.item == ITEM_SAVE); /* the second column goes round too */
+	CHECK(g_p.item == ITEM_CHEATS); /* the second column goes round too */
 	ev(PEV_UP);
 	CHECK(g_p.item == ITEM_RESET);
 	go_item(ITEM_OPTIONS);
 	CHECK(ev(PEV_OK) == PACT_OPTIONS);
 	ev(PEV_RIGHT);
-	CHECK(g_p.item == ITEM_LOAD); /* the same row in the other column */
+	CHECK(g_p.item == ITEM_SAVE); /* the same row in the other column */
 	ev(PEV_RIGHT);
-	CHECK(g_p.item == ITEM_LOAD);
-	ev(PEV_UP);
 	CHECK(g_p.item == ITEM_SAVE);
+	ev(PEV_UP);
+	CHECK(g_p.item == ITEM_CHEATS);
 	ev(PEV_LEFT);
 	CHECK(g_p.item == ITEM_RESUME);
-	int a[4], b[4], c[4];
+	int a[4], b[4], c[4], o[4];
 	pause_item_rect(&g_p, ITEM_RESUME, a);
 	pause_item_rect(&g_p, ITEM_SETTINGS, b);
 	pause_item_rect(&g_p, ITEM_SAVE, c);
+	pause_item_rect(&g_p, ITEM_OPTIONS, o);
 	CHECK(a[0] == b[0] && b[1] > a[1]); /* Settings under Resume (This Game's Settings between them) */
-	CHECK(c[1] == a[1] && c[0] > a[0]);  /* Save state beside Resume */
+	CHECK(c[1] == o[1] && c[0] > o[0]);  /* Save state beside This Game's Settings, under Cheats */
+}
+
+/* Cheats heads the second column, the grid 4 and 4 (Zach's ruling
+ * 2026-12-16, cheats D1): Cheats, Save state, Load state, Reset game. */
+static void cheats_heads_the_second_column(void)
+{
+	open_with(NULL, 0);
+	CHECK(g_p.item == ITEM_RESUME); /* HOME opens the menu on Resume, as before */
+	CHECK(pause_item_shown(&g_p, ITEM_CHEATS) && pause_item_enabled(&g_p, ITEM_CHEATS));
+	ev(PEV_RIGHT);
+	CHECK(g_p.item == ITEM_CHEATS); /* beside Resume */
+	go_item(ITEM_OPTIONS);
+	ev(PEV_RIGHT);
+	CHECK(g_p.item == ITEM_SAVE); /* right from This Game's Settings: Save state */
+	ev(PEV_UP);
+	CHECK(g_p.item == ITEM_CHEATS);
+	ev(PEV_UP);
+	CHECK(g_p.item == ITEM_RESET); /* Up on Cheats goes round to Reset game */
+	int a[4], c[4], s[4];
+	pause_item_rect(&g_p, ITEM_RESUME, a);
+	pause_item_rect(&g_p, ITEM_CHEATS, c);
+	pause_item_rect(&g_p, ITEM_SAVE, s);
+	CHECK(c[2] > 0 && c[1] == a[1] && c[0] > a[0]); /* Cheats beside Resume */
+	CHECK(s[0] == c[0] && s[1] > c[1]);              /* Save state under it */
+	CHECK(pause_hit(&g_p, c[0] + 3, c[1] + 3) == ITEM_CHEATS);
+	/* with no save states Cheats still works */
+	pause_open(&g_p, 0);
+	CHECK(pause_item_enabled(&g_p, ITEM_CHEATS) && !strcmp(pause_item_reason(&g_p, ITEM_CHEATS), ""));
+}
+
+/* "Cheats (2 on)", or "Cheats" alone when none is on (ux/flows/cheats, pause-menu). */
+static void cheats_says_how_many_are_on(void)
+{
+	open_with(NULL, 0);
+	const char *n = pause_item_name(&g_p, ITEM_CHEATS);
+	CHECK(n && !strcmp(n, "Cheats"));
+	g_p.cheats_on = 2;
+	n = pause_item_name(&g_p, ITEM_CHEATS);
+	CHECK(n && !strcmp(n, "Cheats (2 on)"));
+}
+
+/* A on Cheats asks the caller to open the Cheats page; a tap on it selects, a second tap opens. */
+static void a_on_cheats_opens_them(void)
+{
+	open_with(NULL, 0);
+	go_item(ITEM_CHEATS);
+	CHECK(g_p.item == ITEM_CHEATS);
+	CHECK(ev(PEV_OK) == PACT_CHEATS && g_p.screen == PAUSE_MENU);
+	pause_open(&g_p, 0); /* save states off: Cheats still opens */
+	CHECK(tap(ITEM_CHEATS) == PACT_NONE && g_p.item == ITEM_CHEATS);
+	CHECK(tap(ITEM_CHEATS) == PACT_CHEATS);
+}
+
+/* The panel of what failed under the items: three columns of three, Cheats
+ * in the third under This Game's Settings (cheats D1). */
+static void with_the_failure_panel_cheats_is_under_this_games_settings(void)
+{
+	open_with(NULL, 0);
+	g_p.failure_shown = 1;
+	int o[4], c[4], f[4];
+	pause_item_rect(&g_p, ITEM_OPTIONS, o);
+	pause_item_rect(&g_p, ITEM_CHEATS, c);
+	pause_failure_rect(f);
+	CHECK(o[2] > 0 && c[2] > 0 && c[0] == o[0] && c[1] > o[1]);
+	CHECK(c[1] + c[3] + 6 <= f[1]); /* above the panel and its selection frame */
+	CHECK(pause_hit(&g_p, c[0] + 3, c[1] + 3) == ITEM_CHEATS);
+	g_p.item = ITEM_LOAD;
+	ev(PEV_RIGHT);
+	CHECK(g_p.item == ITEM_CHEATS); /* the same row, the third column */
+	ev(PEV_UP);
+	CHECK(g_p.item == ITEM_OPTIONS);
+	ev(PEV_UP);
+	CHECK(g_p.item == ITEM_CHEATS); /* the third column goes round: no Change disc in Our64 */
+	CHECK(ev(PEV_OK) == PACT_CHEATS);
+	g_p.failure_shown = 0;
 }
 
 static void b_and_resume_close_the_menu(void)
@@ -428,12 +505,13 @@ static void the_cards_are_centred_in_both_modes(void)
 	}
 }
 
-/* A game on several discs (OurPS1's .m3u): Change disc in the second
- * column's fourth place, every other item where it always is; A asks for the
- * next disc, round to the first, and the item says the disc in only once the
- * engine took it (pause_wiiu.c). One disc: no such item (hidden, not
- * disabled). What failed under the items: three columns, Change disc still
- * there (hci review 2026-10-23, #1, #8). */
+/* A game on several discs (OurPS1's .m3u): A asks for the next disc, round
+ * to the first, and the item says the disc in only once the engine took it
+ * (pause_wiiu.c). One disc: no such item (hidden, not disabled). Our64 never
+ * has a second disc, so the 4-and-4 grid has no place for Change disc
+ * (cheats D1); it stays in the three columns shown while what failed is under
+ * the items, under Cheats, every other item where it always is (hci review
+ * 2026-10-23, #1, #8). */
 static void change_disc_is_there_for_several_discs(void)
 {
 	pause_open(&g_p, 1);
@@ -441,49 +519,73 @@ static void change_disc_is_there_for_several_discs(void)
 	pause_open(&g_p, 1);
 	g_p.discs = 3;
 	g_p.disc = 1;
+	g_p.failure_shown = 1;
 	CHECK(pause_item_shown(&g_p, ITEM_DISC));
 	ev(PEV_DOWN);
 	ev(PEV_DOWN);
-	ev(PEV_DOWN);
-	CHECK(g_p.item == ITEM_EXIT); /* three Downs from Resume: Exit, the first column's fourth */
+	CHECK(g_p.item == ITEM_EXIT); /* two Downs from Resume: Exit, the first column's third */
 	ev(PEV_RIGHT);
-	CHECK(g_p.item == ITEM_DISC); /* beside it, the second column's fourth */
+	CHECK(g_p.item == ITEM_RESET);
+	ev(PEV_RIGHT);
+	CHECK(g_p.item == ITEM_DISC); /* the same row, the third column's third */
 	CHECK(!strcmp(pause_item_name(&g_p, ITEM_DISC), "Change disc (disc 2 in)"));
 	CHECK(ev(PEV_OK) == PACT_DISC && g_p.disc_wanted == 2 && g_p.disc == 1); /* disc changes when the engine took it */
 	g_p.disc = 2;
 	CHECK(ev(PEV_OK) == PACT_DISC && g_p.disc_wanted == 0); /* round to the first */
 	ev(PEV_LEFT);
-	CHECK(g_p.item == ITEM_EXIT); /* the first column's last */
+	CHECK(g_p.item == ITEM_RESET); /* the second column's last */
 	int r[4], e[4];
 	pause_item_rect(&g_p, ITEM_DISC, r);
-	pause_item_rect(&g_p, ITEM_RESET, e);
-	CHECK(r[2] > 0 && r[0] == e[0] && r[1] > e[1]); /* under Reset game */
+	pause_item_rect(&g_p, ITEM_CHEATS, e);
+	CHECK(r[2] > 0 && r[0] == e[0] && r[1] > e[1]); /* under Cheats */
 	CHECK(pause_hit(&g_p, r[0] + 3, r[1] + 3) == ITEM_DISC);
-	/* what failed shows: three columns of three, Change disc heading the third, nothing under the third row */
-	g_p.failure_shown = 1;
+	/* three columns of three, nothing under the third row */
 	int f[4];
 	pause_failure_rect(f);
-	pause_item_rect(&g_p, ITEM_DISC, r);
 	CHECK(r[2] >= 62 && r[1] + r[3] + 6 <= f[1]);
 	for (int i = 0; i < ITEMS; i++) {
 		pause_item_rect(&g_p, i, e);
-		CHECK(e[1] + e[3] + 6 <= f[1]); /* the panel under every item and its selection frame */
+		CHECK(e[2] > 0 && e[1] + e[3] + 6 <= f[1]); /* every item shown, the panel under it and its selection frame */
 	}
 	g_p.item = ITEM_LOAD;
 	ev(PEV_RIGHT);
+	CHECK(g_p.item == ITEM_CHEATS);
+	ev(PEV_DOWN);
 	CHECK(g_p.item == ITEM_DISC);
+	/* the 4-and-4 grid: Change disc is not drawn, hit or reached, even with several discs */
 	g_p.failure_shown = 0;
+	pause_item_rect(&g_p, ITEM_DISC, r);
+	CHECK(r[2] < 0);
+	for (int y = 0; y < 480; y += 4)
+		for (int x = 0; x < 854; x += 4)
+			CHECK(pause_hit(&g_p, x, y) != ITEM_DISC);
+	static const int dirs[] = { PEV_UP, PEV_DOWN, PEV_LEFT, PEV_RIGHT };
+	for (int i = 0; i < ITEMS; i++) {
+		if (i == ITEM_DISC)
+			continue;
+		for (int d = 0; d < 4; d++) {
+			g_p.item = i;
+			ev(dirs[d]);
+			CHECK(g_p.item != ITEM_DISC && g_p.item >= 0);
+		}
+	}
 }
 
 static void targets_are_big_enough_to_touch(void)
 {
 	int r[4];
-	g_p.discs = 2; /* every item shown */
-	g_p.failure_shown = 0;
-	for (int i = 0; i < ITEMS; i++) {
-		pause_item_rect(&g_p, i, r);
-		CHECK(r[2] >= 62 && r[3] >= 62);
+	g_p.discs = 2;
+	for (int layout = 0; layout < 2; layout++) {
+		g_p.failure_shown = layout; /* the 4-and-4 grid, then three columns of three */
+		for (int i = 0; i < ITEMS; i++) {
+			pause_item_rect(&g_p, i, r);
+			if (i == ITEM_DISC && !layout)
+				CHECK(r[2] < 0); /* no place in the 4-and-4 grid (cheats D1) */
+			else
+				CHECK(r[2] >= 62 && r[3] >= 62);
+		}
 	}
+	g_p.failure_shown = 0;
 	g_p.discs = 0;
 	for (int c = 0; c < CARDS; c++) {
 		pause_card_rect(CARDS, c, r);
@@ -758,6 +860,10 @@ int main(void)
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	RUN(the_menu_opens_on_resume_every_time);
 	RUN(six_items_in_two_columns_of_three);
+	RUN(cheats_heads_the_second_column);
+	RUN(cheats_says_how_many_are_on);
+	RUN(a_on_cheats_opens_them);
+	RUN(with_the_failure_panel_cheats_is_under_this_games_settings);
 	RUN(b_and_resume_close_the_menu);
 	RUN(home_asks_before_the_wii_u_menu);
 	RUN(a_disabled_item_says_why);
