@@ -785,6 +785,171 @@ static int has_key(const pause_key *k, int n, int glyph, const char *label)
 	return 0;
 }
 
+/* ---- the GameShark button row (cheats Task 7) ---- */
+
+static void gameshark_row_sits_before_dead_zone(void)
+{
+	char label[64], value[64], q[96];
+	open_pro(NULL, 0);
+	CHECK((int)MAP_GS == (int)N64_INPUTS && MAP_DEAD_ZONE == MAP_GS + 1 && MAP_RANGE == MAP_GS + 2 && MAP_ROWS == MAP_GS + 3);
+	for (int i = 0; i < N64_INPUTS; i++) mev(PEV_DOWN);
+	CHECK(g_m.row == MAP_GS);
+	mapping_row_text(&g_m, MAP_GS, label, sizeof(label), value, sizeof(value));
+	CHECK(!strcmp(label, "GameShark button") && !strcmp(value, "None"));
+	pause_key k[8];
+	int n = mapping_legend(&g_m, INPUT_PRO, k, 8);
+	CHECK(has_key(k, n, GLYPH_A, "Change") && has_key(k, n, GLYPH_Y, "Add") && has_key(k, n, GLYPH_X, "Unmap"));
+	CHECK(mev(MEV_CLEAR) == MACT_NONE && g_m.refused == 1); /* nothing to clear */
+	CHECK(mev(PEV_OK) == MACT_CAPTURE);
+	mapping_capture_text(&g_m, q, sizeof(q));
+	CHECK(!strcmp(q, "Press the button for GameShark button"));
+	mapping_event(&g_m, PEV_HOME, -1, 0);
+	CHECK(mev(MEV_ADD) == MACT_CAPTURE);
+	mapping_capture_text(&g_m, q, sizeof(q));
+	CHECK(!strcmp(q, "Press a button to add to GameShark button"));
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_MINUS))) && g_m.edit.gs == BIT(SRC_MINUS) && g_m.edit.gs_own);
+	CHECK(!g_m.line[0]); /* - pressed nothing else */
+	mapping_row_text(&g_m, MAP_GS, label, sizeof(label), value, sizeof(value));
+	CHECK(!strcmp(value, "-"));
+	CHECK(mapping_can_reset(&g_m));
+	CHECK(written(mev(MEV_CLEAR)) && g_m.edit.gs == 0 && g_m.edit.gs_own);
+	/* the N64 rows keep their place */
+	g_m.row = N64_A;
+	mapping_event(&g_m, PEV_OK, -1, 0);
+	mapping_capture_text(&g_m, q, sizeof(q));
+	CHECK(!strcmp(q, "Press the button for N64 A"));
+}
+
+static void gameshark_capture_takes_the_button_off_n64_inputs(void)
+{
+	open_pro(NULL, 0);
+	g_m.row = MAP_GS;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_ZL))));
+	CHECK(g_m.edit.gs == BIT(SRC_ZL) && g_m.edit.sources[N64_Z] == BIT(SRC_ZR));
+	CHECK(!strcmp(g_m.line, "Moved from Z to GameShark button") && g_m.other_row == N64_Z);
+	/* Change: ZR replaces ZL (no swap: ZL goes free) and Z has none left */
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_ZR))));
+	CHECK(g_m.edit.gs == BIT(SRC_ZR) && g_m.edit.sources[N64_Z] == 0);
+	CHECK(!strcmp(g_m.line, "Unmapped Z"));
+	/* Add never shares here: A leaves N64 A */
+	mev(MEV_ADD);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_A))));
+	CHECK(g_m.edit.gs == (BIT(SRC_ZR) | BIT(SRC_A)) && g_m.edit.sources[N64_A] == 0);
+	CHECK(!strcmp(g_m.line, "Unmapped A"));
+}
+
+static void gameshark_button_captured_on_an_n64_row_leaves_it(void)
+{
+	open_pro(NULL, 0);
+	g_m.row = MAP_GS;
+	mev(PEV_OK);
+	written(mapping_capture(&g_m, BIT(SRC_MINUS) | BIT(SRC_LSTICK_PRESS))); /* the lowest: - */
+	mev(MEV_ADD);
+	written(mapping_capture(&g_m, BIT(SRC_LSTICK_PRESS)));
+	CHECK(g_m.edit.gs == (BIT(SRC_MINUS) | BIT(SRC_LSTICK_PRESS)));
+	g_m.row = N64_L;
+	mev(PEV_OK); /* Change */
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_MINUS))));
+	CHECK(g_m.edit.sources[N64_L] == BIT(SRC_MINUS) && g_m.edit.gs == BIT(SRC_LSTICK_PRESS));
+	CHECK(!strcmp(g_m.line, "Moved from GameShark button to L") && g_m.other_row == MAP_GS);
+	g_m.row = N64_R;
+	mev(MEV_ADD); /* Add: still leaves the GameShark row */
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_LSTICK_PRESS))));
+	CHECK(g_m.edit.sources[N64_R] == (BIT(SRC_R) | BIT(SRC_LSTICK_PRESS)) && g_m.edit.gs == 0);
+	CHECK(!strcmp(g_m.line, "Moved from GameShark button to R"));
+}
+
+static void gameshark_free_buttons_line(void)
+{
+	char out[128];
+	input_map gp;
+	input_default_map(INPUT_GAMEPAD, &gp);
+	mapping_open(&g_m, INPUT_GAMEPAD, &gp, NULL, NULL);
+	mapping_under_line(&g_m, out, sizeof(out));
+	CHECK(!out[0]); /* only on the GameShark row */
+	g_m.row = MAP_GS;
+	mapping_under_line(&g_m, out, sizeof(out));
+	CHECK(!strcmp(out, "Free on this controller: -, Left stick press, Right stick press"));
+	mev(PEV_OK);
+	written(mapping_capture(&g_m, BIT(SRC_MINUS)));
+	mapping_under_line(&g_m, out, sizeof(out));
+	CHECK(!strcmp(out, "Free on this controller: Left stick press, Right stick press"));
+	g_m.row = N64_A;
+	mev(MEV_ADD);
+	written(mapping_capture(&g_m, BIT(SRC_LSTICK_PRESS)));
+	mev(MEV_ADD);
+	written(mapping_capture(&g_m, BIT(SRC_RSTICK_PRESS)));
+	g_m.row = MAP_GS;
+	mapping_under_line(&g_m, out, sizeof(out));
+	CHECK(!strcmp(out, "No free button: set one and it leaves its N64 input"));
+	/* a Wii Remote's defaults use every button it has */
+	input_map wm;
+	input_default_map(INPUT_WIIMOTE, &wm);
+	mapping_open(&g_m, INPUT_WIIMOTE, &wm, NULL, NULL);
+	g_m.row = MAP_GS;
+	mapping_under_line(&g_m, out, sizeof(out));
+	CHECK(!strcmp(out, "No free button: set one and it leaves its N64 input"));
+}
+
+/* D12: a game's profile with no GameShark button of its own uses All games' */
+static void gameshark_profile_uses_the_default_until_it_owns_one(void)
+{
+	char label[64], value[64];
+	input_default_map(INPUT_PRO, &g_all);
+	g_all.gs = BIT(SRC_MINUS);
+	g_all.gs_own = 1;
+	g_prof = g_all;
+	g_prof.sources[N64_CRIGHT] = BIT(SRC_ZR);
+	g_prof.gs = 0; /* stale: the file had no GameShark line */
+	g_prof.gs_own = 0;
+	mapping_open(&g_m, INPUT_PRO, &g_all, &g_prof, "Mario Kart 64");
+	CHECK(g_m.tab == MAP_TAB_GAME && g_m.edit.gs == BIT(SRC_MINUS) && !g_m.edit.gs_own);
+	mapping_row_text(&g_m, MAP_GS, label, sizeof(label), value, sizeof(value));
+	CHECK(!strcmp(value, "-"));
+	/* All games changes it: the profile, not owning one, follows */
+	mev(MEV_TAB);
+	g_m.row = MAP_GS;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_LSTICK_PRESS))) && g_m.all.gs == BIT(SRC_LSTICK_PRESS));
+	mev(MEV_TAB);
+	CHECK(g_m.tab == MAP_TAB_GAME && g_m.edit.gs == BIT(SRC_LSTICK_PRESS) && !g_m.edit.gs_own);
+	/* an unrelated change on the game's tab keeps it not owning one */
+	g_m.row = N64_A;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_X))) && !g_m.profile.gs_own);
+	/* the default's button captured on the game's N64 row: the profile now owns the rest */
+	g_m.row = N64_L;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_LSTICK_PRESS))));
+	CHECK(g_m.profile.gs == 0 && g_m.profile.gs_own == 1 && g_m.all.gs == BIT(SRC_LSTICK_PRESS));
+	CHECK(!strcmp(g_m.line, "Moved from GameShark button to L"));
+	/* owning one: All games' changes no longer reach it */
+	mev(MEV_TAB);
+	g_m.row = MAP_GS;
+	mev(PEV_OK);
+	written(mapping_capture(&g_m, BIT(SRC_RSTICK_PRESS)));
+	mev(MEV_TAB);
+	CHECK(g_m.edit.gs == 0 && g_m.edit.gs_own);
+	/* a profile made on the game's tab does not copy All games' ownership */
+	mapping_open(&g_m, INPUT_PRO, &g_all, NULL, "Mario Kart 64");
+	mev(MEV_TAB);
+	CHECK(g_m.tab == MAP_TAB_GAME && g_m.edit.gs == BIT(SRC_MINUS) && !g_m.edit.gs_own);
+	g_m.row = N64_A;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_X))) && g_m.has_profile && !g_m.profile.gs_own);
+	CHECK(mev(MEV_RESET) == MACT_REMOVE_PROFILE);
+	mapping_profile_removed(&g_m);
+	CHECK(g_m.edit.gs == BIT(SRC_MINUS) && !g_m.edit.gs_own);
+	/* a capture on the profile's GameShark row owns it */
+	open_pro("Mario Kart 64", 1);
+	CHECK(g_m.tab == MAP_TAB_GAME && !g_m.edit.gs_own);
+	g_m.row = MAP_GS;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_MINUS))) && g_m.profile.gs == BIT(SRC_MINUS) && g_m.profile.gs_own);
+}
+
 static void the_legend_follows_the_row_and_the_controller(void)
 {
 	pause_key k[8];
@@ -1322,6 +1487,11 @@ int main(void)
 	RUN(stick_values_step_and_stop);
 	RUN(the_list_scrolls_to_keep_the_selection_shown);
 	RUN(the_legend_follows_the_row_and_the_controller);
+	RUN(gameshark_row_sits_before_dead_zone);
+	RUN(gameshark_capture_takes_the_button_off_n64_inputs);
+	RUN(gameshark_button_captured_on_an_n64_row_leaves_it);
+	RUN(gameshark_free_buttons_line);
+	RUN(gameshark_profile_uses_the_default_until_it_owns_one);
 	RUN(each_controller_has_its_buttons_for_the_actions);
 	RUN(taps_select_a_row_then_change_it_and_switch_tabs_at_once);
 	RUN(games_rows_and_fetch_progress);

@@ -85,8 +85,10 @@ void input_init(void)
 
 static void use_maps(void)
 {
-	for (int t = 0; t < INPUT_TYPES; t++)
+	for (int t = 0; t < INPUT_TYPES; t++) {
 		g_maps[t] = g_profile_types & (1u << t) ? g_profile[t] : g_all[t];
+		input_profile_resolve(&g_maps[t], &g_all[t]); /* a profile with no GameShark line uses All games' (D12) */
+	}
 }
 
 /* game_id NULL: Our ROMs, no game (all-games buttons only). */
@@ -126,6 +128,7 @@ void input_map_get(int type, input_map *m, int *profile)
 {
 	*profile = (g_profile_types >> type) & 1;
 	*m = *profile ? g_profile[type] : g_all[type];
+	input_profile_resolve(m, &g_all[type]);
 }
 
 void input_map_all(int type, input_map *m) { *m = g_all[type]; }

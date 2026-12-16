@@ -1972,7 +1972,7 @@ void draw_mapping(const setup_view & sv)
 		const int label_w = 150;
 		const int ls = fit(label, 22, 15, label_w);
 		text(r[0] + pad, r[1] + 14, label, ls, card_ink(sel, false));
-		const bool none = row < N64_INPUTS && !m.edit.sources[row]; // no button: "None" in gold
+		const bool none = row < N64_INPUTS ? !m.edit.sources[row] : row == MAP_GS && !m.edit.gs; // no button: "None" in gold
 		text(r[0] + r[2] - pad, r[1] + 14, value, fit(value, 22, 14, r[2] - 2 * pad - label_w - 12),
 		     none ? card_accent(sel) : card_ink(sel, false), GUI_TEXT_JUSTIFY_RIGHT);
 	}
@@ -1982,6 +1982,14 @@ void draw_mapping(const setup_view & sv)
 		const int left = tr[0] + tr[2] + 46;
 		text(UI_W - 40, tr[1] + 3, m.line, fit(m.line, 18, 13, UI_W - 40 - left), rgb(T.screen.muted), GUI_TEXT_JUSTIFY_RIGHT);
 	}
+	char under[160]; // the line under the list: the GameShark row's free buttons
+	mapping_under_line(&m, under, sizeof(under));
+	if (under[0]) {
+		int last[4];
+		mapping_row_rect(MAP_SHOWN - 1, last);
+		const int room = last[2] - 8, px = fit(under, 17, 13, room);
+		text(last[0] + 4, last[1] + last[3] + 8, clipped(under, px, room).c_str(), px, rgb(T.screen.muted));
+	}
 	draw_pad(500, 140, m.row < N64_INPUTS ? m.row : -1, m.other_row, m.other_seq);
 	pause_key keys[6];
 	int n = mapping_legend(&m, sv.glyphs, keys, 6);
@@ -1989,8 +1997,7 @@ void draw_mapping(const setup_view & sv)
 		box(0, 0, UI_W, UI_H, DIM);
 		box(177, 130, 500, 220, rgb(T.screen.fill), 16, 3, rgb(T.panel.fill), 12);
 		char q[96];
-		snprintf(q, sizeof(q), m.capture_add ? "Press a button to add to %s" : "Press the button for %s",
-		         input_n64_label(m.row));
+		mapping_capture_text(&m, q, sizeof(q));
 		text(UI_W / 2, 150, q, fit(q, 28, 18, 460), rgb(T.screen.ink), GUI_TEXT_JUSTIFY_CENTER);
 		double left = m.capture_until - now_us() / 1e6;
 		char count[12];

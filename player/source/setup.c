@@ -1882,8 +1882,10 @@ void mapping_open(mapping_ui *m, int type, const input_map *all, const input_map
 	m->type = type;
 	m->all = *all;
 	m->has_profile = profile != NULL;
-	if (profile)
+	if (profile) {
 		m->profile = *profile;
+		input_profile_resolve(&m->profile, &m->all); /* shows the GameShark button it uses (D12) */
+	}
 	m->has_game = game && game[0];
 	snprintf(m->game, sizeof(m->game), "%s", m->has_game ? game : "");
 	/* opens on the buttons in use: the game's profile when it has one */
@@ -1951,15 +1953,25 @@ void mapping_written(mapping_ui *m)
 		m->has_profile = 1; /* the first change on the game's tab makes its profile */
 	} else {
 		m->all = m->edit;
+		if (m->has_profile) /* a profile without its own GameShark button follows All games' */
+			input_profile_resolve(&m->profile, &m->all);
 	}
 	m->can_undo = m->pending == MPEND_RESET;
 	m->pending = MPEND_CHANGE;
 }
 
+/* The game's tab with no profile shows All games' buttons; a profile made
+ * from them owns no GameShark button, so it keeps following All games' (D12). */
+static void game_tab_from_all(mapping_ui *m)
+{
+	m->edit = m->all;
+	m->edit.gs_own = 0;
+}
+
 void mapping_profile_removed(mapping_ui *m)
 {
 	m->has_profile = 0;
-	m->edit = m->all;
+	game_tab_from_all(m);
 	m->can_undo = 1;
 }
 
@@ -1976,7 +1988,10 @@ static void show_tab(mapping_ui *m, int tab)
 	if (!m->has_game || tab == m->tab)
 		return;
 	m->tab = tab;
-	m->edit = tab == MAP_TAB_GAME && m->has_profile ? m->profile : m->all;
+	if (tab == MAP_TAB_GAME && !m->has_profile)
+		game_tab_from_all(m);
+	else
+		m->edit = tab == MAP_TAB_GAME ? m->profile : m->all;
 	m->can_undo = 0;
 	m->line[0] = 0;
 }
@@ -2007,7 +2022,7 @@ static int step_value(mapping_ui *m, int dir)
 
 static int capture(mapping_ui *m, int add, double now)
 {
-	if (m->row >= N64_INPUTS) {
+	if (m->row > MAP_GS) {
 		m->refused++;
 		return MACT_NONE;
 	}
@@ -2082,12 +2097,17 @@ int mapping_event(mapping_ui *m, int event, int target, double now)
 	case PEV_OK: return capture(m, 0, now);
 	case MEV_ADD: return capture(m, 1, now);
 	case MEV_CLEAR:
-		if (m->row >= N64_INPUTS || !m->edit.sources[m->row]) {
+		if (m->row > MAP_GS || !(m->row == MAP_GS ? m->edit.gs : m->edit.sources[m->row])) {
 			m->refused++;
 			return MACT_NONE;
 		}
 		change(m, MPEND_CHANGE);
-		m->edit.sources[m->row] = 0;
+		if (m->row == MAP_GS) {
+			m->edit.gs = 0;
+			m->edit.gs_own = 1;
+		} else {
+			m->edit.sources[m->row] = 0;
+		}
 		return MACT_WRITE;
 	case MEV_RESET: return reset(m);
 	case MEV_TAB:
@@ -2110,12 +2130,35 @@ static const char *short_n64(int n64)
 	return strncmp(s, "N64 ", 4) ? s : s + 4;
 }
 
+/* The GameShark row's capture: the button presses nothing else (cheats C13),
+ * so Add takes it off the N64 inputs as Change does, and Change gives no
+ * input the row's old buttons: they go free. */
+static int capture_gs(mapping_ui *m, uint32_t one)
+{
+	m->edit.gs = m->capture_add ? m->edit.gs | one : one;
+	m->edit.gs_own = 1;
+	for (int r = 0; r < N64_INPUTS; r++)
+		if (m->edit.sources[r] & one) {
+			m->other_row = r;
+			m->other_seq++;
+			m->edit.sources[r] &= ~one;
+			if (!m->edit.sources[r])
+				snprintf(m->line, sizeof(m->line), "Unmapped %s", short_n64(r));
+			else
+				snprintf(m->line, sizeof(m->line), "Moved from %s to GameShark button", short_n64(r));
+		}
+	m->screen = MAP_LIST;
+	return MACT_WRITE;
+}
+
 int mapping_capture(mapping_ui *m, uint32_t pressed)
 {
 	if (m->screen != MAP_CAPTURE || !pressed)
 		return MACT_NONE;
 	uint32_t one = pressed & (~pressed + 1); /* one button: the lowest pressed */
 	change(m, MPEND_CHANGE);
+	if (m->row == MAP_GS)
+		return capture_gs(m, one);
 	const uint32_t old = m->edit.sources[m->row];
 	m->edit.sources[m->row] = m->capture_add ? old | one : one;
 	/* Add shares the button (Zach, 2026-10-31: one button may press several
@@ -2143,6 +2186,14 @@ int mapping_capture(mapping_ui *m, uint32_t pressed)
 			else /* only the button changed hands (Zach, 2026-10-29: "Swapped" was untrue here) */
 				snprintf(m->line, sizeof(m->line), "Moved from %s to %s", short_n64(r), short_n64(m->row));
 		}
+	if (m->edit.gs & one) { /* the GameShark button presses nothing else, by Change or Add; on a
+	                         * game's tab that leaves the profile owning the rest (D12) */
+		m->edit.gs &= ~one;
+		m->edit.gs_own = 1;
+		m->other_row = MAP_GS;
+		m->other_seq++;
+		snprintf(m->line, sizeof(m->line), "Moved from GameShark button to %s", short_n64(m->row));
+	}
 	m->screen = MAP_LIST;
 	return MACT_WRITE;
 }
@@ -2165,6 +2216,10 @@ void mapping_row_text(const mapping_ui *m, int row, char *label, unsigned label_
 		return;
 	}
 	switch (row) {
+	case MAP_GS:
+		snprintf(label, label_size, "GameShark button");
+		input_sources_text(value, value_size, m->edit.gs, m->type);
+		break;
 	case MAP_DEAD_ZONE:
 		snprintf(label, label_size, "Dead zone");
 		snprintf(value, value_size, "%d%%", (int)lroundf(m->edit.dead_zone * 100));
@@ -2174,6 +2229,30 @@ void mapping_row_text(const mapping_ui *m, int row, char *label, unsigned label_
 		snprintf(value, value_size, "%d", m->edit.range);
 		break;
 	}
+}
+
+void mapping_capture_text(const mapping_ui *m, char *out, unsigned size)
+{
+	const char *row = m->row == MAP_GS ? "GameShark button" : input_n64_label(m->row);
+	snprintf(out, size, m->capture_add ? "Press a button to add to %s" : "Press the button for %s", row);
+}
+
+void mapping_under_line(const mapping_ui *m, char *out, unsigned size)
+{
+	out[0] = 0;
+	if (m->row != MAP_GS)
+		return;
+	uint32_t used = m->edit.gs;
+	for (int i = 0; i < N64_INPUTS; i++)
+		used |= m->edit.sources[i];
+	const uint32_t free = input_type_sources(m->type) & ~used;
+	if (!free) {
+		snprintf(out, size, "No free button: set one and it leaves its N64 input");
+		return;
+	}
+	char list[256];
+	input_sources_text(list, sizeof(list), free, m->type);
+	snprintf(out, size, "Free on this controller: %s", list);
 }
 
 /* The headline names the type; the line under it: the last action, else
@@ -2248,10 +2327,11 @@ int mapping_legend(const mapping_ui *m, int type, pause_key *keys, int max)
 		return n;
 	}
 	keys_add(keys, &n, max, back_glyph(type), "Back", 0);
-	if (m->row < N64_INPUTS) {
+	if (m->row <= MAP_GS) {
 		keys_add(keys, &n, max, ok_glyph(type), "Change", 0);
 		keys_add(keys, &n, max, wii ? GLYPH_PLUS : GLYPH_Y, "Add", 0);
-		keys_add(keys, &n, max, wii ? GLYPH_MINUS : GLYPH_X, "Unmap", !m->edit.sources[m->row]);
+		keys_add(keys, &n, max, wii ? GLYPH_MINUS : GLYPH_X, "Unmap",
+		         !(m->row == MAP_GS ? m->edit.gs : m->edit.sources[m->row]));
 	} else {
 		keys_add(keys, &n, max, GLYPH_DPAD, "Change", 0);
 	}

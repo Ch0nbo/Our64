@@ -5,7 +5,9 @@
  * each stick direction as 0..1). A mapping says, for each N64 input, which
  * sources press it: any number, none included. A source presses one input
  * (Zach, 2026-10-17): the defaults keep to that, and Edit buttons moves a
- * button it captures off any other input. */
+ * button it captures off any other input. The GameShark button (cheats,
+ * Zach 2026-12-16) is one more thing a source can press, kept apart from the
+ * N64 inputs the same way: a source in gs presses no N64 input. */
 #ifndef OUR64_INPUT_H
 #define OUR64_INPUT_H
 #include <stdint.h>
@@ -36,6 +38,8 @@ typedef struct {
 	uint32_t sources[N64_INPUTS]; /* bit per SRC_ */
 	float dead_zone;              /* of each stick, 0..1 of its reach */
 	int range;                    /* N64 stick value at full reach */
+	uint32_t gs;                  /* the GameShark button: bit per SRC_, 0 None */
+	int gs_own;                   /* the file had a GameShark line: a game profile without one uses All games' (D12) */
 } input_map;
 
 /* One read of a controller: buttons as SRC_ bits (the Wii Remote's D-pad
@@ -49,9 +53,19 @@ void input_default_map(int type, input_map *m);
 const char *input_type_name(int type);
 /* The N64 controller state, as Not64's BUTTONS.Value: buttons << 16, stick x << 8, stick y. */
 uint32_t input_eval(const input_map *m, const input_raw *r);
+/* The GameShark button held: any source in m->gs pressed, a stick direction
+ * as input_eval presses a digital N64 input with it (past half, after the
+ * dead zone). 0 when gs is None. */
+int input_gs_held(const input_map *m, const input_raw *r);
+/* D12: a game profile with no GameShark line takes All games' button. */
+void input_profile_resolve(input_map *profile, const input_map *all);
+/* The sources a controller type has (bit per SRC_), in SRC_ order. */
+uint32_t input_type_sources(int type);
 
 /* config/controllers.cfg and per-game profiles: plain text, one [section]
- * per controller type, one "N64 input = buttons" line per input. read keeps
+ * per controller type, one "N64 input = buttons" line per input, then
+ * "GameShark = buttons" when the map owns one (gs_own; a section without it
+ * reads as gs_own 0, gs kept). read keeps
  * what the file does not set; it returns the number of lines it could not
  * use (0 when all were good), or -1 when there is no file. */
 int input_config_read(const char *path, input_map maps[INPUT_TYPES]);

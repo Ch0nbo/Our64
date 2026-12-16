@@ -431,7 +431,8 @@ int  order_press(order_ui *o, int id); /* A on controller id; 1 when every contr
 
 /* Edit buttons opens on the button list (test layout 2026-10-29,
  * docs/plans/2026-10-29-stable-release-decisions.md item 2): the 18 N64
- * inputs, then Dead zone and Range. A captures a new button, Y adds one, X
+ * inputs, the GameShark button (cheats, Zach 2026-12-16), then Dead zone
+ * and Range. A captures a new button, Y adds one, X
  * clears; on a Wii Remote or Nunchuk plus adds and minus clears. L or R
  * switches between All games and the paused game's tab. Minus resets the tab
  * shown (All games to Our64's buttons; the game's tab removes its profile)
@@ -439,7 +440,7 @@ int  order_press(order_ui *o, int id); /* A on controller id; 1 when every contr
  * at once: menus read the controllers' own buttons, never the mapping, so no
  * change can lock a player out. The actions are on the legend, not rows in
  * the list (Zach, 2026-10-18). */
-enum { MAP_DEAD_ZONE = N64_INPUTS, MAP_RANGE, MAP_ROWS };
+enum { MAP_GS = N64_INPUTS, MAP_DEAD_ZONE, MAP_RANGE, MAP_ROWS };
 enum { MAP_LIST, MAP_CAPTURE, MAP_FAILED };
 enum { MAP_TAB_ALL, MAP_TAB_GAME };
 /* Edit buttons' own presses, beside pause.h's PEV_ ones (mapping_events) */
@@ -489,6 +490,11 @@ void mapping_profile_removed(mapping_ui *m);
 void mapping_fail(mapping_ui *m, const char *title, const char *body);
 int  mapping_can_reset(const mapping_ui *m);    /* minus does something: a reset, or its undo */
 void mapping_row_text(const mapping_ui *m, int row, char *label, unsigned label_size, char *value, unsigned value_size);
+/* The capture's words: "Press the button for N64 A", "Press a button to add to GameShark button". */
+void mapping_capture_text(const mapping_ui *m, char *out, unsigned size);
+/* The line under the list for the selected row ("" for none): on the
+ * GameShark row, the buttons of this controller no row uses. */
+void mapping_under_line(const mapping_ui *m, char *out, unsigned size);
 void mapping_headline(const mapping_ui *m, char *out, unsigned size, char *sub, unsigned sub_size);
 const char *mapping_tab_name(const mapping_ui *m, int tab);
 void mapping_row_rect(int shown, int r[4]);     /* the shown-th row on screen */
