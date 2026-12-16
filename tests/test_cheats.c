@@ -272,8 +272,37 @@ int main(void)
 	assert(ram[0x1000] == 5 && nchg == 1 && chg[0] == 0x1000);
 	run("A\n80001000 0005\n", CHEATS_VI, 0);
 	assert(ram[0x1000] == 5 && nchg == 0);
-	run("A\n80FF1234 1299\n", CHEATS_VI, 0); /* masked by size - 1; the value's low byte */
+	run("A\n80FF1234 1299\n", CHEATS_VI, 0); /* not below size: dropped, not masked */
+	assert(ram[0x1234] == 0 && nchg == 0);
+	run("A\n80001234 1299\n", CHEATS_VI, 0); /* the value's low byte */
 	assert(ram[0x1234] == 0x99 && nchg == 1 && chg[0] == 0x1234);
+	run("A\n8000FFFF 0001\n8100FFFF 1234\n", CHEATS_VI, 0); /* the last byte; a 16-bit one made even still fits */
+	assert(ram[0xFFFF] == 0x34 && ram[0xFFFE] == 0x12 && nchg == 3);
+	/* 4 MB (no Expansion Pak): an 8 MB address writes nothing, and nothing in low RAM */
+	{
+		uint8_t *big = calloc(1, 0x400000);
+		cheat_list l = {0};
+		cheat_state on = { 1, 0 };
+		cheat_mem m = { big, 0x400000, on_changed, ram };
+		assert(big && cheats_user_parse(&l, "A\n807FCC45 0001\n817FCC46 0001\n803FCC45 0002\n") == 1);
+		nchg = 0;
+		cheats_run(&l, &on, &m, CHEATS_VI, 0);
+		assert(big[0x3FCC45] == 2 && big[0x3FCC47] == 0 && nchg == 1 && chg[0] == 0x3FCC45);
+		cheats_free(&l);
+		free(big);
+	}
+	/* a size of 0, or not a power of two: nothing runs */
+	{
+		cheat_list l = {0};
+		cheat_state on = { 1, 0 };
+		cheat_mem m0 = { ram, 0, on_changed, ram }, m3 = { ram, 0x3000, on_changed, ram };
+		assert(cheats_user_parse(&l, "A\n80000010 0001\n") == 1);
+		nchg = 0;
+		cheats_run(&l, &on, &m0, CHEATS_VI, 0);
+		cheats_run(&l, &on, &m3, CHEATS_VI, 0);
+		assert(ram[0x10] == 0 && nchg == 0);
+		cheats_free(&l);
+	}
 	/* 81 writes two bytes, high first; a high byte that already matches is not reported */
 	run("A\n81002000 1234\n", CHEATS_VI, 0);
 	assert(ram[0x2000] == 0x12 && ram[0x2001] == 0x34 && nchg == 2 && chg[0] == 0x2000 && chg[1] == 0x2001);
@@ -297,6 +326,15 @@ int main(void)
 	/* two cheats on one byte: list order, the later wins; an off cheat does nothing */
 	run("A\n80003200 0001\nB\n80003200 0002\n", CHEATS_VI, 0);
 	assert(ram[0x3200] == 2 && nchg == 2);
+	/* two cheats on one byte report it every pass (each write that changes it) */
+	{
+		cheat_list l = {0};
+		assert(cheats_user_parse(&l, "A\n80002000 0001\nB\n80002000 0002\n") == 2);
+		run_list(&l, 0, CHEATS_VI, 0);
+		run_list(&l, 0, CHEATS_VI, 0);
+		assert(ram[0x2000] == 2 && nchg == 2 && chg[0] == 0x2000 && chg[1] == 0x2000);
+		cheats_free(&l);
+	}
 	{
 		cheat_list l = {0};
 		cheat_state st[2] = { { 0, 0 }, { 1, 0 } };
@@ -336,6 +374,11 @@ int main(void)
 	assert(ram[0x4030] == 0 && ram[0x4031] == 1);
 	run("A\nD0004000 0020\n", CHEATS_VI, 0);
 	assert(nchg == 0);
+	/* a conditional past the end is false (even D2); a conditional at the boot pass skips nothing */
+	run("A\nD0010000 0000\n80004033 0001\nD2010000 0001\n80004034 0001\n", CHEATS_VI, 0);
+	assert(ram[0x4033] == 0 && ram[0x4034] == 0 && nchg == 0);
+	run("A\nD0004000 0099\nF0004035 0001\n", CHEATS_BOOT, 0);
+	assert(ram[0x4035] == 1);
 	/* a false conditional skips an ignored code like any other */
 	run("A\nD0004000 0021\nDE000000 0000\n80004032 0001\n", CHEATS_VI, 0);
 	assert(ram[0x4032] == 1);
@@ -356,9 +399,14 @@ int main(void)
 	assert(rd16(0x6000) == 0xFFFF && rd16(0x6004) == 0 && nchg == 2);
 	run("A\n50000201 0002\n800060F0 00FF\n", CHEATS_VI, 0);
 	assert(ram[0x60F0] == 0xFF && ram[0x60F1] == 0x01);
-	/* each repeated address is masked */
+	/* a repeater running past the end stops writing there: no wrap to low RAM */
 	run("A\n50000280 0000\n8000FFC0 0001\n", CHEATS_VI, 0);
-	assert(ram[0xFFC0] == 1 && ram[0x0040] == 1 && nchg == 2);
+	assert(ram[0xFFC0] == 1 && ram[0x0040] == 0 && nchg == 1);
+	/* a count of 00 writes nothing (the code after runs); a repeater before a repeater takes it, no effect */
+	run("A\n50000002 0001\n80007100 0001\n80007101 0001\n", CHEATS_VI, 0);
+	assert(ram[0x7100] == 0 && ram[0x7101] == 1 && nchg == 1);
+	run("A\n50000202 0001\n50000202 0001\n80007200 0001\n", CHEATS_VI, 0);
+	assert(ram[0x7200] == 1 && ram[0x7202] == 0 && nchg == 1);
 	/* a repeater as the last code does nothing; one before a D0 takes it, and the code after runs */
 	run("A\n80007001 0003\n50000202 0001\n", CHEATS_VI, 0);
 	assert(ram[0x7001] == 3 && nchg == 1);

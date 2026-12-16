@@ -56,19 +56,23 @@ void cheats_free(cheat_list *l);
 typedef struct { int on; int var; } cheat_state;           /* s[i] for l->c[i]; var: index into its variants */
 typedef struct {
 	uint8_t *mem; uint32_t size;                           /* RDRAM in N64 byte order (big-endian); size a power of two */
-	void (*changed)(uint32_t phys, void *ctx); void *ctx;  /* a byte at phys got a new value; may be NULL */
+	void (*changed)(uint32_t phys, void *ctx); void *ctx;  /* a write changed the byte at phys; may be NULL */
 } cheat_mem;
 enum { CHEATS_VI, CHEATS_BOOT };
 /* One pass over every cheat that is on and has no bad_line, in list order,
- * its codes in order. A byte is written only when its value differs, and each
- * byte that changes is reported through changed (once). Addresses are masked
- * by size - 1 (each repeated one too), a 16-bit one then made even (high byte
- * first). 8-bit codes use the value's low byte.
+ * its codes in order. Nothing runs when size is 0 or not a power of two. A
+ * byte is written only when its value differs, and reported through changed
+ * each time a write in this pass changes it; two cheats on one byte report it
+ * every pass. An address (each repeated one too) is used as it is: a 16-bit
+ * one is made even (high byte first), and one whose bytes are not all below
+ * size is dropped, not wrapped (RDRAM without the Expansion Pak ignores writes
+ * past 4 MB). 8-bit codes use the value's low byte.
  * - W8/W16 write; BTN8/16 write only when gs_held; BOOT8/16 write only at
  *   CHEATS_BOOT; every other type runs only at CHEATS_VI.
  * - IF8/16 EQ/NE compare; when false, the next code is skipped (a REPEAT and
- *   the code it repeats count as one). A conditional as the last code does
- *   nothing.
+ *   the code it repeats count as one). One whose address is not below size is
+ *   false, EQ or NE. A conditional as the last code does nothing; at
+ *   CHEATS_BOOT a conditional skips nothing.
  * - REPEAT 5000AACC VVVV applies the next code AA times, its address + CC and
  *   its value + VVVV each time (wrapping in 8 or 16 bits), by that code's own
  *   type (W, BTN, BOOT as above); any other next code (IF, REPEAT, IGNORED) is

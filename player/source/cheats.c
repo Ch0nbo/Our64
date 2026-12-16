@@ -315,24 +315,50 @@ static void put8(const cheat_mem *m, uint32_t a, uint8_t v)
 		m->changed(a, m->ctx);
 }
 
-/* a write code (W, BTN, BOOT) at addr with value, when this pass runs it */
-static void write_code(const cheat_mem *m, int type, uint32_t addr, uint16_t value, int when, int gs_held)
+/* a write code (W, BTN, BOOT) runs at this pass */
+static int write_runs(int type, int when, int gs_held)
 {
-	int w16;
 	switch (type) {
-	case CT_W8: case CT_W16: if (when != CHEATS_VI) return; break;
-	case CT_BTN8: case CT_BTN16: if (when != CHEATS_VI || !gs_held) return; break;
-	case CT_BOOT8: case CT_BOOT16: if (when != CHEATS_BOOT) return; break;
-	default: return;
+	case CT_W8: case CT_W16: return when == CHEATS_VI;
+	case CT_BTN8: case CT_BTN16: return when == CHEATS_VI && gs_held;
+	case CT_BOOT8: case CT_BOOT16: return when == CHEATS_BOOT;
 	}
-	w16 = type == CT_W16 || type == CT_BTN16 || type == CT_BOOT16;
-	addr &= m->size - 1;
-	if (w16) {
+	return 0;
+}
+
+/* the address of an 8- or 16-bit access (16: made even), or -1 when it does not fit below size */
+static int64_t place(const cheat_mem *m, uint32_t addr, int w16)
+{
+	if (w16)
 		addr &= ~(uint32_t)1;
-		put8(m, addr, (uint8_t)(value >> 8));
-		put8(m, addr + 1, (uint8_t)value);
+	if (addr >= m->size || m->size - addr < (uint32_t)(w16 ? 2 : 1))
+		return -1;
+	return addr;
+}
+
+/* a write code that runs at this pass (write_runs) at addr with value */
+static void write_code(const cheat_mem *m, int type, uint32_t addr, uint16_t value)
+{
+	int w16 = type == CT_W16 || type == CT_BTN16 || type == CT_BOOT16;
+	int64_t a = place(m, addr, w16);
+	if (a < 0)
+		return;
+	if (w16) {
+		put8(m, (uint32_t)a, (uint8_t)(value >> 8));
+		put8(m, (uint32_t)a + 1, (uint8_t)value);
 	} else
-		put8(m, addr, (uint8_t)value);
+		put8(m, (uint32_t)a, (uint8_t)value);
+}
+
+/* a conditional's test; false when its address does not fit below size */
+static int cond_true(const cheat_mem *m, const cheat_code *k)
+{
+	int w16 = k->type == CT_IF16_EQ || k->type == CT_IF16_NE;
+	int64_t a = place(m, k->addr, w16);
+	if (a < 0)
+		return 0;
+	int eq = w16 ? (uint16_t)(m->mem[a] << 8 | m->mem[a + 1]) == k->value : m->mem[a] == (uint8_t)k->value;
+	return (k->type == CT_IF8_EQ || k->type == CT_IF16_EQ) ? eq : !eq;
 }
 
 /* the value of code k of cheat c at variant var; 0 when it has none (a ???? with no usable variant) */
@@ -356,6 +382,8 @@ static int code_span(const cheat_code *k, const cheat_code *end)
 
 void cheats_run(const cheat_list *l, const cheat_state *s, const cheat_mem *m, int when, int gs_held)
 {
+	if (!m->size || (m->size & (m->size - 1)))
+		return;
 	for (int ci = 0; ci < l->n; ci++) {
 		const cheat *c = &l->c[ci];
 		if (!s[ci].on || c->bad_line)
@@ -363,29 +391,15 @@ void cheats_run(const cheat_list *l, const cheat_state *s, const cheat_mem *m, i
 		const cheat_code *k = &l->codes[c->code0], *end = k + c->ncodes;
 		while (k < end) {
 			uint16_t v;
-			int w16;
 			switch (k->type) {
 			case CT_IF8_EQ: case CT_IF16_EQ: case CT_IF8_NE: case CT_IF16_NE:
 				if (when != CHEATS_VI || k + 1 >= end) {
 					k++;
 					break;
 				}
-				w16 = k->type == CT_IF16_EQ || k->type == CT_IF16_NE;
-				{
-					uint32_t a = k->addr & (m->size - 1);
-					uint16_t have;
-					int eq;
-					if (w16) {
-						a &= ~(uint32_t)1;
-						have = (uint16_t)(m->mem[a] << 8 | m->mem[a + 1]);
-						eq = have == k->value;
-					} else
-						eq = m->mem[a] == (uint8_t)k->value;
-					int run = (k->type == CT_IF8_EQ || k->type == CT_IF16_EQ) ? eq : !eq;
-					k++;
-					if (!run)
-						k += code_span(k, end);
-				}
+				if (cond_true(m, k++))
+					break;
+				k += code_span(k, end);
 				break;
 			case CT_REPEAT:
 				if (k + 1 >= end) {
@@ -396,15 +410,15 @@ void cheats_run(const cheat_list *l, const cheat_state *s, const cheat_mem *m, i
 					const cheat_code *n = k + 1;
 					uint32_t count = k->addr >> 8 & 0xFF, step = k->addr & 0xFF;
 					uint16_t inc = k->value;
-					if (code_value(l, c, n, s[ci].var, &v))
+					if (write_runs(n->type, when, gs_held) && code_value(l, c, n, s[ci].var, &v))
 						for (uint32_t i = 0; i < count; i++)
-							write_code(m, n->type, n->addr + i * step, (uint16_t)(v + i * inc), when, gs_held);
+							write_code(m, n->type, n->addr + i * step, (uint16_t)(v + i * inc));
 					k += 2;
 				}
 				break;
 			default:
-				if (code_value(l, c, k, s[ci].var, &v))
-					write_code(m, k->type, k->addr, v, when, gs_held);
+				if (write_runs(k->type, when, gs_held) && code_value(l, c, k, s[ci].var, &v))
+					write_code(m, k->type, k->addr, v);
 				k++;
 				break;
 			}
