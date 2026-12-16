@@ -31,7 +31,8 @@ extern "C" {
 enum { CT_W8, CT_W16, CT_IF8_EQ, CT_IF16_EQ, CT_IF8_NE, CT_IF16_NE, CT_BTN8, CT_BTN16, CT_REPEAT, CT_BOOT8, CT_BOOT16, CT_IGNORED };
 /* var: the value is ????, picked from the cheat's variants (stored as 0). A
  * cheat with var codes can still have nvars 0 (a ???? with no list in the
- * file): the code that runs cheats treats it as unusable or uses 0. */
+ * file): cheats_run skips such a code (that code only), as it does when the
+ * chosen variant is not one of the cheat's. */
 typedef struct { uint32_t addr; uint16_t value; uint8_t type; uint8_t var; } cheat_code; /* var: value is ???? */
 typedef struct { uint16_t value; char name[48]; } cheat_variant;
 typedef struct {
@@ -50,6 +51,31 @@ typedef struct { cheat *c; int n, cap; cheat_code *codes; int ncodes, ccap; chea
 int  cheats_db_game(cheat_list *l, const char *db, uint32_t crc1, uint32_t crc2, unsigned char country); /* the game's cheats from the bundled list */
 int  cheats_user_parse(cheat_list *l, const char *text);  /* the player's file, with mine=1 */
 void cheats_free(cheat_list *l);
+
+/* Running the codes. */
+typedef struct { int on; int var; } cheat_state;           /* s[i] for l->c[i]; var: index into its variants */
+typedef struct {
+	uint8_t *mem; uint32_t size;                           /* RDRAM in N64 byte order (big-endian); size a power of two */
+	void (*changed)(uint32_t phys, void *ctx); void *ctx;  /* a byte at phys got a new value; may be NULL */
+} cheat_mem;
+enum { CHEATS_VI, CHEATS_BOOT };
+/* One pass over every cheat that is on and has no bad_line, in list order,
+ * its codes in order. A byte is written only when its value differs, and each
+ * byte that changes is reported through changed (once). Addresses are masked
+ * by size - 1 (each repeated one too), a 16-bit one then made even (high byte
+ * first). 8-bit codes use the value's low byte.
+ * - W8/W16 write; BTN8/16 write only when gs_held; BOOT8/16 write only at
+ *   CHEATS_BOOT; every other type runs only at CHEATS_VI.
+ * - IF8/16 EQ/NE compare; when false, the next code is skipped (a REPEAT and
+ *   the code it repeats count as one). A conditional as the last code does
+ *   nothing.
+ * - REPEAT 5000AACC VVVV applies the next code AA times, its address + CC and
+ *   its value + VVVV each time (wrapping in 8 or 16 bits), by that code's own
+ *   type (W, BTN, BOOT as above); any other next code (IF, REPEAT, IGNORED) is
+ *   taken with the REPEAT and does nothing. A REPEAT as the last code does
+ *   nothing.
+ * - A var code takes the value of the cheat's variant var. */
+void cheats_run(const cheat_list *l, const cheat_state *s, const cheat_mem *m, int when, int gs_held);
 
 #ifdef __cplusplus
 }

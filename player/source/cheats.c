@@ -304,3 +304,110 @@ void cheats_free(cheat_list *l)
 	free(l->vars);
 	memset(l, 0, sizeof(*l));
 }
+
+/* one byte, written and reported only when it changes */
+static void put8(const cheat_mem *m, uint32_t a, uint8_t v)
+{
+	if (m->mem[a] == v)
+		return;
+	m->mem[a] = v;
+	if (m->changed)
+		m->changed(a, m->ctx);
+}
+
+/* a write code (W, BTN, BOOT) at addr with value, when this pass runs it */
+static void write_code(const cheat_mem *m, int type, uint32_t addr, uint16_t value, int when, int gs_held)
+{
+	int w16;
+	switch (type) {
+	case CT_W8: case CT_W16: if (when != CHEATS_VI) return; break;
+	case CT_BTN8: case CT_BTN16: if (when != CHEATS_VI || !gs_held) return; break;
+	case CT_BOOT8: case CT_BOOT16: if (when != CHEATS_BOOT) return; break;
+	default: return;
+	}
+	w16 = type == CT_W16 || type == CT_BTN16 || type == CT_BOOT16;
+	addr &= m->size - 1;
+	if (w16) {
+		addr &= ~(uint32_t)1;
+		put8(m, addr, (uint8_t)(value >> 8));
+		put8(m, addr + 1, (uint8_t)value);
+	} else
+		put8(m, addr, (uint8_t)value);
+}
+
+/* the value of code k of cheat c at variant var; 0 when it has none (a ???? with no usable variant) */
+static int code_value(const cheat_list *l, const cheat *c, const cheat_code *k, int var, uint16_t *out)
+{
+	if (!k->var) {
+		*out = k->value;
+		return 1;
+	}
+	if (var < 0 || var >= c->nvars)
+		return 0;
+	*out = l->vars[c->var0 + var].value;
+	return 1;
+}
+
+/* the number of codes from k that a skip passes: a REPEAT and the code it repeats are one */
+static int code_span(const cheat_code *k, const cheat_code *end)
+{
+	return k->type == CT_REPEAT && k + 1 < end ? 2 : 1;
+}
+
+void cheats_run(const cheat_list *l, const cheat_state *s, const cheat_mem *m, int when, int gs_held)
+{
+	for (int ci = 0; ci < l->n; ci++) {
+		const cheat *c = &l->c[ci];
+		if (!s[ci].on || c->bad_line)
+			continue;
+		const cheat_code *k = &l->codes[c->code0], *end = k + c->ncodes;
+		while (k < end) {
+			uint16_t v;
+			int w16;
+			switch (k->type) {
+			case CT_IF8_EQ: case CT_IF16_EQ: case CT_IF8_NE: case CT_IF16_NE:
+				if (when != CHEATS_VI || k + 1 >= end) {
+					k++;
+					break;
+				}
+				w16 = k->type == CT_IF16_EQ || k->type == CT_IF16_NE;
+				{
+					uint32_t a = k->addr & (m->size - 1);
+					uint16_t have;
+					int eq;
+					if (w16) {
+						a &= ~(uint32_t)1;
+						have = (uint16_t)(m->mem[a] << 8 | m->mem[a + 1]);
+						eq = have == k->value;
+					} else
+						eq = m->mem[a] == (uint8_t)k->value;
+					int run = (k->type == CT_IF8_EQ || k->type == CT_IF16_EQ) ? eq : !eq;
+					k++;
+					if (!run)
+						k += code_span(k, end);
+				}
+				break;
+			case CT_REPEAT:
+				if (k + 1 >= end) {
+					k++;
+					break;
+				}
+				{
+					const cheat_code *n = k + 1;
+					uint32_t count = k->addr >> 8 & 0xFF, step = k->addr & 0xFF;
+					uint16_t inc = k->value;
+					if (code_value(l, c, n, s[ci].var, &v))
+						for (uint32_t i = 0; i < count; i++)
+							write_code(m, n->type, n->addr + i * step, (uint16_t)(v + i * inc), when, gs_held);
+					k += 2;
+				}
+				break;
+			default:
+				if (code_value(l, c, k, s[ci].var, &v))
+					write_code(m, k->type, k->addr, v, when, gs_held);
+				k++;
+				break;
+			}
+		}
+	}
+}

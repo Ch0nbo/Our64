@@ -64,6 +64,42 @@ static int find(const cheat_list *l, const char *name)
 	return -1;
 }
 
+
+/* cheats_run: a 64 KB RDRAM and the bytes reported changed */
+static uint8_t ram[0x10000];
+static uint32_t chg[64];
+static int nchg;
+static void on_changed(uint32_t phys, void *ctx)
+{
+	assert(ctx == ram);
+	if (nchg < 64)
+		chg[nchg] = phys;
+	nchg++;
+}
+static const cheat_mem M = { ram, sizeof ram, on_changed, ram };
+
+/* runs l with every cheat on at variant var (none past 16) */
+static void run_list(const cheat_list *l, int var, int when, int gs)
+{
+	cheat_state s[16];
+	assert(l->n <= 16);
+	for (int i = 0; i < l->n; i++)
+		s[i].on = 1, s[i].var = var;
+	nchg = 0;
+	cheats_run(l, s, &M, when, gs);
+}
+
+/* the player's file text, every cheat on */
+static void run(const char *text, int when, int gs)
+{
+	cheat_list l = {0};
+	assert(cheats_user_parse(&l, text) > 0);
+	run_list(&l, 0, when, gs);
+	cheats_free(&l);
+}
+
+static uint16_t rd16(uint32_t a) { return (uint16_t)(ram[a] << 8 | ram[a + 1]); }
+
 int main(void)
 {
 	cheat_list l = {0};
@@ -227,6 +263,168 @@ int main(void)
 	calls = 0, fail_at = 2; /* the 17th cheat */
 	assert(cheats_user_parse(&l, names) == -1 && l.n == 16);
 	fail_at = 0;
+	cheats_free(&l);
+
+
+	/* cheats_run. 80 writes one byte and reports it; the same value again reports nothing */
+	memset(ram, 0, sizeof ram);
+	run("A\n80001000 0005\n", CHEATS_VI, 0);
+	assert(ram[0x1000] == 5 && nchg == 1 && chg[0] == 0x1000);
+	run("A\n80001000 0005\n", CHEATS_VI, 0);
+	assert(ram[0x1000] == 5 && nchg == 0);
+	run("A\n80FF1234 1299\n", CHEATS_VI, 0); /* masked by size - 1; the value's low byte */
+	assert(ram[0x1234] == 0x99 && nchg == 1 && chg[0] == 0x1234);
+	/* 81 writes two bytes, high first; a high byte that already matches is not reported */
+	run("A\n81002000 1234\n", CHEATS_VI, 0);
+	assert(ram[0x2000] == 0x12 && ram[0x2001] == 0x34 && nchg == 2 && chg[0] == 0x2000 && chg[1] == 0x2001);
+	run("A\n81002000 12AB\n", CHEATS_VI, 0);
+	assert(rd16(0x2000) == 0x12AB && nchg == 1 && chg[0] == 0x2001);
+	run("A\n81002003 5678\n", CHEATS_VI, 0); /* made even */
+	assert(rd16(0x2002) == 0x5678 && ram[0x2004] == 0 && nchg == 2);
+	/* A0/A1 act as 80/81 */
+	run("A\nA0003000 0042\nA1003002 BEEF\n", CHEATS_VI, 0);
+	assert(ram[0x3000] == 0x42 && rd16(0x3002) == 0xBEEF && nchg == 3);
+	/* changed may be NULL */
+	{
+		cheat_list l = {0};
+		cheat_state on = { 1, 0 };
+		cheat_mem m = { ram, sizeof ram, NULL, NULL };
+		assert(cheats_user_parse(&l, "A\n80003100 0007\n") == 1);
+		cheats_run(&l, &on, &m, CHEATS_VI, 0);
+		assert(ram[0x3100] == 7);
+		cheats_free(&l);
+	}
+	/* two cheats on one byte: list order, the later wins; an off cheat does nothing */
+	run("A\n80003200 0001\nB\n80003200 0002\n", CHEATS_VI, 0);
+	assert(ram[0x3200] == 2 && nchg == 2);
+	{
+		cheat_list l = {0};
+		cheat_state st[2] = { { 0, 0 }, { 1, 0 } };
+		assert(cheats_user_parse(&l, "Off\n80003300 0001\nOn\n80003301 0001\n") == 2);
+		nchg = 0;
+		cheats_run(&l, st, &M, CHEATS_VI, 0);
+		assert(ram[0x3300] == 0 && ram[0x3301] == 1 && nchg == 1);
+		cheats_free(&l);
+	}
+
+	/* D0 true runs the next code, false skips it; D2 the inverse; D1/D3 16-bit */
+	memset(ram, 0, sizeof ram);
+	ram[0x4000] = 0x20;
+	ram[0x4010] = 0x12, ram[0x4011] = 0x34;
+	run("A\nD0004000 0020\n80004001 0001\n", CHEATS_VI, 0);
+	assert(ram[0x4001] == 1);
+	run("A\nD0004000 0021\n80004002 0001\n", CHEATS_VI, 0);
+	assert(ram[0x4002] == 0 && nchg == 0);
+	run("A\nD0004000 0120\n80004003 0001\n", CHEATS_VI, 0); /* the value's low byte */
+	assert(ram[0x4003] == 1);
+	run("A\nD2004000 0020\n80004004 0001\n", CHEATS_VI, 0);
+	assert(ram[0x4004] == 0);
+	run("A\nD2004000 0021\n80004005 0001\n", CHEATS_VI, 0);
+	assert(ram[0x4005] == 1);
+	run("A\nD1004010 1234\n80004020 0001\n", CHEATS_VI, 0);
+	assert(ram[0x4020] == 1);
+	run("A\nD1004011 1234\n80004021 0001\n", CHEATS_VI, 0); /* made even */
+	assert(ram[0x4021] == 1);
+	run("A\nD1004010 1235\n80004022 0001\n", CHEATS_VI, 0);
+	assert(ram[0x4022] == 0);
+	run("A\nD3004010 1234\n80004023 0001\n", CHEATS_VI, 0);
+	assert(ram[0x4023] == 0);
+	run("A\nD3004010 1235\n80004024 0001\n", CHEATS_VI, 0);
+	assert(ram[0x4024] == 1);
+	/* false skips only the next code; a conditional as the last code does nothing */
+	run("A\nD0004000 0021\n80004030 0001\n80004031 0001\n", CHEATS_VI, 0);
+	assert(ram[0x4030] == 0 && ram[0x4031] == 1);
+	run("A\nD0004000 0020\n", CHEATS_VI, 0);
+	assert(nchg == 0);
+	/* a false conditional skips an ignored code like any other */
+	run("A\nD0004000 0021\nDE000000 0000\n80004032 0001\n", CHEATS_VI, 0);
+	assert(ram[0x4032] == 1);
+
+	/* D0 then a 50 repeater: false skips the repeater and its code together */
+	run("A\nD0004000 0021\n50000202 0001\n80005000 0001\n80005010 0009\n", CHEATS_VI, 0);
+	assert(ram[0x5000] == 0 && ram[0x5002] == 0 && ram[0x5010] == 9);
+	run("A\nD0004000 0020\n50000202 0001\n80005000 0001\n80005011 0009\n", CHEATS_VI, 0);
+	assert(ram[0x5000] == 1 && ram[0x5002] == 2 && ram[0x5011] == 9 && nchg == 3);
+
+	/* 50000302 0001 + 80001000 0005 writes 5, 6, 7 at 0x1000, 0x1002, 0x1004 */
+	memset(ram, 0, sizeof ram);
+	run("A\n50000302 0001\n80001000 0005\n", CHEATS_VI, 0);
+	assert(ram[0x1000] == 5 && ram[0x1002] == 6 && ram[0x1004] == 7 && ram[0x1001] == 0 && ram[0x1006] == 0);
+	assert(nchg == 3 && chg[0] == 0x1000 && chg[1] == 0x1002 && chg[2] == 0x1004);
+	/* values wrap in 16 and 8 bits (0000 over 0000 is no change) */
+	run("A\n50000204 0001\n81006000 FFFF\n", CHEATS_VI, 0);
+	assert(rd16(0x6000) == 0xFFFF && rd16(0x6004) == 0 && nchg == 2);
+	run("A\n50000201 0002\n800060F0 00FF\n", CHEATS_VI, 0);
+	assert(ram[0x60F0] == 0xFF && ram[0x60F1] == 0x01);
+	/* each repeated address is masked */
+	run("A\n50000280 0000\n8000FFC0 0001\n", CHEATS_VI, 0);
+	assert(ram[0xFFC0] == 1 && ram[0x0040] == 1 && nchg == 2);
+	/* a repeater as the last code does nothing; one before a D0 takes it, and the code after runs */
+	run("A\n80007001 0003\n50000202 0001\n", CHEATS_VI, 0);
+	assert(ram[0x7001] == 3 && nchg == 1);
+	run("A\n50000202 0001\nD0004000 0099\n80007000 0001\n", CHEATS_VI, 0);
+	assert(ram[0x7000] == 1 && nchg == 1);
+
+	/* 88 writes only with gs_held; 89 16 bits; repeated by the same rule */
+	run("A\n88008000 0001\n", CHEATS_VI, 0);
+	assert(ram[0x8000] == 0 && nchg == 0);
+	run("A\n88008000 0001\n", CHEATS_VI, 1);
+	assert(ram[0x8000] == 1 && nchg == 1);
+	run("A\n89008002 1234\n", CHEATS_VI, 1);
+	assert(rd16(0x8002) == 0x1234);
+	run("A\n50000202 0001\n88008010 0001\n", CHEATS_VI, 0);
+	assert(ram[0x8010] == 0 && ram[0x8012] == 0);
+	run("A\n50000202 0001\n88008010 0001\n", CHEATS_VI, 1);
+	assert(ram[0x8010] == 1 && ram[0x8012] == 2);
+
+	/* F1 writes only at CHEATS_BOOT, and 80 never at BOOT; F0 8 bits; a repeated F0 at BOOT only */
+	run("A\nF1009000 2400\n", CHEATS_VI, 0);
+	assert(rd16(0x9000) == 0 && nchg == 0);
+	run("A\nF1009000 2400\nF0009004 0011\n80009010 0001\n", CHEATS_BOOT, 1);
+	assert(rd16(0x9000) == 0x2400 && ram[0x9004] == 0x11 && ram[0x9010] == 0 && nchg == 2);
+	run("A\n50000202 0001\nF0009020 0001\n", CHEATS_VI, 0);
+	assert(ram[0x9020] == 0 && ram[0x9022] == 0);
+	run("A\n50000202 0001\nF0009020 0001\n", CHEATS_BOOT, 0);
+	assert(ram[0x9020] == 1 && ram[0x9022] == 2);
+
+	/* a ???? cheat with var 2 writes the third variant's value; a variant not in the list, or a
+	 * ???? cheat with no list, skips that code only */
+	static const char db3[] =
+		"crc 12345678-9ABCDEF0-C:45\n"
+		"gn Test\n"
+		" cn Pick\n"
+		"  8000A100 ???? 0001:\"One\",0002:\"Two\",0007:\"Seven\"\n"
+		"  8100A102 ????\n"
+		"  8000A104 0001\n"
+		" cn No list\n"
+		"  8000A200 ????\n"
+		"  8000A201 0001\n";
+	memset(ram, 0, sizeof ram);
+	assert(cheats_db_game(&l, db3, 0x12345678, 0x9ABCDEF0, 0x45) == 2 && l.c[0].nvars == 3 && l.c[1].nvars == 0);
+	run_list(&l, 3, CHEATS_VI, 0);
+	assert(ram[0xA100] == 0 && rd16(0xA102) == 0 && ram[0xA104] == 1 && ram[0xA200] == 0 && ram[0xA201] == 1 && nchg == 2);
+	run_list(&l, -1, CHEATS_VI, 0);
+	assert(ram[0xA100] == 0 && rd16(0xA102) == 0 && nchg == 0);
+	run_list(&l, 2, CHEATS_VI, 0);
+	assert(ram[0xA100] == 7 && rd16(0xA102) == 7 && ram[0xA200] == 0 && nchg == 2);
+	cheats_free(&l);
+	/* a repeated ???? code adds to the variant's value */
+	static const char db4[] =
+		"crc 12345678-9ABCDEF0-C:45\n"
+		"gn Test\n"
+		" cn Pick\n"
+		"  50000302 0010\n"
+		"  8000A300 ???? 0001:\"One\",0002:\"Two\"\n";
+	assert(cheats_db_game(&l, db4, 0x12345678, 0x9ABCDEF0, 0x45) == 1);
+	run_list(&l, 1, CHEATS_VI, 0);
+	assert(ram[0xA300] == 0x02 && ram[0xA302] == 0x12 && ram[0xA304] == 0x22);
+	cheats_free(&l);
+
+	/* a cheat with a bad line never runs, even when on */
+	assert(cheats_user_parse(&l, "Broken\n8000B000 0001\n8123456 0001\n") == 1 && l.c[0].bad_line == 3);
+	run_list(&l, 0, CHEATS_VI, 1);
+	run_list(&l, 0, CHEATS_BOOT, 1);
+	assert(ram[0xB000] == 0 && nchg == 0);
 	cheats_free(&l);
 
 	puts("test_cheats: all passed");
