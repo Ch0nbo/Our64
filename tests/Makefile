@@ -2,7 +2,7 @@
 CC	?=	cc
 CFLAGS	:=	-std=gnu11 -O1 -g -Wall -Wextra -I../player/source
 BUILD	:=	build
-TESTS	:=	test_saves test_states test_input test_prompt test_notices test_pause test_library test_setup test_tpak test_rsp_lle test_gb_tower test_usbfs test_covers test_lwp_heap test_gameopt test_fixes test_speed test_update test_si_timing test_mk64_pace test_frame_pace test_romzip test_cheats test_cheats_m32 test_cheatstate test_cheatstate_m32
+TESTS	:=	test_saves test_states test_input test_prompt test_notices test_pause test_library test_setup test_tpak test_rsp_lle test_gb_tower test_usbfs test_covers test_lwp_heap test_gameopt test_fixes test_speed test_update test_si_timing test_mk64_pace test_frame_pace test_romzip test_cheats test_cheats_m32 test_cheatstate test_cheatstate_m32 test_cheatsearch test_cheatsearch_m32
 
 .PHONY: all clean shots
 all: $(addprefix $(BUILD)/,$(TESTS))
@@ -86,6 +86,19 @@ $(BUILD)/test_cheatstate: test_cheatstate.c ../player/source/cheatstate.c ../pla
 $(BUILD)/test_cheatstate_m32: test_cheatstate.c ../player/source/cheatstate.c ../player/source/cheatstate.h ../player/source/cheats.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(CHEATS_M32) -o $@ test_cheatstate.c ../player/source/cheatstate.c
+
+# cheatsearch.c's malloc and free are test_cheatsearch.c's test_malloc and
+# test_free (failing when asked to, counting what is held); _m32 as above.
+CSEARCH_HOOKS := -Dmalloc=test_malloc -Dfree=test_free
+$(BUILD)/test_cheatsearch: test_cheatsearch.c ../player/source/cheatsearch.c ../player/source/cheatsearch.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(CSEARCH_HOOKS) -c -o $(BUILD)/cheatsearch.o ../player/source/cheatsearch.c
+	$(CC) $(CFLAGS) -o $@ test_cheatsearch.c $(BUILD)/cheatsearch.o
+
+$(BUILD)/test_cheatsearch_m32: test_cheatsearch.c ../player/source/cheatsearch.c ../player/source/cheatsearch.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(CHEATS_M32) $(CSEARCH_HOOKS) -c -o $(BUILD)/cheatsearch_m32.o ../player/source/cheatsearch.c
+	$(CC) $(CFLAGS) $(CHEATS_M32) -o $@ test_cheatsearch.c $(BUILD)/cheatsearch_m32.o
 
 FIXES_SRC := ../player/source/fixes.c ../player/source/gamedb.c ../player/source/covertitles.c ../player/source/covertitles_find.c ../player/source/covercodes.c
 $(BUILD)/test_fixes: test_fixes.c $(FIXES_SRC) ../player/source/fixes.h
