@@ -2,7 +2,7 @@
 CC	?=	cc
 CFLAGS	:=	-std=gnu11 -O1 -g -Wall -Wextra -I../player/source
 BUILD	:=	build
-TESTS	:=	test_saves test_states test_input test_prompt test_notices test_pause test_library test_setup test_tpak test_rsp_lle test_gb_tower test_usbfs test_covers test_lwp_heap test_gameopt test_fixes test_speed test_update test_si_timing test_mk64_pace test_frame_pace test_romzip test_cheats test_cheats_m32
+TESTS	:=	test_saves test_states test_input test_prompt test_notices test_pause test_library test_setup test_tpak test_rsp_lle test_gb_tower test_usbfs test_covers test_lwp_heap test_gameopt test_fixes test_speed test_update test_si_timing test_mk64_pace test_frame_pace test_romzip test_cheats test_cheats_m32 test_cheatstate test_cheatstate_m32
 
 .PHONY: all clean shots
 all: $(addprefix $(BUILD)/,$(TESTS))
@@ -77,6 +77,15 @@ $(BUILD)/test_cheats_m32: test_cheats.c ../player/source/cheats.c ../player/sour
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(CHEATS_M32) -Drealloc=test_realloc -c -o $(BUILD)/cheats_m32.o ../player/source/cheats.c
 	$(CC) $(CFLAGS) $(CHEATS_M32) -o $@ test_cheats.c $(BUILD)/cheats_m32.o
+
+# test_cheatstate_m32: a 32-bit long, as on the Wii U, and UBSan (CHEATS_M32).
+$(BUILD)/test_cheatstate: test_cheatstate.c ../player/source/cheatstate.c ../player/source/cheatstate.h ../player/source/cheats.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ test_cheatstate.c ../player/source/cheatstate.c
+
+$(BUILD)/test_cheatstate_m32: test_cheatstate.c ../player/source/cheatstate.c ../player/source/cheatstate.h ../player/source/cheats.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(CHEATS_M32) -o $@ test_cheatstate.c ../player/source/cheatstate.c
 
 FIXES_SRC := ../player/source/fixes.c ../player/source/gamedb.c ../player/source/covertitles.c ../player/source/covertitles_find.c ../player/source/covercodes.c
 $(BUILD)/test_fixes: test_fixes.c $(FIXES_SRC) ../player/source/fixes.h
