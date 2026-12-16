@@ -2187,10 +2187,12 @@ int mapping_capture(mapping_ui *m, uint32_t pressed)
 			else /* only the button changed hands (Zach, 2026-10-29: "Swapped" was untrue here) */
 				snprintf(m->line, sizeof(m->line), "Moved from %s to %s", short_n64(r), short_n64(m->row));
 		}
-	if (m->edit.gs & one) { /* the GameShark button presses nothing else, by Change or Add; on a
-	                         * game's tab that leaves the profile owning the rest (D12) */
+	if (m->edit.gs & one) { /* the GameShark button presses nothing else, by Change or Add */
 		m->edit.gs &= ~one;
-		m->edit.gs_own = 1;
+		/* A game's profile that follows All games' button keeps following it:
+		 * the resolve in mapping_written leaves out what its N64 inputs use (D12). */
+		if (m->tab != MAP_TAB_GAME || m->edit.gs_own)
+			m->edit.gs_own = 1;
 		m->other_row = MAP_GS;
 		m->other_seq++;
 		snprintf(m->line, sizeof(m->line), "Moved from GameShark button to %s", short_n64(m->row));
@@ -2251,7 +2253,7 @@ void mapping_under_line(const mapping_ui *m, char *out, unsigned size)
 		snprintf(out, size, "No free button: set one and it leaves its N64 input");
 		return;
 	}
-	char list[256];
+	char list[MAP_UNDER_LINE];
 	input_sources_text(list, sizeof(list), free, m->type);
 	snprintf(out, size, "Free on this controller: %s", list);
 }

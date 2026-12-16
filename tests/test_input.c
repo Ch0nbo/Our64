@@ -371,6 +371,14 @@ static void test_gameshark_equal_held_and_profiles(void)
 	r.rx = -1.0f;
 	CHECK(input_gs_held(&a, &r));
 
+	/* names into a short buffer: cut, ended, and nothing written past it */
+	char small[16];
+	memset(small, '#', sizeof(small));
+	input_sources_text(small, 8, 0x0FFFFFFFu, INPUT_PRO);
+	CHECK(strlen(small) < 8 && !strncmp(small, "A, B, X", 7));
+	for (unsigned i = 8; i < sizeof(small); i++)
+		CHECK(small[i] == '#');
+
 	/* D12: a profile with none of its own takes the default's */
 	input_map all, prof;
 	input_default_map(INPUT_PRO, &all);

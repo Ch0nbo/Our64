@@ -39,7 +39,7 @@ typedef struct {
 	float dead_zone;              /* of each stick, 0..1 of its reach */
 	int range;                    /* N64 stick value at full reach */
 	uint32_t gs;                  /* the GameShark button: bit per SRC_, 0 None */
-	int gs_own;                   /* the file had a GameShark line: a game profile without one uses All games' (D12) */
+	int gs_own;                   /* the map has its own button (from its file or set in Edit buttons): a game profile without one uses All games' (D12) */
 } input_map;
 
 /* One read of a controller: buttons as SRC_ bits (the Wii Remote's D-pad

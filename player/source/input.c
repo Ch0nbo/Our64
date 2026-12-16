@@ -388,11 +388,15 @@ const char *input_source_label(int src) { return src >= 0 && src < SRC_COUNT ? g
 void input_sources_text(char *out, unsigned size, uint32_t sources, int type)
 {
 	(void)type; /* the names are the same on every controller that has the button */
-	int n = 0;
+	if (!size)
+		return;
+	unsigned n = 0;
 	out[0] = 0;
-	for (int s = 0; s < SRC_COUNT; s++)
-		if (sources & BIT(s))
-			n += snprintf(out + n, n < (int)size ? size - n : 0, "%s%s", n ? ", " : "", g_src_label[s]);
+	for (int s = 0; s < SRC_COUNT && n + 1 < size; s++) /* stops at the end: cut, never past it */
+		if (sources & BIT(s)) {
+			int w = snprintf(out + n, size - n, "%s%s", n ? ", " : "", g_src_label[s]);
+			n = w < 0 ? size : n + (unsigned)w;
+		}
 	if (!sources)
 		snprintf(out, size, "None");
 }

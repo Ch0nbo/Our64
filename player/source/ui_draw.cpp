@@ -1982,7 +1982,7 @@ void draw_mapping(const setup_view & sv)
 		const int left = tr[0] + tr[2] + 46;
 		text(UI_W - 40, tr[1] + 3, m.line, fit(m.line, 18, 13, UI_W - 40 - left), rgb(T.screen.muted), GUI_TEXT_JUSTIFY_RIGHT);
 	}
-	char under[160]; // the line under the list: the GameShark row's free buttons
+	char under[MAP_UNDER_LINE]; // the line under the list: the GameShark row's free buttons
 	mapping_under_line(&m, under, sizeof(under));
 	if (under[0]) {
 		int last[4];

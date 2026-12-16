@@ -919,19 +919,37 @@ static void gameshark_profile_uses_the_default_until_it_owns_one(void)
 	g_m.row = N64_A;
 	mev(PEV_OK);
 	CHECK(written(mapping_capture(&g_m, BIT(SRC_X))) && !g_m.profile.gs_own);
-	/* the default's button captured on the game's N64 row: the profile now owns the rest */
+	/* the default's button captured on the game's N64 row: L has it, the profile
+	 * still follows All games (the resolve leaves out what L uses) */
 	g_m.row = N64_L;
 	mev(PEV_OK);
 	CHECK(written(mapping_capture(&g_m, BIT(SRC_LSTICK_PRESS))));
-	CHECK(g_m.profile.gs == 0 && g_m.profile.gs_own == 1 && g_m.all.gs == BIT(SRC_LSTICK_PRESS));
+	CHECK(g_m.profile.sources[N64_L] == BIT(SRC_LSTICK_PRESS));
+	CHECK(g_m.profile.gs == 0 && g_m.profile.gs_own == 0 && g_m.all.gs == BIT(SRC_LSTICK_PRESS));
 	CHECK(!strcmp(g_m.line, "Moved from GameShark button to L"));
-	/* owning one: All games' changes no longer reach it */
+	/* a later All games change reaches it */
 	mev(MEV_TAB);
 	g_m.row = MAP_GS;
 	mev(PEV_OK);
 	written(mapping_capture(&g_m, BIT(SRC_RSTICK_PRESS)));
 	mev(MEV_TAB);
+	CHECK(g_m.tab == MAP_TAB_GAME && g_m.edit.gs == BIT(SRC_RSTICK_PRESS) && !g_m.edit.gs_own);
+	/* owning one (Unmap on its GameShark row): All games' changes no longer reach it */
+	g_m.row = MAP_GS;
+	CHECK(written(mev(MEV_CLEAR)) && g_m.profile.gs == 0 && g_m.profile.gs_own);
+	mev(MEV_TAB);
+	g_m.row = MAP_GS;
+	mev(PEV_OK);
+	written(mapping_capture(&g_m, BIT(SRC_MINUS)));
+	mev(MEV_TAB);
 	CHECK(g_m.edit.gs == 0 && g_m.edit.gs_own);
+	/* an owning profile: the GameShark button captured on an N64 row leaves its own button, as now */
+	g_m.row = MAP_GS;
+	mev(PEV_OK);
+	written(mapping_capture(&g_m, BIT(SRC_LSTICK_PRESS))); /* takes it off L */
+	g_m.row = N64_L;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_LSTICK_PRESS))) && g_m.profile.gs == 0 && g_m.profile.gs_own);
 	/* a profile made on the game's tab does not copy All games' ownership */
 	mapping_open(&g_m, INPUT_PRO, &g_all, NULL, "Mario Kart 64");
 	mev(MEV_TAB);
