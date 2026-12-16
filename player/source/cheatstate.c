@@ -4,10 +4,11 @@
 #include <string.h>
 #include <strings.h>
 
-#define CS_GAMES   512
-#define CS_ENTRIES 2048
-#define CS_NAME    96  /* a cheat's name, as cheat.name: 95 bytes and the NUL */
-#define CS_ENTRY   112 /* a name, "=" and an index */
+#define CS_GAMES   CHEATSTATE_GAMES
+#define CS_ENTRIES CHEATSTATE_ENTRIES
+#define CS_NAME    96                   /* a cheat's name, as cheat.name: 95 bytes and the NUL */
+#define CS_ENTRY   CHEATSTATE_ENTRY_MAX /* a name, "=" and an index, and the NUL */
+#define CS_INDEX_STOP 100000            /* see read_index */
 static struct { char file[128]; } g_game[CS_GAMES];
 static int g_ng;
 /* Entries in the order they were turned on; a game's are those with its index. */
@@ -73,6 +74,25 @@ static int digits_only(const char *s)
 	return 1;
 }
 
+/* An index's digits: read until CS_INDEX_STOP is reached, which no cheat's
+ * variants come near (each takes a part of one line), so any larger index is
+ * as out of range as CS_INDEX_STOP; idx stays below CS_INDEX_STOP * 10 + 10,
+ * far inside a 32-bit long. */
+static long read_index(const char *d)
+{
+	long idx = 0;
+	for (; *d && idx < CS_INDEX_STOP; d++)
+		idx = idx * 10 + (*d - '0');
+	return idx;
+}
+
+/* The length of e's name: before a trailing "=" and digits, else all of e. */
+static size_t name_len(const char *e)
+{
+	const char *eq = strrchr(e, '=');
+	return eq && digits_only(eq + 1) ? (size_t)(eq - e) : strlen(e);
+}
+
 /* e is name's entry: the name alone, or the name, "=" and digits */
 static int belongs(const char *e, const char *name)
 {
@@ -110,10 +130,10 @@ void cheatstate_parse(const char *text)
 			if (wl && wl < CS_ENTRY && g_ne < CS_ENTRIES) {
 				memcpy(g_ent[g_ne].e, w, wl);
 				g_ent[g_ne].e[wl] = 0;
-				int dup = 0;
-				for (int k = 0; k < g_ne && !dup; k++)
-					dup = g_ent[k].game == g && !strcmp(g_ent[k].e, g_ent[g_ne].e);
-				if (!dup)
+				int drop = name_len(g_ent[g_ne].e) >= CS_NAME; /* set could never turn it off */
+				for (int k = 0; k < g_ne && !drop; k++)
+					drop = g_ent[k].game == g && !strcmp(g_ent[k].e, g_ent[g_ne].e);
+				if (!drop)
 					g_ent[g_ne++].game = g;
 			}
 			w = we + 1;
@@ -157,9 +177,7 @@ static int takes(const cheat_list *l, int i, const char *e)
 	const size_t bl = eq ? (size_t)(eq - e) : 0;
 	if (!eq || !digits_only(eq + 1) || strlen(l->c[i].name) != bl || strncmp(l->c[i].name, e, bl))
 		return -1;
-	long idx = 0;
-	for (const char *d = eq + 1; *d && idx <= 1000000; d++)
-		idx = idx * 10 + (*d - '0');
+	const long idx = read_index(eq + 1);
 	if (idx >= l->c[i].nvars)
 		return -1;
 	for (int j = 0; j < l->n; j++)
@@ -187,7 +205,8 @@ void cheatstate_get(const char *file, const cheat_list *l, cheat_state *out)
 
 int cheatstate_set(const char *file, const char *name, int on, int var)
 {
-	if (!name || !name[0] || strlen(name) >= CS_NAME || strpbrk(name, "\t\r\n"))
+	const size_t nl = name ? strlen(name) : 0;
+	if (!nl || nl >= CS_NAME || strpbrk(name, "\t\r\n") || name[0] == ' ' || name[nl - 1] == ' ')
 		return -2;
 	int g = find(file);
 	if (!on) {

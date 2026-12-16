@@ -26,6 +26,13 @@
  * "Level" in one game share one entry: "Level=2" on, then "Level" on, leaves
  * only "Level". Only the player's file can do that: the bundled list has no
  * name ending in "=" and digits.
+ * Limits, totals across all games: CHEATSTATE_GAMES lines and
+ * CHEATSTATE_ENTRIES entries (gameopt keeps 512 games too; 512 games with
+ * one cheat on each fill the entries as well). Reading, a line
+ * past the games limit, an entry past the entries limit, an entry of
+ * CHEATSTATE_ENTRY_MAX bytes or more, and one whose name (the part before a
+ * trailing "=" and digits) is over 95 bytes are dropped: no cheat could take
+ * them, and cheatstate_set could not turn them off.
  * Plain C: tests/ runs it. */
 #ifndef OUR64_CHEATSTATE_H
 #define OUR64_CHEATSTATE_H
@@ -33,6 +40,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+enum { CHEATSTATE_GAMES = 512, CHEATSTATE_ENTRIES = 512, CHEATSTATE_ENTRY_MAX = 112 };
 
 void cheatstate_parse(const char *text);              /* replaces what is held */
 int  cheatstate_text(char *out, unsigned size);       /* the file's text; its length (out NULL: only that) */
@@ -42,8 +51,10 @@ void cheatstate_get(const char *file, const cheat_list *l, cheat_state *out);
 /* on: the cheat's entry is written (name, or name=var when var >= 0; var < 0:
  * no variant), replacing its old entry in place, the others keeping their
  * order; off: its entry is removed, and the game's line with the last one.
- * 0; -1 when no room is left (or file can't be a line's name); -2 refused,
- * nothing changed: a name empty, over 95 bytes, or with a tab, "\r" or "\n". */
+ * 0; -1 when no room is left (the game is new and the games are full, or the
+ * entry is new and the entries are full) or file can't be a line's name; -2 refused,
+ * nothing changed: a name empty, over 95 bytes, with a tab, "\r" or "\n",
+ * or with a space at either end (the file's lines are read trimmed). */
 int  cheatstate_set(const char *file, const char *name, int on, int var);
 /* The list's cheats cheatstate_get turns on ("Cheats (2 on)", This Game's
  * Settings' value); 0 with l NULL. */
