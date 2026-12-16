@@ -9,9 +9,10 @@
  *   next crc line. Read in place, never copied (1.2 MB).
  * - the player's file: a line of 8 hex digits, a space and 4 hex digits is a
  *   code of the cheat above it; a line that looks like a code but is not one
- *   (8 or more hex digits first, or 6 or 7 then a space or the line's end, or
- *   a first byte below that is not known) is that cheat's bad line; "//" and "#"
- *   lines and blank lines are skipped; any other line names a new cheat. Codes
+ *   (a first word of 8 or more hex digits, or of 6 or 7 with one more word of
+ *   hex digits and nothing else, or a first byte below that is not known) is
+ *   that cheat's bad line; "//" and "#" lines and blank lines are skipped; any
+ *   other line ("100000 Coins", "Facade") names a new cheat. Codes
  *   before any name make "Code 1" (the next free number).
  * Code types by the first byte: 80/A0 write 8 bits, 81/A1 16; D0/D1 run the
  * next code if the 8/16 bits there equal the value, D2/D3 if not; 88/89 write

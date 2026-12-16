@@ -213,6 +213,18 @@ int cheats_db_game(cheat_list *l, const char *db, uint32_t crc1, uint32_t crc2, 
 	return l->n - n0;
 }
 
+/* the length of the word at s (to a space, a tab or e) when it is all hex digits, else 0 */
+static int hex_word(const char *s, const char *e)
+{
+	int n = 0;
+	while (s + n < e && s[n] != ' ' && s[n] != '\t') {
+		if (hexval(s[n]) < 0)
+			return 0;
+		n++;
+	}
+	return n;
+}
+
 int cheats_user_parse(cheat_list *l, const char *text)
 {
 	int n0 = l->n, lineno = 0;
@@ -226,10 +238,15 @@ int cheats_user_parse(cheat_list *l, const char *text)
 			p++;
 		if (p == e || *p == '#' || (e - p >= 2 && p[0] == '/' && p[1] == '/'))
 			continue;
-		int h = 0;
-		while (p + h < e && hexval(p[h]) >= 0)
-			h++;
-		if (h >= 8 || (h >= 6 && (p + h == e || p[h] == ' ' || p[h] == '\t'))) {
+		/* a code, or a try at one: a first word of 8 or more hex digits, or of 6 or 7
+		 * with one more word of hex digits and nothing else ("8123456 0001");
+		 * "100000 Coins" and "Facade" are names */
+		int h = hex_word(p, e);
+		const char *q = p + h;
+		while (q < e && (*q == ' ' || *q == '\t'))
+			q++;
+		int h2 = hex_word(q, e);
+		if (h >= 8 || (h >= 6 && h2 > 0 && q + h2 == e)) {
 			if (!c) { /* codes before any name: "Code N", the next free number */
 				char name[32];
 				for (int k = 1;; k++) {

@@ -163,6 +163,14 @@ int main(void)
 	assert(!strcmp(l.c[1].name, "100 Lives") && l.c[1].ncodes == 1 && l.c[1].bad_line == 7);
 	cheats_free(&l);
 	assert(cheats_user_parse(&l, "A\n81234567 GGGG\n") == 1 && l.c[0].bad_line == 2 && !l.c[0].ncodes);
+	/* names that start with 6 or 7 hex digits; 6 or 7 then one hex token is a broken code */
+	cheats_free(&l);
+	assert(cheats_user_parse(&l, "100000 Coins\n80000000 0001\nFacade\nABCDEF 1st place\n8123456 0001\n123456 00\n") == 3);
+	assert(!strcmp(l.c[0].name, "100000 Coins") && l.c[0].ncodes == 1 && !l.c[0].bad_line);
+	assert(!strcmp(l.c[1].name, "Facade") && !l.c[1].ncodes && !l.c[1].bad_line);
+	assert(!strcmp(l.c[2].name, "ABCDEF 1st place") && !l.c[2].ncodes && l.c[2].bad_line == 5);
+	cheats_free(&l);
+	assert(cheats_user_parse(&l, "A\n") == 1);
 	assert(cheats_user_parse(&l, "Mine\\Kept\n") == 1 && !strcmp(l.c[1].name, "Mine\\Kept")); /* the player's "\" stays */
 	cheats_free(&l);
 	assert(cheats_user_parse(&l, "A\n812345678 0001\n81234567  0001\n81234567 00011\n") == 1 && l.c[0].bad_line == 2 && !l.c[0].ncodes);
