@@ -2,6 +2,7 @@
 #include "cheats.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* mupencheat.txt lines 40-76: AeroGauge (J) and the start of the next game */
@@ -44,6 +45,16 @@ static const char db[] =
 	"  50000402 0000\n"
 	"  8113CF08 0000\n"
 	;
+
+/* cheats.c's realloc (tests/Makefile: -Drealloc=test_realloc): call fail_at fails */
+static int calls, fail_at;
+void *test_realloc(void *p, size_t n);
+void *test_realloc(void *p, size_t n)
+{
+	if (fail_at && ++calls == fail_at)
+		return NULL;
+	return realloc(p, n);
+}
 
 static int find(const cheat_list *l, const char *name)
 {
@@ -195,6 +206,27 @@ int main(void)
 	assert(cheats_user_parse(&l, longname) == 1 && strlen(l.c[0].name) == 95 && l.c[0].ncodes == 1);
 	assert(cheats_user_parse(&l, "") == 0 && cheats_user_parse(&l, "\n# x\n\n") == 0 && l.n == 1);
 	cheats_free(&l);
+	cheats_free(&l);
+
+	/* a failed realloc: the cheat in progress is taken back, those before it stay, -1 */
+	char big[512] = "A\n80000000 0001\nB\n";
+	for (i = 0; i < 20; i++)
+		strcat(big, "81000010 0002\n");
+	calls = 0, fail_at = 3; /* the cheats, A's code, B's 16th code */
+	assert(cheats_user_parse(&l, big) == -1 && l.n == 1 && !strcmp(l.c[0].name, "A") && l.ncodes == 1 && !l.nvars);
+	fail_at = 0;
+	assert(cheats_user_parse(&l, big) == 2 && l.n == 3 && l.c[2].ncodes == 20 && l.c[2].code0 == 2 && !l.c[2].bad_line);
+	cheats_free(&l);
+	calls = 0, fail_at = 3; /* the cheats, the codes, Laps Of Race's variants */
+	assert(cheats_db_game(&l, db, 0x80F41131, 0x384645F6, 0x4A) == -1 && l.n == 5 && l.ncodes == 9 && !l.nvars);
+	fail_at = 0;
+	cheats_free(&l);
+	char names[256] = "";
+	for (i = 0; i < 17; i++)
+		strcat(names, "Name\n");
+	calls = 0, fail_at = 2; /* the 17th cheat */
+	assert(cheats_user_parse(&l, names) == -1 && l.n == 16);
+	fail_at = 0;
 	cheats_free(&l);
 
 	puts("test_cheats: all passed");

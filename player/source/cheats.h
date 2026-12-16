@@ -29,6 +29,9 @@ extern "C" {
 #endif
 
 enum { CT_W8, CT_W16, CT_IF8_EQ, CT_IF16_EQ, CT_IF8_NE, CT_IF16_NE, CT_BTN8, CT_BTN16, CT_REPEAT, CT_BOOT8, CT_BOOT16, CT_IGNORED };
+/* var: the value is ????, picked from the cheat's variants (stored as 0). A
+ * cheat with var codes can still have nvars 0 (a ???? with no list in the
+ * file): the code that runs cheats treats it as unusable or uses 0. */
 typedef struct { uint32_t addr; uint16_t value; uint8_t type; uint8_t var; } cheat_code; /* var: value is ???? */
 typedef struct { uint16_t value; char name[48]; } cheat_variant;
 typedef struct {
@@ -41,8 +44,11 @@ typedef struct {
 	int button, boot;    /* has an 88/89 code; has an F0/F1 code (the row's tags) */
 } cheat;
 typedef struct { cheat *c; int n, cap; cheat_code *codes; int ncodes, ccap; cheat_variant *vars; int nvars, vcap; } cheat_list;
-int  cheats_db_game(cheat_list *l, const char *db, uint32_t crc1, uint32_t crc2, unsigned char country); /* appends; count added */
-int  cheats_user_parse(cheat_list *l, const char *text);  /* appends with mine=1; count added */
+/* Both append to l and return the count of cheats added. Out of memory, they
+ * stop and return -1: the cheat being read is taken back (none of its codes or
+ * variants stay), those read before it stay in l. */
+int  cheats_db_game(cheat_list *l, const char *db, uint32_t crc1, uint32_t crc2, unsigned char country); /* the game's cheats from the bundled list */
+int  cheats_user_parse(cheat_list *l, const char *text);  /* the player's file, with mine=1 */
 void cheats_free(cheat_list *l);
 
 #ifdef __cplusplus
