@@ -242,59 +242,191 @@ static int hex_word(const char *s, const char *e)
 	return n;
 }
 
+/* what a line of the player's file is: every reader and editor of the file goes by this */
+enum { UL_SKIP, UL_NAME, UL_CODE, UL_BAD };
+
+/* the line s to e (line_end's: no "\r" or trailing blanks). UL_NAME: *p is
+ * where the name starts (leading blanks skipped). UL_CODE: *w is the code's
+ * first word, *v its value and *t its type. */
+static int user_line(const char *s, const char *e, const char **p, uint32_t *w, uint32_t *v, int *t)
+{
+	while (s < e && (*s == ' ' || *s == '\t'))
+		s++;
+	*p = s;
+	if (s == e || *s == '#' || (e - s >= 2 && s[0] == '/' && s[1] == '/'))
+		return UL_SKIP;
+	/* a code, or a try at one: a first word of 8 or more hex digits, or of 6 or 7
+	 * with one more word of hex digits and nothing else ("8123456 0001");
+	 * "100000 Coins" and "Facade" are names */
+	int h = hex_word(s, e);
+	const char *q = s + h;
+	while (q < e && (*q == ' ' || *q == '\t'))
+		q++;
+	int h2 = hex_word(q, e);
+	if (!(h >= 8 || (h >= 6 && h2 > 0 && q + h2 == e)))
+		return UL_NAME;
+	*w = 0;
+	if (h >= 8)
+		hexn(s, 8, w);
+	*t = code_type(*w >> 24);
+	if (h == 8 && e - s == 13 && s[8] == ' ' && !hexn(s + 9, 4, v) && *t >= 0)
+		return UL_CODE;
+	return UL_BAD;
+}
+
 int cheats_user_parse(cheat_list *l, const char *text)
 {
 	int n0 = l->n, lineno = 0;
 	cheat *c = NULL;
-	const char *next, *e;
+	const char *next, *e, *p;
 	for (const char *s = text; s && *s; s = next) {
 		e = line_end(s, &next);
 		lineno++;
-		const char *p = s;
-		while (p < e && (*p == ' ' || *p == '\t'))
-			p++;
-		if (p == e || *p == '#' || (e - p >= 2 && p[0] == '/' && p[1] == '/'))
+		uint32_t w, v;
+		int t, k = user_line(s, e, &p, &w, &v, &t);
+		if (k == UL_SKIP)
 			continue;
-		/* a code, or a try at one: a first word of 8 or more hex digits, or of 6 or 7
-		 * with one more word of hex digits and nothing else ("8123456 0001");
-		 * "100000 Coins" and "Facade" are names */
-		int h = hex_word(p, e);
-		const char *q = p + h;
-		while (q < e && (*q == ' ' || *q == '\t'))
-			q++;
-		int h2 = hex_word(q, e);
-		if (h >= 8 || (h >= 6 && h2 > 0 && q + h2 == e)) {
-			if (!c) { /* codes before any name: "Code N", the next free number */
-				char name[32];
-				for (int k = 1;; k++) {
-					int len = snprintf(name, sizeof(name), "Code %d", k), used = 0;
-					for (int i = 0; i < l->n && !used; i++)
-						used = !strcmp(l->c[i].name, name);
-					if (!used) {
-						c = add_cheat(l, name, (size_t)len, 1);
-						break;
-					}
-				}
-				if (!c)
-					return out_of_memory(l, NULL);
-			}
-			uint32_t w = 0, v;
-			if (h >= 8)
-				hexn(p, 8, &w);
-			int t = code_type(w >> 24);
-			if (h == 8 && e - p == 13 && p[8] == ' ' && !hexn(p + 9, 4, &v) && t >= 0) {
-				if (add_code(l, c, w, (uint16_t)v, t, 0))
-					return out_of_memory(l, c);
-			} else if (!c->bad_line) {
-				c->bad_line = lineno;
-			}
+		if (k == UL_NAME) {
+			c = add_cheat(l, p, (size_t)(e - p), 1);
+			if (!c)
+				return out_of_memory(l, NULL);
 			continue;
 		}
-		c = add_cheat(l, p, (size_t)(e - p), 1);
-		if (!c)
-			return out_of_memory(l, NULL);
+		if (!c) { /* codes before any name: "Code N", the next free number */
+			char name[32];
+			for (int n = 1;; n++) {
+				int len = snprintf(name, sizeof(name), "Code %d", n), used = 0;
+				for (int i = 0; i < l->n && !used; i++)
+					used = !strcmp(l->c[i].name, name);
+				if (!used) {
+					c = add_cheat(l, name, (size_t)len, 1);
+					break;
+				}
+			}
+			if (!c)
+				return out_of_memory(l, NULL);
+		}
+		if (k == UL_CODE) {
+			if (add_code(l, c, w, (uint16_t)v, t, 0))
+				return out_of_memory(l, c);
+		} else if (!c->bad_line) {
+			c->bad_line = lineno;
+		}
 	}
 	return l->n - n0;
+}
+
+/* out (size bytes, NUL counted) is built at *o: n bytes of s are added when they fit; *o counts them all */
+static void put(char *out, unsigned size, size_t *o, const char *s, size_t n)
+{
+	if (*o + n < size)
+		memcpy(out + *o, s, n);
+	*o += n;
+}
+
+/* ends out at o: 0, or -1 when it did not fit (out "") */
+static int put_end(char *out, unsigned size, size_t o)
+{
+	if (o < size) {
+		out[o] = 0;
+		return 0;
+	}
+	if (size)
+		out[0] = 0;
+	return -1;
+}
+
+int cheats_user_delete(const char *text, int nth, char *out, unsigned size)
+{
+	/* cheats are counted as cheats_user_parse makes them: one per name line, and
+	 * one ("Code N") for code or bad lines before any name */
+	int cur = -1, found = 0;
+	size_t o = 0;
+	const char *next, *e, *p;
+	for (const char *s = text; s && *s; s = next) {
+		e = line_end(s, &next);
+		uint32_t w, v;
+		int t, k = user_line(s, e, &p, &w, &v, &t), mine = 0;
+		if (k == UL_NAME || (k != UL_SKIP && cur < 0))
+			cur++;
+		if (k != UL_SKIP && cur == nth)
+			mine = found = 1;
+		if (!mine)
+			put(out, size, &o, s, (size_t)(next - s));
+	}
+	if (!found) {
+		if (size)
+			out[0] = 0;
+		return -2;
+	}
+	return put_end(out, size, o);
+}
+
+/* a line holds no "\r" or "\n"; its length */
+static int one_line(const char *s, size_t *len)
+{
+	*len = strcspn(s, "\r\n");
+	return !s[*len];
+}
+
+int cheats_user_append(const char *text, const char *name, const char *code_line, char *out, unsigned size)
+{
+	size_t nl, cl, o = 0;
+	const char *p;
+	uint32_t w, v;
+	int t;
+	if (!text)
+		text = "";
+	if (size)
+		out[0] = 0;
+	/* the name, trimmed as the parser reads it, must come back as a name line;
+	 * the code line as one code */
+	if (!name || !code_line || !one_line(name, &nl) || !one_line(code_line, &cl))
+		return -2;
+	while (nl > 0 && (name[nl - 1] == ' ' || name[nl - 1] == '\t'))
+		nl--;
+	if (user_line(name, name + nl, &p, &w, &v, &t) != UL_NAME)
+		return -2;
+	nl -= (size_t)(p - name);
+	if (nl >= sizeof(((cheat *)0)->name))
+		return -2;
+	const char *ce = code_line + cl;
+	while (ce > code_line && (ce[-1] == ' ' || ce[-1] == '\t'))
+		ce--;
+	if (user_line(code_line, ce, &code_line, &w, &v, &t) != UL_CODE)
+		return -2;
+	size_t tl = strlen(text);
+	put(out, size, &o, text, tl);
+	if (tl && text[tl - 1] != '\n')
+		put(out, size, &o, "\n", 1);
+	put(out, size, &o, p, nl);
+	put(out, size, &o, "\n", 1);
+	put(out, size, &o, code_line, (size_t)(ce - code_line));
+	put(out, size, &o, "\n", 1);
+	return put_end(out, size, o);
+}
+
+void cheats_user_next_name(const cheat_list *l, char *out, unsigned size)
+{
+	char name[32];
+	for (int n = 1;; n++) {
+		snprintf(name, sizeof(name), "New code %d", n);
+		int used = 0;
+		for (int i = 0; i < l->n && !used; i++)
+			used = l->c[i].mine && !strcmp(l->c[i].name, name);
+		if (!used)
+			break;
+	}
+	if (size)
+		snprintf(out, size, "%s", name);
+}
+
+void cheats_code_line(char *out, unsigned size, uint32_t addr, uint32_t value, int wide, int button)
+{
+	unsigned first = (button ? 0x88u : 0x80u) | (wide ? 1u : 0u);
+	unsigned v = (unsigned)(value & (wide ? 0xFFFFu : 0xFFu));
+	if (size)
+		snprintf(out, size, "%02X%06X %04X", first, (unsigned)(addr & 0xFFFFFF), v);
 }
 
 void cheats_free(cheat_list *l)

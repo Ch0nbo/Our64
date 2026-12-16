@@ -475,6 +475,129 @@ int main(void)
 	assert(ram[0xB000] == 0 && nchg == 0);
 	cheats_free(&l);
 
+	/* the player's file: deleting the nth cheat removes its name, code and bad lines only */
+	static const char three[] =
+		"// my codes\r\n"
+		"\n"
+		"First\n"
+		"80001000 0001\n"
+		"8123456 0001  \n"    /* First's bad line: kept */
+		"\n"
+		"  Second \r\n"
+		"81002000 0002\r\n"
+		"# about Second\n"   /* between Second's lines: kept */
+		"8123456 0002\n"     /* Second's bad line: goes with it */
+		"\n"
+		"Third\n"
+		"80003000 0003";     /* no final newline */
+	char out[512];
+	assert(cheats_user_delete(three, 1, out, sizeof out) == 0);
+	assert(!strcmp(out, "// my codes\r\n\nFirst\n80001000 0001\n8123456 0001  \n\n# about Second\n\nThird\n80003000 0003"));
+	assert(cheats_user_parse(&l, out) == 2 && !strcmp(l.c[0].name, "First") && l.c[0].bad_line == 5 && !strcmp(l.c[1].name, "Third"));
+	cheats_free(&l);
+	assert(cheats_user_delete(three, 2, out, sizeof out) == 0);
+	assert(!strcmp(out, "// my codes\r\n\nFirst\n80001000 0001\n8123456 0001  \n\n  Second \r\n81002000 0002\r\n# about Second\n8123456 0002\n\n"));
+	assert(cheats_user_delete(three, 0, out, sizeof out) == 0);
+	assert(!strcmp(out, "// my codes\r\n\n\n  Second \r\n81002000 0002\r\n# about Second\n8123456 0002\n\nThird\n80003000 0003"));
+	/* no nth cheat: -2, out empty */
+	strcpy(out, "x");
+	assert(cheats_user_delete(three, 3, out, sizeof out) == -2 && !out[0]);
+	strcpy(out, "x");
+	assert(cheats_user_delete(three, -1, out, sizeof out) == -2 && !out[0]);
+	assert(cheats_user_delete("", 0, out, sizeof out) == -2 && cheats_user_delete("# x\n\n", 0, out, sizeof out) == -2);
+	assert(cheats_user_delete(NULL, 0, out, sizeof out) == -2);
+	/* no room: size counts the NUL; -1 leaves out empty */
+	size_t need = strlen("// my codes\r\n\nFirst\n80001000 0001\n8123456 0001  \n\n# about Second\n\nThird\n80003000 0003") + 1;
+	strcpy(out, "x");
+	assert(cheats_user_delete(three, 1, out, (unsigned)need - 1) == -1 && !out[0]);
+	assert(cheats_user_delete(three, 1, out, (unsigned)need) == 0 && strlen(out) == need - 1);
+	assert(cheats_user_delete(three, 1, out, 0) == -1);
+	/* a "Code 1" made from codes before any name is cheat 0: its code and bad lines go, the comment stays */
+	static const char unnamed[] = "80001000 0001\n// c\n8123456 0001\nNamed\n80002000 0002\n";
+	assert(cheats_user_delete(unnamed, 0, out, sizeof out) == 0 && !strcmp(out, "// c\nNamed\n80002000 0002\n"));
+	assert(cheats_user_delete(unnamed, 1, out, sizeof out) == 0 && !strcmp(out, "80001000 0001\n// c\n8123456 0001\n"));
+	assert(cheats_user_delete(unnamed, 2, out, sizeof out) == -2);
+	/* names that look like codes but are not ("100000 Coins", "Facade") are cheats of their own */
+	assert(cheats_user_delete("100000 Coins\n80000000 0001\nFacade\n", 1, out, sizeof out) == 0 && !strcmp(out, "100000 Coins\n80000000 0001\n"));
+
+	/* appending a cheat: "\n"-ended lines at the end, a "\n" first when the text has none */
+	assert(cheats_user_append("A\n80001000 0001", "B", "81002000 0002", out, sizeof out) == 0);
+	assert(!strcmp(out, "A\n80001000 0001\nB\n81002000 0002\n"));
+	assert(cheats_user_append("A\r\n", "B", "81002000 0002", out, sizeof out) == 0 && !strcmp(out, "A\r\nB\n81002000 0002\n"));
+	assert(cheats_user_append("", "B", "81002000 0002", out, sizeof out) == 0 && !strcmp(out, "B\n81002000 0002\n"));
+	assert(cheats_user_append(NULL, "B", "81002000 0002", out, sizeof out) == 0 && !strcmp(out, "B\n81002000 0002\n"));
+	assert(cheats_user_append("", "  Moon jump\t ", "81002000 0002", out, sizeof out) == 0 && !strcmp(out, "Moon jump\n81002000 0002\n"));
+	/* the round trip: that name and that one code */
+	assert(cheats_user_append(three, "Max health", "8112ABCD 03E7", out, sizeof out) == 0);
+	assert(cheats_user_parse(&l, out) == 4 && !strcmp(l.c[3].name, "Max health") && l.c[3].mine && !l.c[3].bad_line && l.c[3].ncodes == 1);
+	assert(l.codes[l.c[3].code0].type == CT_W16 && l.codes[l.c[3].code0].addr == 0x12ABCD && l.codes[l.c[3].code0].value == 0x3E7);
+	assert(l.c[2].ncodes == 1 && !strcmp(l.c[2].name, "Third"));
+	cheats_free(&l);
+	assert(cheats_user_append("", "Facade", "80000000 0001", out, sizeof out) == 0 && cheats_user_parse(&l, out) == 1 && !strcmp(l.c[0].name, "Facade"));
+	cheats_free(&l);
+	assert(cheats_user_append("", "100000 Coins", "80000000 0001", out, sizeof out) == 0 && cheats_user_parse(&l, out) == 1 && !strcmp(l.c[0].name, "100000 Coins"));
+	cheats_free(&l);
+	/* a name that would not read back: -2, out empty */
+	static const char *const unnamable[] = { "", "  \t", "a\nb", "a\rb", "a\n", "// x", "  # x", "#", "81234567 0001", "8123456 0001", "123456 00", "812345678 0001" };
+	for (i = 0; i < (int)(sizeof unnamable / sizeof *unnamable); i++) {
+		strcpy(out, "x");
+		assert(cheats_user_append("A\n", unnamable[i], "80000000 0001", out, sizeof out) == -2 && !out[0]);
+	}
+	memset(longname, 'n', 96);
+	longname[96] = 0;
+	assert(cheats_user_append("", longname, "80000000 0001", out, sizeof out) == -2);
+	longname[95] = 0;
+	assert(cheats_user_append("", longname, "80000000 0001", out, sizeof out) == 0 && cheats_user_parse(&l, out) == 1 && !strcmp(l.c[0].name, longname));
+	cheats_free(&l);
+	/* a code line that is not one code: -2 */
+	assert(cheats_user_append("", "B", "8123456 0001", out, sizeof out) == -2);
+	assert(cheats_user_append("", "B", "12345678 0001", out, sizeof out) == -2);
+	assert(cheats_user_append("", "B", "Facade", out, sizeof out) == -2);
+	assert(cheats_user_append("", "B", "80000000 0001\n80000001 0001", out, sizeof out) == -2);
+	/* no room */
+	strcpy(out, "x");
+	assert(cheats_user_append("A", "B", "80000000 0001", out, 18) == -1 && !out[0]); /* "A\nB\n80000000 0001\n" is 18 + NUL */
+	assert(cheats_user_append("A", "B", "80000000 0001", out, 19) == 0 && !strcmp(out, "A\nB\n80000000 0001\n"));
+
+	/* the next free "New code N", among the player's cheats only */
+	char nm[32];
+	assert(cheats_user_parse(&l, "New code 1\n80000000 0001\n") == 1);
+	cheats_user_next_name(&l, nm, sizeof nm);
+	assert(!strcmp(nm, "New code 2"));
+	cheats_free(&l);
+	assert(cheats_user_parse(&l, "New code 2\n80000000 0001\n") == 1);
+	cheats_user_next_name(&l, nm, sizeof nm);
+	assert(!strcmp(nm, "New code 1"));
+	cheats_free(&l);
+	assert(cheats_user_parse(&l, "New code 2\nNew code 1\nnew code 3\nNew code 3 \n") == 4);
+	cheats_user_next_name(&l, nm, sizeof nm);
+	assert(!strcmp(nm, "New code 4")); /* "New code 3 " is read trimmed */
+	l.c[1].mine = 0; /* "New code 1" not the player's */
+	cheats_user_next_name(&l, nm, sizeof nm);
+	assert(!strcmp(nm, "New code 1"));
+	cheats_free(&l);
+	cheats_user_next_name(&l, nm, sizeof nm);
+	assert(!strcmp(nm, "New code 1"));
+
+	/* a code line: 80/81, 88/89 by width and button, the address's low 24 bits, 4 uppercase hex digits */
+	cheats_code_line(nm, sizeof nm, 0x80123456, 99, 0, 0);
+	assert(!strcmp(nm, "80123456 0063"));
+	cheats_code_line(nm, sizeof nm, 0x80123456, 0x1FF, 0, 0);
+	assert(!strcmp(nm, "80123456 00FF")); /* 8-bit: the low byte */
+	cheats_code_line(nm, sizeof nm, 0x00ABCDEF, 0xBEEF, 1, 0);
+	assert(!strcmp(nm, "81ABCDEF BEEF"));
+	cheats_code_line(nm, sizeof nm, 0xA0123456, 0xABC, 0, 1);
+	assert(!strcmp(nm, "88123456 00BC"));
+	cheats_code_line(nm, sizeof nm, 0x80123456, 0x1234, 1, 1);
+	assert(!strcmp(nm, "89123456 1234"));
+	cheats_code_line(nm, sizeof nm, 0x80123456, 0x12345, 1, 0);
+	assert(!strcmp(nm, "81123456 2345"));
+	/* it reads back as that code */
+	cheats_code_line(nm, sizeof nm, 0x80123456, 0x1234, 1, 1);
+	assert(cheats_user_append("", "Pressed", nm, out, sizeof out) == 0 && cheats_user_parse(&l, out) == 1 && l.c[0].button);
+	assert(l.codes[0].type == CT_BTN16 && l.codes[0].addr == 0x123456 && l.codes[0].value == 0x1234);
+	cheats_free(&l);
+
 	puts("test_cheats: all passed");
 	return 0;
 }

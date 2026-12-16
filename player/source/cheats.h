@@ -52,6 +52,31 @@ int  cheats_db_game(cheat_list *l, const char *db, uint32_t crc1, uint32_t crc2,
 int  cheats_user_parse(cheat_list *l, const char *text);  /* the player's file, with mine=1 */
 void cheats_free(cheat_list *l);
 
+/* Editing the player's file (sd:/wiiu/our64/cheats/<ROM file name>.txt), by
+ * the same line rules as cheats_user_parse. Each writes the new text to out
+ * (not overlapping text); size counts the NUL. -1: out has no room, and is
+ * left "" (size > 0). text NULL is "".
+ * - delete: removes the nth cheat (0-based) as cheats_user_parse counts them
+ *   in text (a "Code N" made from codes before any name included): its name
+ *   line and the code and bad lines read as its own; every other line, comments
+ *   and blank lines between its lines too, is kept byte for byte (CRLF too).
+ *   0 done; -2 no nth cheat (out ""). */
+int  cheats_user_delete(const char *text, int nth, char *out, unsigned size);
+/* - append: text, a "\n" when it has none at its end, then "name\n" (name
+ *   trimmed of spaces and tabs at both ends, as the parser reads it) and
+ *   "code_line\n" (trimmed the same). 0 done; -2 (out "") when the name would
+ *   not read back as this cheat's name line (empty, holds "\r" or "\n", starts
+ *   with "//" or "#", over 95 bytes, or read as a code or bad line), or
+ *   code_line would not read back as one code. */
+int  cheats_user_append(const char *text, const char *name, const char *code_line, char *out, unsigned size);
+/* "New code N": the lowest N from 1 that no cheat of the player's (mine=1)
+ * is named, exactly. */
+void cheats_user_next_name(const cheat_list *l, char *out, unsigned size);
+/* "80XXXXXX 00YY", the parser's input format: the address's low 24 bits after
+ * 80 (8-bit), 81 (wide), 88 (button) or 89 (wide button); the value as 4
+ * uppercase hex digits (8-bit: its low byte). */
+void cheats_code_line(char *out, unsigned size, uint32_t addr, uint32_t value, int wide, int button);
+
 /* Running the codes. */
 typedef struct { int on; int var; } cheat_state;           /* s[i] for l->c[i]; var: index into its variants */
 typedef struct {
