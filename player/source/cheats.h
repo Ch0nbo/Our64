@@ -36,7 +36,7 @@ enum { CT_W8, CT_W16, CT_IF8_EQ, CT_IF16_EQ, CT_IF8_NE, CT_IF16_NE, CT_BTN8, CT_
 typedef struct { uint32_t addr; uint16_t value; uint8_t type; uint8_t var; } cheat_code; /* var: value is ???? */
 typedef struct { uint16_t value; char name[48]; } cheat_variant;
 typedef struct {
-	char name[96];       /* "No Damage: Player 1" ("\" shown as ": ") */
+	char name[96];       /* "No Damage: Player 1" ("\" shown as ": "; a longer bundled one "start...end"); no space at the end */
 	char note[256];      /* cd line, "" none */
 	int code0, ncodes;   /* into cheat_list.codes */
 	int var0, nvars;     /* into cheat_list.vars; 0 without ???? */

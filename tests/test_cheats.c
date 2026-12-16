@@ -130,6 +130,49 @@ int main(void)
 	for (i = 0; i < l.n; i++)
 		assert(!l.c[i].button && !l.c[i].boot && !l.c[i].mine);
 
+	/* a bundled name over 95 bytes keeps its start and its end (mupencheat.txt lines 5331-5334, 5459-5462:
+	 * Clay Fighter 63 1/3; cut at 95 they ended "Player " and Player 1 and 2 shared one name) */
+	{
+		static const char clay[] =
+			"crc 2B6FA7C0-09A71225-C:45\n"
+			"gn Clay Fighter 63 1-3 (U)\n"
+			" cn Kiln's Laboratory, Kiln's Hideout, Fiery Furnace, Research Room Stage\\Can't be Stunned\\Player 1\n"
+			"  801EFD93 0000\n"
+			" cn Kiln's Laboratory, Kiln's Hideout, Fiery Furnace, Research Room Stage\\Infinite Energy\\Player 1\n"
+			"  801EFD9B 00AA\n"
+			" cn Kiln's Laboratory, Kiln's Hideout, Fiery Furnace, Research Room Stage\\Can't be Stunned\\Player 2\n"
+			"  801F0283 0000\n"
+			" cn Kiln's Laboratory, Kiln's Hideout, Fiery Furnace, Research Room Stage\\Infinite Energy\\Player 2\n"
+			"  801F028B 00AA\n"
+			" cn Boogerhenge, Tureen Toilet Stage\\No Energy\\Player 1\n"
+			"  801EF1BB 0000\n";
+		cheat_list k = {0};
+		assert(cheats_db_game(&k, clay, 0x2B6FA7C0, 0x09A71225, 0x45) == 5);
+		assert(!strcmp(k.c[0].name, "Kiln's Laboratory, Kiln's Hideout, Fiery Furnace, Research Room St...Can't be Stunned: Player 1"));
+		assert(!strcmp(k.c[3].name, "Kiln's Laboratory, Kiln's Hideout, Fiery Furnace, Research Room Sta...Infinite Energy: Player 2"));
+		const char *end[4] = { "Can't be Stunned: Player 1", "Infinite Energy: Player 1", "Can't be Stunned: Player 2", "Infinite Energy: Player 2" };
+		for (int a = 0; a < 4; a++) {
+			const size_t n = strlen(k.c[a].name), m = strlen(end[a]);
+			assert(n <= 95 && n > m && !strcmp(k.c[a].name + n - m, end[a]) && k.c[a].name[n - 1] != ' ');
+			assert(!strncmp(k.c[a].name, "Kiln's Laboratory, ", 19) && strstr(k.c[a].name, "..."));
+			for (int b = 0; b < a; b++)
+				assert(strcmp(k.c[a].name, k.c[b].name));
+		}
+		assert(!strcmp(k.c[4].name, "Boogerhenge, Tureen Toilet Stage: No Energy: Player 1")); /* a short name unchanged */
+		cheats_free(&k);
+		/* exactly 95 bytes after "\\" to ": ": unchanged; a player's name cut at 95 ends with no space */
+		char d95[256], u[256], n95[96];
+		memset(n95, 'n', 92); n95[92] = 0;
+		snprintf(d95, sizeof d95, "crc 2B6FA7C0-09A71225-C:45\n cn %s\\x\n  801EFD93 0000\n", n95);
+		assert(cheats_db_game(&k, d95, 0x2B6FA7C0, 0x09A71225, 0x45) == 1 && strlen(k.c[0].name) == 95);
+		assert(!strncmp(k.c[0].name, n95, 92) && !strcmp(k.c[0].name + 92, ": x"));
+		cheats_free(&k);
+		memset(n95, 'm', 94); n95[94] = 0;
+		snprintf(u, sizeof u, "%s and more\n80001000 0001\n", n95);
+		assert(cheats_user_parse(&k, u) == 1 && !strcmp(k.c[0].name, n95));
+		cheats_free(&k);
+	}
+
 	/* wrong country or crc: nothing added */
 	assert(cheats_db_game(&l, db, 0x80F41131, 0x384645F6, 0x45) == 0 && l.n == 11);
 	assert(cheats_db_game(&l, db, 0x80F41131, 0x384645F7, 0x4A) == 0 && l.n == 11);

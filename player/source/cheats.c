@@ -79,6 +79,43 @@ static void copy_cut(char *out, size_t size, const char *s, size_t len)
 	out[len] = 0;
 }
 
+/* A cheat's name in out (size bytes), with no space at its end. One too long
+ * (the bundled list's, after "\\" became ": ") keeps its start and its end:
+ * the start cut to fit, "...", then its last 32 bytes from the first word in
+ * them, spaces at both seams trimmed, so "Player 1" and "Player 2" cheats
+ * keep apart. The player's are cut at the end (cheats_user_append refuses
+ * names over 95 bytes). */
+static void copy_name(char *out, size_t size, const char *s, size_t len, int keep_end)
+{
+	while (len > 0 && s[len - 1] == ' ')
+		len--;
+	if (len < size || !keep_end || size < 40) {
+		copy_cut(out, size, s, len);
+		size_t n = strlen(out);
+		while (n > 0 && out[n - 1] == ' ')
+			out[--n] = 0;
+		return;
+	}
+	size_t t = len - 32;
+	while (t < len && ((unsigned char)s[t] & 0xC0) == 0x80)
+		t++;
+	const char *sp = memchr(s + t, ' ', len - t);
+	if (sp)
+		t = (size_t)(sp - s) + 1;
+	while (t < len && s[t] == ' ')
+		t++;
+	const size_t tl = len - t; /* 1..32: s ends in no space */
+	size_t h = size - 1 - 3 - tl;
+	while (h > 0 && ((unsigned char)s[h] & 0xC0) == 0x80)
+		h--;
+	while (h > 0 && s[h - 1] == ' ')
+		h--;
+	memcpy(out, s, h);
+	memcpy(out + h, "...", 3);
+	memcpy(out + h + 3, s + t, tl);
+	out[h + 3 + tl] = 0;
+}
+
 static cheat *add_cheat(cheat_list *l, const char *name, size_t len, int mine)
 {
 	if (grow((void **)&l->c, &l->cap, l->n + 1, sizeof(cheat)))
@@ -96,7 +133,7 @@ static cheat *add_cheat(cheat_list *l, const char *name, size_t len, int mine)
 			tmp[o++] = name[i];
 		}
 	}
-	copy_cut(c->name, sizeof(c->name), tmp, o);
+	copy_name(c->name, sizeof(c->name), tmp, o, !mine);
 	c->code0 = l->ncodes;
 	c->var0 = l->nvars;
 	c->mine = mine;

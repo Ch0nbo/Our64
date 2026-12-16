@@ -171,7 +171,8 @@ int main(void)
 	/* a space at either end of a name: refused, as the file's lines are read trimmed */
 	assert(cheatstate_set("S.z64", " Lead", 1, -1) == -2);
 	assert(cheatstate_set("S.z64", "Trail ", 1, -1) == -2);
-	assert(cheatstate_set("S.z64", "Trail\t", 1, -1) == -2);
+	assert(cheatstate_set("S.z64", "  Both  ", 1, -1) == -2);
+	assert(cheatstate_set("S.z64", "Trail: Player ", 1, -1) == -2);
 	assert(cheatstate_set("S.z64", "In side", 1, -1) == 0);
 
 	/* the longest entry kept and the first dropped; a name part over 95 bytes dropped */
