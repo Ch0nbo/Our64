@@ -187,14 +187,49 @@ static int add_vars(cheat_list *l, cheat *c, const char *s, const char *end)
 	return 0;
 }
 
-/* out of memory: the cheat in progress (c, NULL none) is taken back; -1 */
-static int out_of_memory(cheat_list *l, cheat *c)
+static int name_used(const cheat_list *l, int self, const char *name)
+{
+	for (int j = 0; j < l->n; j++)
+		if (j != self && !strcmp(l->c[j].name, name))
+			return 1;
+	return 0;
+}
+
+/* Names unique in the list: a cheat from n0 on named as an earlier one takes
+ * " (N)", the lowest N from 2 no other cheat in the list is named, its name
+ * cut as copy_name cuts so the whole stays within 95 bytes. */
+static void unique_names(cheat_list *l, int n0)
+{
+	for (int i = n0; i < l->n; i++) {
+		cheat *c = &l->c[i];
+		int earlier = 0;
+		for (int j = 0; j < i && !earlier; j++)
+			earlier = !strcmp(l->c[j].name, c->name);
+		if (!earlier)
+			continue;
+		char base[sizeof(c->name)], name[sizeof(c->name)], suf[16];
+		memcpy(base, c->name, sizeof(base));
+		for (int n = 2;; n++) {
+			const int sl = snprintf(suf, sizeof(suf), " (%d)", n);
+			copy_name(name, sizeof(name) - (size_t)sl, base, strlen(base), !c->mine);
+			strcat(name, suf);
+			if (!name_used(l, i, name))
+				break;
+		}
+		memcpy(c->name, name, sizeof(name));
+	}
+}
+
+/* out of memory: the cheat in progress (c, NULL none) is taken back, those
+ * before it kept with names unique; -1 */
+static int out_of_memory(cheat_list *l, cheat *c, int n0)
 {
 	if (c) {
 		l->n = (int)(c - l->c);
 		l->ncodes = c->code0;
 		l->nvars = c->var0;
 	}
+	unique_names(l, n0);
 	return -1;
 }
 
@@ -249,7 +284,7 @@ int cheats_db_game(cheat_list *l, const char *db, uint32_t crc1, uint32_t crc2, 
 		if (e - p >= 3 && !strncmp(p, "cn ", 3)) {
 			c = add_cheat(l, p + 3, (size_t)(e - p - 3), 0);
 			if (!c)
-				return out_of_memory(l, NULL);
+				return out_of_memory(l, NULL, n0);
 		} else if (c && e - p >= 3 && !strncmp(p, "cd ", 3)) {
 			copy_cut(c->note, sizeof(c->note), p + 3, (size_t)(e - p - 3));
 		} else if (c && e - p >= 13 && p[8] == ' ' && !hexn(p, 8, &w)) {
@@ -261,9 +296,10 @@ int cheats_db_game(cheat_list *l, const char *db, uint32_t crc1, uint32_t crc2, 
 			if (!var && hexn(p + 9, 4, &v))
 				continue;
 			if (add_code(l, c, w, (uint16_t)v, t, var) || (var && add_vars(l, c, p + 13, e)))
-				return out_of_memory(l, c);
+				return out_of_memory(l, c, n0);
 		}
 	}
+	unique_names(l, n0);
 	return l->n - n0;
 }
 
@@ -326,7 +362,7 @@ int cheats_user_parse(cheat_list *l, const char *text)
 		if (k == UL_NAME) {
 			c = add_cheat(l, p, (size_t)(e - p), 1);
 			if (!c)
-				return out_of_memory(l, NULL);
+				return out_of_memory(l, NULL, n0);
 			continue;
 		}
 		if (!c) { /* codes before any name: "Code N", the next free number */
@@ -341,15 +377,16 @@ int cheats_user_parse(cheat_list *l, const char *text)
 				}
 			}
 			if (!c)
-				return out_of_memory(l, NULL);
+				return out_of_memory(l, NULL, n0);
 		}
 		if (k == UL_CODE) {
 			if (add_code(l, c, w, (uint16_t)v, t, 0))
-				return out_of_memory(l, c);
+				return out_of_memory(l, c, n0);
 		} else if (!c->bad_line) {
 			c->bad_line = lineno;
 		}
 	}
+	unique_names(l, n0);
 	return l->n - n0;
 }
 

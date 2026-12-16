@@ -45,7 +45,12 @@ typedef struct {
 	int button, boot;    /* has an 88/89 code; has an F0/F1 code (the row's tags) */
 } cheat;
 typedef struct { cheat *c; int n, cap; cheat_code *codes; int ncodes, ccap; cheat_variant *vars; int nvars, vcap; } cheat_list;
-/* Both append to l and return the count of cheats added. Out of memory, they
+/* Both append to l and return the count of cheats added. Names are unique in
+ * a list (cheatstate.h keeps on/off by name): an added cheat named as one
+ * earlier in l, bundled or the player's, shows " (2)", " (3)"... after its
+ * name, the lowest number no other cheat in l is named, its name cut as a
+ * long one is so the whole stays within 95 bytes. Only the list shows it: the
+ * player's file keeps the name as typed. Out of memory, they
  * stop and return -1: the cheat being read is taken back (none of its codes or
  * variants stay), those read before it stay in l. */
 int  cheats_db_game(cheat_list *l, const char *db, uint32_t crc1, uint32_t crc2, unsigned char country); /* the game's cheats from the bundled list */

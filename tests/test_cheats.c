@@ -173,14 +173,73 @@ int main(void)
 		cheats_free(&k);
 	}
 
+	/* names are unique in a list: a repeat takes " (2)", " (3)"... (mupencheat.txt lines 7732-7741 and 7763-7772: WWF) */
+	{
+		static const char wwf[] =
+			"crc BDF9766D-BD068D70-C:45\n"
+			" cn 1 On 2 & 2 On 1 Modes\\Player 2\\Infinite Health\n"
+			"  D0296E4D 0029\n  81298270 0000\n  D0296E4D 0029\n  81298272 0000\n"
+			" cn 1 On 2 & 2 On 1 Modes\\Player 2\\Infinite Health\n"
+			"  D0296E4D 0029\n  81298270 00FF\n  D0296E4D 0029\n  81298272 00FF\n"
+			" cn 1 On 2 & 2 On 1 Modes\\Player 2\\Infinite Health\n"
+			"  D0296E4D 0029\n  81299510 0000\n  D0296E4D 0029\n  81299512 0000\n"
+			" cn 1 On 2 & 2 On 1 Modes\\Player 2\\Infinite Health\n"
+			"  D0296E4D 0029\n  81299510 00FF\n  D0296E4D 0029\n  81299512 00FF\n";
+		cheat_list k = {0};
+		assert(cheats_db_game(&k, wwf, 0xBDF9766D, 0xBD068D70, 0x45) == 4);
+		assert(!strcmp(k.c[0].name, "1 On 2 & 2 On 1 Modes: Player 2: Infinite Health"));
+		assert(!strcmp(k.c[1].name, "1 On 2 & 2 On 1 Modes: Player 2: Infinite Health (2)"));
+		assert(!strcmp(k.c[2].name, "1 On 2 & 2 On 1 Modes: Player 2: Infinite Health (3)"));
+		assert(!strcmp(k.c[3].name, "1 On 2 & 2 On 1 Modes: Player 2: Infinite Health (4)"));
+		assert(k.ncodes == 16 && k.codes[k.c[1].code0 + 1].value == 0x00FF); /* the codes stay their own */
+		/* a player's cheat named as a bundled one, and as a numbered one */
+		assert(cheats_user_parse(&k, "1 On 2 & 2 On 1 Modes: Player 2: Infinite Health\n80001000 0001\n"
+		                             "1 On 2 & 2 On 1 Modes: Player 2: Infinite Health (2)\n80001000 0002\n") == 2);
+		assert(!strcmp(k.c[4].name, "1 On 2 & 2 On 1 Modes: Player 2: Infinite Health (5)") && k.c[4].mine);
+		assert(!strcmp(k.c[5].name, "1 On 2 & 2 On 1 Modes: Player 2: Infinite Health (2) (2)") && k.c[5].mine); /* its own name, numbered */
+		cheats_free(&k);
+		/* "(2)" taken by a later cheat: the next number free in the whole list */
+		assert(cheats_user_parse(&k, "A\n80001000 0001\nA\n80001000 0002\nA (2)\n80001000 0003\n") == 3);
+		assert(!strcmp(k.c[0].name, "A") && !strcmp(k.c[1].name, "A (3)") && !strcmp(k.c[2].name, "A (2)"));
+		cheats_free(&k);
+		/* AeroGauge, then a player's cheat named as a bundled one */
+		assert(cheats_db_game(&k, db, 0x80F41131, 0x384645F6, 0x4A) == 11);
+		assert(cheats_user_parse(&k, "No Damage: Player 1\n80001000 0001\n") == 1);
+		assert(!strcmp(k.c[11].name, "No Damage: Player 1 (2)") && !strcmp(k.c[0].name, "No Damage: Player 1"));
+		cheats_free(&k);
+		/* two "New code 1": the second shows " (2)"; the next name is "New code 2"; delete still counts by nth */
+		static const char two[] = "New code 1\n80001000 0001\nNew code 1\n80001000 0002\n";
+		assert(cheats_user_parse(&k, two) == 2);
+		assert(!strcmp(k.c[0].name, "New code 1") && !strcmp(k.c[1].name, "New code 1 (2)"));
+		char nx[32];
+		cheats_user_next_name(&k, nx, sizeof nx);
+		assert(!strcmp(nx, "New code 2"));
+		cheats_free(&k);
+		char o2[128];
+		assert(cheats_user_delete(two, 1, o2, sizeof o2) == 0 && !strcmp(o2, "New code 1\n80001000 0001\n"));
+		assert(cheats_user_delete(two, 0, o2, sizeof o2) == 0 && !strcmp(o2, "New code 1\n80001000 0002\n"));
+		/* a 95-byte name repeated: the base cut so the whole stays within 95, no space before " (2)" */
+		char d2[512], n95[96];
+		memset(n95, 'w', 95); n95[95] = 0; n95[60] = ' ';
+		snprintf(d2, sizeof d2, "crc 2B6FA7C0-09A71225-C:45\n cn %s\n  80001000 0001\n cn %s\n  80001000 0002\n", n95, n95);
+		assert(cheats_db_game(&k, d2, 0x2B6FA7C0, 0x09A71225, 0x45) == 2 && !strcmp(k.c[0].name, n95));
+		const size_t l1 = strlen(k.c[1].name);
+		assert(l1 <= 95 && !strcmp(k.c[1].name + l1 - 4, " (2)") && k.c[1].name[l1 - 5] != ' ' && strstr(k.c[1].name, "..."));
+		cheats_free(&k);
+		snprintf(d2, sizeof d2, "%s\n80001000 0001\n%s\n80001000 0002\n", n95, n95);
+		assert(cheats_user_parse(&k, d2) == 2 && !strcmp(k.c[0].name, n95));
+		assert(!strncmp(k.c[1].name, n95, 91) && !strcmp(k.c[1].name + 91, " (2)"));
+		cheats_free(&k);
+	}
+
 	/* wrong country or crc: nothing added */
 	assert(cheats_db_game(&l, db, 0x80F41131, 0x384645F6, 0x45) == 0 && l.n == 11);
 	assert(cheats_db_game(&l, db, 0x80F41131, 0x384645F7, 0x4A) == 0 && l.n == 11);
 	assert(cheats_db_game(&l, db, 0x80F41132, 0x384645F6, 0x4A) == 0 && l.n == 11);
 	assert(cheats_db_game(&l, "", 0x80F41131, 0x384645F6, 0x4A) == 0 && l.n == 11);
-	/* the next game: its block ends at the end of the text */
+	/* the next game: its block ends at the end of the text (added to the same list: a repeated name numbered) */
 	assert(cheats_db_game(&l, db, 0xB00903C9, 0x3916C146, 0x4A) == 1 && l.n == 12);
-	assert(!strcmp(l.c[11].name, "No Damage: Player 1") && l.c[11].ncodes == 2 && l.codes[l.c[11].code0 + 1].addr == 0x13CF08);
+	assert(!strcmp(l.c[11].name, "No Damage: Player 1 (2)") && l.c[11].ncodes == 2 && l.codes[l.c[11].code0 + 1].addr == 0x13CF08);
 	cheats_free(&l);
 	assert(!l.c && !l.n && !l.codes && !l.ncodes && !l.vars && !l.nvars);
 

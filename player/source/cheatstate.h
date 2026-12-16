@@ -14,8 +14,8 @@
  *   the index ("Speed=Max=1": "Speed=Max", variant 1). An index outside
  *   0..nvars-1 leaves the cheat Off, as does a cheat with variants written
  *   without an index;
- * - two cheats of one name in the list both take the entry (the bundled list
- *   rarely repeats a name in one game);
+ * - two cheats of one name in the list both take the entry (a list from
+ *   cheats.c has none: it numbers repeated names);
  * - an entry no cheat takes (a name not in the list, an index outside the
  *   variants) is left out of the result and of cheatstate_count_on, but stays
  *   held and written: it comes back when a codes file that was briefly broken
