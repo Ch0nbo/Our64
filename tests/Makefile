@@ -2,7 +2,7 @@
 CC	?=	cc
 CFLAGS	:=	-std=gnu11 -O1 -g -Wall -Wextra -I../player/source
 BUILD	:=	build
-TESTS	:=	test_saves test_states test_input test_prompt test_notices test_pause test_library test_setup test_tpak test_rsp_lle test_gb_tower test_usbfs test_covers test_lwp_heap test_gameopt test_fixes test_speed test_update test_si_timing test_mk64_pace test_frame_pace test_romzip
+TESTS	:=	test_saves test_states test_input test_prompt test_notices test_pause test_library test_setup test_tpak test_rsp_lle test_gb_tower test_usbfs test_covers test_lwp_heap test_gameopt test_fixes test_speed test_update test_si_timing test_mk64_pace test_frame_pace test_romzip test_cheats
 
 .PHONY: all clean shots
 all: $(addprefix $(BUILD)/,$(TESTS))
@@ -64,6 +64,10 @@ $(BUILD)/test_update: test_update.c ../player/source/update.c ../player/source/u
 $(BUILD)/test_romzip: test_romzip.c ../player/source/romzip.c ../player/source/romzip.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ test_romzip.c ../player/source/romzip.c -lz
+
+$(BUILD)/test_cheats: test_cheats.c ../player/source/cheats.c ../player/source/cheats.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ test_cheats.c ../player/source/cheats.c
 
 FIXES_SRC := ../player/source/fixes.c ../player/source/gamedb.c ../player/source/covertitles.c ../player/source/covertitles_find.c ../player/source/covercodes.c
 $(BUILD)/test_fixes: test_fixes.c $(FIXES_SRC) ../player/source/fixes.h
