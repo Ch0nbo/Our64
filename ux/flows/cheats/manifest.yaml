@@ -1,0 +1,379 @@
+# Designed 2026-12-16 with Zach in four approved parts; the design is in
+# OurConsoles apps/our64/docs/plans/2026-12-16-cheats-design.md. Not built.
+flow: cheats
+goal: "From the pause menu or Our ROMs, the player turns GameShark codes on and off for one game (bundled cheats and their own codes in one list), holds a GameShark button for button codes, and finds a new code in the game's memory, without a cheat silently breaking the game or a code of their own being lost"
+stage: spec
+linted: 2026-12-16
+platform: wiiu
+stories: [1, 2, 3, 6]
+app_style: "Same as pause and setup: Soviet poster parody, red and cream, bold condensed headlines in a poster voice, cat1.jpg framed in headers (1.5x or less), Wii U system font and its button glyphs, one UI drawn identically on every active screen (in GamePad only mode the TV keeps its card)."
+accepted_departures:
+  - what: "The GameShark button is a button that does something in play other than an N64 input"
+    why: "Zach, 2026-12-16: an exception to 'no shortcut buttons' (2026-10-16), as Edit buttons' test layout is; it is unset until the player sets it"
+    do_report: "a way the button could be set by accident or take a button a game needs without the player seeing it"
+words:
+  - "Cheat: one row of the Cheats page, bundled or the player's own; a code is one of its lines (80XXXXXX YYYY)"
+  - "Bundled cheats: the read-only list (mupencheat.txt plus Our64's widescreen list). Your codes: the player's own cheats, in sd:/wiiu/our64/cheats/<ROM file name>.txt, called \"your file\" on screen"
+  - "Button code: a cheat that runs only while the GameShark button is held (88/89 codes, or Make a code's Runs: While the GameShark button is held); tagged \"(GameShark button)\""
+  - "Game-start code: a cheat that runs once when the game starts (F0/F1); tagged \"(at game start)\""
+  - "GameShark button: the button set in Controllers > Edit buttons that runs button codes while held; \"None\" until the player sets it, as every row with nothing mapped. Any controller's GameShark button runs them (the codes are the game's, not a player's)"
+  - "Find a code: the search in the game's memory for a new code (the GameShark Pro's Code Generator, the name this manifest uses for it); its row on the Cheats page reads \"Find a new code...\""
+  - "Match: a place in the game's memory that still fits every step of the search"
+domain_rules:
+  - "Words: a page has its headline, its rows and at most one line under the list for the selected row; the Cheats page also has its one warning line under the headline. No intro paragraphs, help pages or second explanation lines. Report missing words only when the player cannot act or would be misled without them (Zach, 2026-12-16: reviews have added help text the screens did not need)."
+  - "Nothing is drawn over a running game except controller notices at the top (Zach, 2026-10-16)."
+  - "HOME opens the pause menu on every controller and cannot be rebound (design rule 7)."
+  - "No shortcut buttons: every action is a named item chosen with A (Zach, 2026-10-16), apart from the GameShark button (accepted_departures) and Y Delete where a list has deletable items (as save state slots)."
+  - "Destructive actions ask, name the action, put the action on the right and focus Cancel (design rule 3)."
+  - "Turning a cheat off stops its writes and does not undo them, as on a real GameShark; game-start codes (F0/F1) apply at the next game start. A resume from the autosave or a state load is not a game start: there they apply at the next Reset game. Both are told on the Cheats page's line, not prevented."
+  - "Typing (a value, a name) is the Wii U keyboard as Rename and the Our ROMs search use it: drawn on the TV and the GamePad, typed on from the GamePad, a Pro Controller or a Wii Remote (Zach, 2026-11-11)."
+  - "Codes that change the game's own code take effect at once: the recompiler drops the code a write changes (design, Data and engine). The player sees no difference between a code that changes data and one that changes code."
+  - "The bundled list (mupencheat.txt plus Our64's widescreen list) is read only; the player's codes live in sd:/wiiu/our64/cheats/<ROM file name>.txt (a standalone app's in its own folder's cheats/, Zach's ruling 2026-12-16, cheats D2) and only they can be deleted."
+settings:
+  - name: "A cheat's On/Off"
+    default: "Off"
+    why: "A cheat changes the game; nothing runs that the player did not turn on"
+    override: "The Cheats page, per game; remembered in config/"
+  - name: "A cheat's variant"
+    default: "The first variant the list gives"
+    why: "A code with ???? cannot run without a value; the list's first is its own default"
+    override: "The variant picker"
+  - name: "GameShark button"
+    default: "None"
+    why: "Every button may be in use by an N64 input; taking one must be the player's choice"
+    override: "Controllers > Edit buttons > GameShark button, per controller type and per game profile; a profile with none of its own uses the default's (Zach's ruling 2026-12-16, cheats D12)"
+  - name: "Code Generator size"
+    default: "Small numbers (0-255)"
+    why: "Most lives and counters are one byte"
+    override: "The Size row on Find a code, before a search starts; kept as set for the rest of the session (Start over keeps it), Small numbers again at the next session"
+  - name: "Make a code's Runs"
+    default: "Always"
+    why: "A code that runs always works without a GameShark button set"
+    override: "The Runs row on Make a code, per code"
+left_out:
+  - what: "A memory browser (the GameShark Pro's memory editor)"
+    why: "Zach, 2026-12-16: only if most of it comes with the rest; Set it now on a match covers poking a value"
+  - what: "Typing codes on the console"
+    why: "Codes come from the bundled list, the player's file and the Code Generator; typing 12-digit codes with a pad is slow"
+  - what: "Emulating the GameShark cartridge and its menu, the 5-second countdown"
+    why: "Zach, 2026-12-16: the cartridge's functions without the cartridge"
+  - what: "Master/key codes (DE, FF, CC)"
+    why: "Accepted and ignored: nothing needs them without a cartridge"
+screens:
+  - id: pause-menu
+    title: "Paused (with Cheats)"
+    entered_by: "HOME on any controller during play"
+    spec:
+      shows:
+        - what: "The pause grid as built, with Cheats at the top of the second column: first column Resume, This Game's Settings, Settings, Exit to Our ROMs; second column Cheats, Save state, Load state, Reset game"
+          why: "Cheats are switched mid-play, so one press from pause; the grid becomes 4 and 4 (Zach, 2026-12-16; kept at the top: Zach's ruling 2026-12-16, cheats D1)"
+          story: 6
+        - what: "Cheats' value in its name: \"Cheats (2 on)\", or \"Cheats\" alone when none is on (This Game's Settings' row reads \"Off\" then, as every settings row shows a value)"
+          why: "The player sees that cheats are running before blaming the game"
+          story: 6
+      actions:
+        - do: "A on Cheats"
+          result: "cheats opens"
+          why: "The list itself, no step between"
+          story: 6
+        - do: "Up/down/left/right"
+          result: "Moves in the grid as built (up on a column's first item goes to its last)"
+          why: "The player moves as they already do in the pause menu (as the built grid)"
+          story: 1
+        - do: "Tap Cheats on the GamePad"
+          result: "Selects it; a tap on the selected item opens cheats"
+          why: "A GamePad player reaches Cheats without the D-pad (touch as a shortcut, as every item)"
+          story: 2
+      states:
+        - "a game with no bundled cheats and no file of the player's: Cheats still opens (the list holds only Find a new code...)"
+        - "a standalone game app: Cheats shows the same; the player's codes are in the app's own folder (sd:/wiiu/our64-apps/<folder>/cheats/<ROM file name>.txt) and every path line names it; the GameShark line names the app's own Settings > Controllers (Zach's ruling 2026-12-16, cheats D2)"
+        - "the panel of what failed under the items (three columns of three, no fourth row): Cheats joins the third column under This Game's Settings, as This Game's Settings moves there now (Our64 has no Change disc: Zach's ruling 2026-12-16, cheats D1)"
+  - id: roms-row
+    title: "This Game's Settings: Cheats row (Our ROMs)"
+    entered_by: "X on a game in Our ROMs, then This Game's Settings"
+    spec:
+      shows:
+        - what: "A row Cheats after Fixes, its value at the right: \"2 on\", \"Off\" or \"None for this game\""
+          why: "Cheats such as widescreen codes can be set before the game starts"
+          story: 6
+      actions:
+        - do: "A on Cheats"
+          result: "cheats opens without the Find a new code... row"
+          why: "Nothing runs to search"
+          story: 6
+      states:
+        - "This Game's Settings opened from the pause menu has the same Cheats row; A opens the same Cheats page as the pause item, Find a new code... included (a game is running)"
+        - "None for this game (no bundled cheats for this ROM and no codes of the player's): A still opens cheats, whose line under the list says where the player's own codes go: \"No cheats for this game. Your codes: sd:/wiiu/our64/cheats/<file>.txt\""
+  - id: cheats
+    title: "Cheats"
+    entered_by: "A on Cheats in pause-menu or in roms-row"
+    spec:
+      shows:
+        - what: "Headline CHEATS and the game's title"
+          why: "The player sees which game's cheats they are changing"
+          story: 6
+        - what: "One warning line under the headline: \"Cheats can crash the game or spoil its saves.\" (Zach's ruling 2026-12-16, cheats D6: loading a state never brings back the game's own saves)"
+          why: "The risk is told where cheats are turned on, without a dialog (Zach, 2026-12-16)"
+          story: 3
+        - what: "One list of cheats: the bundled ones for this ROM in the list's order, then the player's own codes in their file's order; each row the cheat's name with On or Off at the right; grouped names keep the list's group (\"No Damage\\Player 1\" reads \"No Damage: Player 1\"); the page opens on the row last used for this game this session, the first row the first time (Find a new code... while a search is open; Zach's ruling 2026-12-16, cheats D8)"
+          why: "The player finds every cheat for the game in one place, without opening sections (Zach, 2026-12-16: one list, no headings)"
+          story: 6
+        - what: "A cheat with variants shows its variant at the right in place of On/Off when on (\"Laps of Race\" with \"5 Laps\" at the right), and Off when off"
+          why: "The chosen value is visible without opening the picker"
+          story: 6
+        - what: "Tags at the end of a name: \"(GameShark button)\" for button codes, \"(at game start)\" for F0/F1 codes; a name too long for the row is cut before its tag, the tag never"
+          why: "What a code needs before it works is known before A"
+          story: 6
+        - what: "The last row: Find a new code... (pause menu only), its value \"2,314 matches\" while a search is open"
+          why: "The player finds the search where the cheats are, with no menu to learn (Zach, 2026-12-16: the Code Generator in the same list, no separate menu)"
+          story: 6
+        - what: "One line under the list for the selected row: the cheat's note from the list if it has one; a game-start code turned on mid-game, or from Our ROMs for a game that will resume from its autosave, \"Takes effect after Reset game\"; a button code when no connected controller has a GameShark button in the mapping in use \"Set a GameShark button: Settings > Controllers > Edit buttons\"; a cheat just turned off mid-game \"What it changed stays until the game changes it back, or Reset game\"; a player's code with a bad line \"Can't read line 3 of your file\" (such a code can't be turned on: A does nothing, Zach's ruling 2026-12-16, cheats D5); on the last row of the list from either place (Find a new code... in a game, the last cheat from Our ROMs), \"Your codes: sd:/wiiu/our64/cheats/<file>.txt\", which wraps to a second line when the ROM's name is long, never cutting the file name (Zach's ruling 2026-12-16, cheats D3, D4). When several apply, the first of: the red SD card line; Can't read line; Set a GameShark button or Takes effect after Reset game; What it changed stays or Added to your codes; the note; the path"
+          why: "Only what the player needs to act, for the row they are on"
+          story: 6
+        - what: "Legend: choose, (A) Turn on / Turn off / Choose, (Y) Delete on a player's code, (B) Back"
+          why: "Every button that acts is named; Y only where it can act"
+          story: 1
+      actions:
+        - do: "Up/down"
+          result: "Moves in the list; up on the first row goes to the last (Find a new code... in a game) and down on the last to the first, as Edit buttons' list"
+          why: "Find a new code... is one press from the top of a long list"
+          story: 1
+        - do: "A on an Off cheat without variants"
+          result: "It turns On and is saved at once; the row stays selected and reads On; in a running game it applies from the next VI"
+          undo: "A again"
+          why: "One press each way"
+          story: 6
+        - do: "A on an On cheat without variants"
+          result: "It turns Off and is saved; the row stays selected and reads Off; its writes stop; the line under the list says what stays (\"What it changed stays until the game changes it back, or Reset game\")"
+          undo: "A again"
+          why: "One press each way"
+          story: 6
+        - do: "A on a cheat with variants"
+          result: "variant opens"
+          why: "A variant must be picked to run"
+          story: 6
+        - do: "Y on a player's code"
+          result: "confirm \"Delete <name>?\" with Cancel focused and Delete on the right; Delete removes that cheat's lines from the player's file and leaves every other line as written; the row is gone and the row after it is selected (as Our ROMs' Delete); an On code's writes stop and no line follows (the row is gone); Cancel or B keeps it"
+          undo: "none: the confirm names it"
+          why: "Only the player's own codes can go"
+          story: 6
+        - do: "A on Find a new code..."
+          result: "find-code opens"
+          why: "The player makes a code when the list has none for what they want (the Code Generator)"
+          story: 6
+        - do: "B"
+          result: "Back where cheats was opened from, the same item selected"
+          why: "The player leaves the way they leave every page"
+          story: 1
+        - do: "Tap a row"
+          result: "Selects it; a tap on the selected row is A"
+          why: "A GamePad player picks a cheat without the D-pad (touch as a shortcut)"
+          story: 2
+      states:
+        - "no cheats for this ROM in the bundled list and no file: the list holds Find a new code... (pause menu) or nothing; the line says \"No cheats for this game. Your codes: sd:/wiiu/our64/cheats/<file>.txt\""
+        - "a search is open: cheats opens with Find a new code... selected"
+        - "the player's file can't be written (SD full or locked) on Delete: the row stays and the line is red \"Couldn't save to the SD card (full, locked or removed?). OUR-0207\""
+        - "On/Off or a variant can't be saved to config/: the cheat stays as it was (as a Settings write that fails keeps the old value) and the line is red \"Couldn't save to the SD card (full, locked or removed?). OUR-0203\", the code every config/ write uses; it goes when the selection moves or at the next A"
+        - "the list is longer than the screen: it scrolls with the selection, as Our ROMs' list"
+  - id: variant
+    title: "Pick a variant"
+    entered_by: "A on a cheat with variants in cheats"
+    spec:
+      shows:
+        - what: "The cheat's name as the headline and its variants as a list (\"1 Lap\", \"2 Laps\"... ), with Off first, then the variants in the list's order; the current one marked with a filled ring at the right (the others an empty ring) and selected; an Off cheat opens with its saved variant selected (the first until one is chosen) and the filled ring on Off"
+          why: "The player knows the picker from This Game's Settings > Fixes (same picker); Off turns the cheat off from here"
+          story: 6
+        - what: "Legend: choose, (A) Choose, (B) Back"
+          why: "The player sees which buttons act, as on every page"
+          story: 1
+      actions:
+        - do: "A on a variant"
+          result: "The cheat is On with that variant, saved, back to cheats with its row selected and the variant at the right; A on Off turns it Off, saved, and the line under the list says what stays, as A on an On cheat; A on Off for a cheat already Off goes back with nothing changed and no line"
+          undo: "Pick another, or Off"
+          why: "One step"
+          story: 6
+        - do: "B"
+          result: "Back to cheats with the cheat's row selected, nothing changed"
+          why: "The player leaves without changing the cheat, as in every picker"
+          story: 1
+        - do: "Tap a row"
+          result: "Selects it; a tap on the selected row is A"
+          why: "A GamePad player picks a variant without the D-pad (touch as a shortcut)"
+          story: 2
+      states:
+        - "more variants than the screen holds: the list scrolls with the selection, as cheats"
+        - "the choice can't be saved: back to cheats with the cheat as it was and the red line, as cheats"
+  - id: gs-button
+    title: "Edit buttons: GameShark button row"
+    entered_by: "Map buttons in mapping (Controllers > Edit buttons)"
+    spec:
+      shows:
+        - what: "A row GameShark button under the 18 N64 inputs, \"None\" (as every row with nothing mapped) or the button set"
+          why: "The player sets it the way they set every input (Zach, 2026-12-16)"
+          story: 6
+        - what: "On that row, the line under the list: \"Free on this controller: -, left stick click\" (the buttons no input uses)"
+          why: "So a button a game needs is not taken unseen (listed in the order the rows list buttons)"
+          story: 6
+      actions:
+        - do: "A, Y or X on the row"
+          result: "As every row: capture (Change or Add), or None; capture reads \"Press the button for GameShark button\" (\"Press a button to add to GameShark button\"), binds any button pressed, B included, and HOME or 5 seconds with nothing pressed cancels; a button taken off an N64 input shows that input as changed and the action line names it (\"Unmapped Z\", \"Moved from Z to GameShark button\"), as now. The GameShark button presses nothing else: Add here takes the button off N64 inputs as Change does (never shared), and the GameShark button captured on an N64 row, by Change or Add, leaves the GameShark row (\"Moved from GameShark button to Z\")"
+          undo: "B, then Discard changes"
+          why: "The player sets, keeps or drops it as they do the inputs (same capture and staging)"
+          story: 6
+      states:
+        - "every button of this controller is in use: the line says \"No free button: set one and it leaves its N64 input\""
+  - id: gs-notice
+    title: "GameShark button notice (in play)"
+    entered_by: "The GameShark button pressed in play"
+    spec:
+      shows:
+        - what: "Nothing when a button code is on: the game's reaction is the feedback"
+          why: "The game stays clear while the player plays (the no-overlay rule)"
+          story: 6
+        - what: "When no button code is on: a controller notice at the top, \"GameShark button: no button codes are on\", for as long as controller notices show"
+          why: "A press that does nothing says why"
+          story: 6
+      actions:
+        - do: "Hold the GameShark button"
+          result: "Button codes run each VI while any controller's GameShark button is held; the button never reaches the game"
+          why: "It works as players know the cartridge's button"
+          story: 6
+  - id: find-code
+    title: "Find a code (Code Generator)"
+    entered_by: "A on Find a new code... in cheats (pause menu only)"
+    spec:
+      shows:
+        - what: "Headline FIND A CODE and the game's title"
+          why: "The player sees which page and which game they are searching"
+          story: 6
+        - what: "Before a search: rows Size (Small numbers 0-255 / Large numbers 0-65535, the one in use at the right), Start: I know the value, Start: I don't know the value"
+          why: "A player who knows the GameShark Pro starts the way its Code Generator does"
+          story: 6
+        - what: "During a search: the count \"2,314 matches\" under the headline; rows It is now..., It went up, It went down, It changed, It stayed the same, Undo last step (dimmed until a step has been taken; Zach's ruling 2026-12-16, cheats D13), Show matches (dimmed at 0 and above 50 matches, the line under the list \"Narrow it to 50 to see them\" when it is selected above 50), Start over, Resume (Zach's ruling 2026-12-16, cheats D15). The page opens on its first row (Size) before a search; when a search starts or Start over ends one, the first of the new rows is selected; reopened during a search, it opens on the row last used (Zach's ruling 2026-12-16, cheats D8)"
+          why: "Each round is one A after the player changes the value in the game"
+          story: 6
+        - what: "Legend: choose, (A) Choose, (B) Back"
+          why: "The player sees which buttons act, as on every page"
+          story: 1
+      actions:
+        - do: "A on Size"
+          result: "Switches between Small numbers 0-255 and Large numbers 0-65535, as Runs on make-code"
+          why: "The player matches the size to the value they look for"
+          story: 6
+        - do: "A on Start: I know the value, or on It is now..."
+          result: "The Wii U keyboard asks for a number, digits only; a number over the size's limit is refused with the line \"Small numbers: 0-255\" (\"Large numbers: 0-65535\") and the keyboard stays open (Zach's ruling 2026-12-16, cheats D14); OK runs the search and the count updates; the keyboard's Cancel or B changes nothing"
+          undo: "Undo last step (after the first step); Start over"
+          why: "The player types the value the game shows"
+          story: 6
+        - do: "A on Start: I don't know the value"
+          result: "Memory is copied; the count reads \"Every place matches: change the value in the game, then come back\""
+          undo: "none: Start over"
+          why: "For values never shown as numbers"
+          story: 6
+        - do: "A on It went up / It went down / It changed / It stayed the same"
+          result: "Memory now is compared with the last step; the count updates at once and blinks once, with no words, so a step that removes nothing still shows it was taken (Zach's ruling 2026-12-16, cheats D18)"
+          undo: "Undo last step"
+          why: "The player narrows the matches with one press a round"
+          story: 6
+        - do: "A on Undo last step"
+          result: "The matches and count are back as they were before the last step (one step back; the search keeps one earlier copy, about 9 MB)"
+          why: "One wrong press does not lose the rounds before it (Zach's ruling 2026-12-16, cheats D13)"
+          story: 6
+        - do: "A on Resume"
+          result: "The game resumes, as the pause menu's Resume; the search stays open"
+          why: "A round's trip back to the game is one press (Zach's ruling 2026-12-16, cheats D15)"
+          story: 6
+        - do: "A on Show matches"
+          result: "matches opens"
+          why: "Pick the place"
+          story: 6
+        - do: "A on Start over"
+          result: "confirm \"Start over? The 2,314 matches are dropped\" with Cancel focused and Start over on the right; Start over drops the search and the page shows the rows before a search; Cancel or B keeps the search"
+          undo: "none: the confirm names it"
+          why: "A search can take many rounds"
+          story: 6
+        - do: "B"
+          result: "Back to cheats with Find a new code... selected, its value the count; the search stays open"
+          why: "Resume, change the value, come back"
+          story: 6
+        - do: "Tap a row"
+          result: "Selects it; a tap on the selected row is A"
+          why: "A GamePad player searches without the D-pad (touch as a shortcut)"
+          story: 2
+      states:
+        - "no matches left: the count reads, by how the search started: \"No matches: try Large numbers\" (a known value with Small numbers), \"No matches: try I don't know the value\" (a known value with Large numbers), \"No matches: Start over\" (I don't know the value); Undo last step and Start over stay (Zach's ruling 2026-12-16, cheats D17)"
+        - "the search is dropped when the player leaves the game; pauses, loads and resets keep it. In the game's next session Find a new code... has no count and find-code shows the rows before a search"
+  - id: matches
+    title: "Matches"
+    entered_by: "A on Show matches in find-code"
+    spec:
+      shows:
+        - what: "Headline MATCHES and the game's title"
+          why: "The player sees which page and which game they are on, as on every page"
+          story: 6
+        - what: "Up to 50 rows, by address (lowest first): each place's value now and at the last step (\"12 (was 13)\"), the place's address small at the right"
+          why: "The player picks the place that behaves like their value"
+          story: 6
+        - what: "Legend: choose, (A) Choose, (B) Back"
+          why: "The player sees which buttons act, as on every page"
+          story: 1
+      actions:
+        - do: "A on a match"
+          result: "Two named items: Set it now, Make a code; B closes them with nothing done, the match still selected"
+          why: "Test, then keep"
+          story: 6
+        - do: "Set it now"
+          result: "The Wii U keyboard asks for a value (pre-filled with the value now), digits only, refused over the size's limit as on find-code; OK writes it once; the row reads the new value with the one before the set (\"99 (was 3)\") and the next search step compares with the value set (Zach's ruling 2026-12-16, cheats D19); the line under the list says \"Set: resume to see it\"; the keyboard's Cancel or B writes nothing"
+          undo: "Set it again with the value the row shows after was"
+          why: "Test a place before making a code"
+          story: 6
+        - do: "Make a code"
+          result: "make-code opens for that place"
+          why: "Keep it"
+          story: 6
+        - do: "B"
+          result: "Back to find-code with Show matches selected"
+          why: "The player leaves the way they leave every page"
+          story: 1
+        - do: "Tap a row"
+          result: "Selects it; a tap on the selected row is A"
+          why: "A GamePad player picks a match without the D-pad (touch as a shortcut)"
+          story: 2
+  - id: make-code
+    title: "Make a code"
+    entered_by: "Make a code on a match"
+    spec:
+      shows:
+        - what: "Headline MAKE A CODE and the game's title"
+          why: "The player sees which page and which game they are on, as on every page"
+          story: 6
+        - what: "Three rows with their values at the right: Value (pre-filled with the value now), Name (pre-filled with the next free number: \"New code 2\" when New code 1 is in the file), Runs (Always / While the GameShark button is held, starting at Always); and Save code. The page opens on Value"
+          why: "Everything a code needs, with defaults, on one page"
+          story: 6
+        - what: "Legend: choose, (A) Choose, (B) Back"
+          why: "The player sees which buttons act, as on every page"
+          story: 1
+      actions:
+        - do: "A on Value or Name"
+          result: "The Wii U keyboard, pre-filled; OK sets it (an empty Name keeps the one before; Value takes digits only and is refused over the search size's limit, as on find-code, Zach's ruling 2026-12-16, cheats D14); the keyboard's Cancel or B keeps the value as it was"
+          why: "Change only what needs changing"
+          story: 6
+        - do: "A on Runs"
+          result: "Switches between Always and While the GameShark button is held"
+          why: "The player flips between the two values with one press"
+          story: 6
+        - do: "A on Save code"
+          result: "The code's lines are added at the end of the player's file, every other line as written, and it is turned On; back to cheats with it selected; the line says \"Added to your codes\" (unless a line that comes first applies, as cheats' line rule)"
+          undo: "Y Delete on it in cheats"
+          why: "The new code is found where codes live"
+          story: 6
+        - do: "B"
+          result: "Back to matches with the match selected, nothing saved; when Value, Name or Runs was changed it first asks \"Discard changes?\" with Cancel focused and Discard on the right, as Edit buttons (Zach's ruling 2026-12-16, cheats D20)"
+          why: "The player leaves the way they leave every page"
+          story: 1
+        - do: "Tap a row"
+          result: "Selects it; a tap on the selected row is A"
+          why: "A GamePad player makes a code without the D-pad (touch as a shortcut)"
+          story: 2
+      states:
+        - "the file can't be written: the line is red \"Couldn't save to the SD card (full, locked or removed?). OUR-0207\" and the page stays"
