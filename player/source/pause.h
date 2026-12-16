@@ -29,17 +29,16 @@ extern "C" {
 #endif
 
 enum { PAUSE_MENU, PAUSE_SLOTS, PAUSE_ASK };
-/* Two columns of three (Zach, 2026-10-17), the first column first: Resume,
- * Settings, Exit to Our ROMs; then Save state, Load state, Reset game.
- * Change disc only for a game on several discs (pause_ui.discs), and only in
- * the three-column layout (cheats D1). */
+/* Two columns of four (first two of three, Zach, 2026-10-17), the first column
+ * first: Resume, This Game's Settings, Settings, Exit to Our ROMs; then Cheats,
+ * Save state, Load state, Reset game (cheats D1). Change disc only for a game
+ * on several discs (pause_ui.discs), and only in the three-column layout. */
 /* This Game's Settings (2026-11-11): the running game's own settings, the first
  * column's second, above Settings (Zach). Up on a column's first item goes to
  * its last and Down on the last to the first (Zach: seven items now).
  * Cheats (2026-12-16, cheats D1): the second column's first, above Save state;
  * "Cheats (2 on)" while any is on (pause_ui.cheats_on). */
 enum { ITEM_RESUME, ITEM_SETTINGS, ITEM_EXIT, ITEM_SAVE, ITEM_LOAD, ITEM_RESET, ITEM_DISC, ITEM_OPTIONS, ITEM_CHEATS, ITEMS };
-#define ITEM_ROWS 3 /* items in a column, without Change disc */
 enum { SLOTS_SAVE, SLOTS_LOAD };
 enum { CARD_EMPTY, CARD_FILLED, CARD_DAMAGED, CARD_OTHER_VERSION, CARD_OTHER_GAME };
 /* Dialogs. ASK_HOME: "Exit to the Wii U Menu?". ASK_FAILED: what went wrong, one OK. */
@@ -97,7 +96,7 @@ int  pause_card_kept(const pause_ui *p, int card); /* loadable, so overwriting i
 /* ---- layout, on the 854x480 canvas ---- */
 /* -1 in r[2] for an item the menu does not show (Change disc for one disc). */
 void pause_item_rect(const pause_ui *p, int item, int r[4]);
-int  pause_item_shown(const pause_ui *p, int item);
+int  pause_item_shown(const pause_ui *p, int item); /* the game has it; not that it is drawn: pause_item_rect's r[2] says that */
 /* Where the panel of what failed goes: under the items, above the legend. */
 void pause_failure_rect(int r[4]);
 void pause_card_rect(int shown, int card, int r[4]); /* one row of shown (pause_cards_shown), centred */

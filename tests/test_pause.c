@@ -75,7 +75,7 @@ static void the_menu_opens_on_resume_every_time(void)
 /* Two columns of three (Zach, 2026-10-17): Resume, Settings, Exit to Our
  * ROMs; then Save state, Load state, Reset game. Now 4 and 4: This Game's
  * Settings (2026-11-11) and Cheats (cheats D1, 2026-12-16) head their rows. */
-static void six_items_in_two_columns_of_three(void)
+static void eight_items_in_two_columns_of_four(void)
 {
 	open_with(NULL, 0);
 	CHECK(ITEMS == 9 && !pause_item_shown(&g_p, ITEM_DISC)); /* eight shown: Change disc only for several discs */
@@ -859,7 +859,7 @@ int main(void)
 {
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	RUN(the_menu_opens_on_resume_every_time);
-	RUN(six_items_in_two_columns_of_three);
+	RUN(eight_items_in_two_columns_of_four);
 	RUN(cheats_heads_the_second_column);
 	RUN(cheats_says_how_many_are_on);
 	RUN(a_on_cheats_opens_them);
