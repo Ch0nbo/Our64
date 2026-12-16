@@ -29,8 +29,8 @@ int main(void)
 	int n = cheatstate_text(t, sizeof t);
 	assert(n == (int)strlen(file) && !strcmp(t, file));
 	assert(cheatstate_text(NULL, 0) == n);
-	assert(cheatstate_count_on("Mario.z64") == 2 && cheatstate_count_on("Kart.z64") == 1);
-	assert(cheatstate_count_on("Empty.z64") == 0 && cheatstate_count_on("nope") == 0 && cheatstate_count_on(NULL) == 0);
+	assert(cheatstate_count_on("Mario.z64", &g_l) == 2 && cheatstate_count_on("Kart.z64", &g_l) == 1);
+	assert(cheatstate_count_on("Empty.z64", &g_l) == 0 && cheatstate_count_on("nope", &g_l) == 0 && cheatstate_count_on(NULL, &g_l) == 0);
 	/* too small: whole lines only */
 	n = cheatstate_text(t, 41); /* the first line and its NUL */
 	assert(n == (int)strlen(file) && !strcmp(t, "Mario.z64\tInfinite Lives\tLaps Of Race=2\n"));
@@ -46,7 +46,21 @@ int main(void)
 	cheatstate_get("Other.z64", &g_l, s);
 	for (int i = 0; i < g_l.n; i++)
 		assert(!s[i].on && !s[i].var);
+	/* counted as get turns them on: the stale entry doesn't count, and stays held and written */
+	assert(cheatstate_count_on("Mario.z64", &g_l) == 2);
+	assert(cheatstate_set("Mario.z64", "Infinite Lives", 0, -1) == 0 && cheatstate_set("Mario.z64", "Laps Of Race", 0, -1) == 0);
+	assert(cheatstate_count_on("Mario.z64", &g_l) == 0);
+	assert(cheatstate_set("Mario.z64", "Infinite Lives", 1, -1) == 0 && cheatstate_count_on("Mario.z64", &g_l) == 1);
+	cheatstate_text(t, sizeof t);
+	assert(!strcmp(t, "Mario.z64\tGone Cheat\tInfinite Lives\n"));
+	assert(cheatstate_count_on("Mario.z64", NULL) == 0);
+	/* an index outside the variants doesn't count */
+	cheatstate_parse("X.z64\tSpeed=Max=9\n");
+	assert(cheatstate_count_on("X.z64", &g_l) == 0);
+	cheatstate_text(t, sizeof t);
+	assert(!strcmp(t, "X.z64\tSpeed=Max=9\n"));
 	/* a new variant replaces the entry in place, the others keep their order */
+	cheatstate_parse("Mario.z64\tGone Cheat\tLaps Of Race=2\tInfinite Lives\n");
 	assert(cheatstate_set("Mario.z64", "Laps Of Race", 1, 5) == 0);
 	cheatstate_text(t, sizeof t);
 	assert(!strcmp(t, "Mario.z64\tGone Cheat\tLaps Of Race=5\tInfinite Lives\n"));
@@ -62,8 +76,8 @@ int main(void)
 
 	/* turning the last one off removes the line; off with nothing on changes nothing */
 	cheatstate_parse("Mario.z64\tInfinite Lives\tLaps Of Race=2\nKart.z64\tLevel=2\n");
-	assert(cheatstate_set("Mario.z64", "Infinite Lives", 0, -1) == 0 && cheatstate_count_on("Mario.z64") == 1);
-	assert(cheatstate_set("Mario.z64", "Laps Of Race", 0, -1) == 0 && cheatstate_count_on("Mario.z64") == 0);
+	assert(cheatstate_set("Mario.z64", "Infinite Lives", 0, -1) == 0 && cheatstate_count_on("Mario.z64", &g_l) == 1);
+	assert(cheatstate_set("Mario.z64", "Laps Of Race", 0, -1) == 0 && cheatstate_count_on("Mario.z64", &g_l) == 0);
 	assert(cheatstate_set("Nope.z64", "Infinite Lives", 0, -1) == 0);
 	cheatstate_text(t, sizeof t);
 	assert(!strcmp(t, "Kart.z64\tLevel=2\n"));
@@ -74,7 +88,7 @@ int main(void)
 	assert(cheatstate_set("New.z64", "Infinite Lives", 1, -1) == 0);
 	assert(cheatstate_set("New.z64", "Never On", 1, -1) == 0);
 	cheatstate_text(t, sizeof t);
-	assert(!strcmp(t, "New.z64\tInfinite Lives\tNever On\n") && cheatstate_count_on("New.z64") == 2);
+	assert(!strcmp(t, "New.z64\tInfinite Lives\tNever On\n") && cheatstate_count_on("New.z64", &g_l) == 2);
 
 	/* refused: -2, nothing changed; a file that can't be a line's name: -1 */
 	assert(cheatstate_set("New.z64", "a\tb", 1, -1) == -2);
@@ -113,19 +127,26 @@ int main(void)
 	add("Infinite Lives", 0); /* 5 */
 	cheatstate_parse("G.z64\tInfinite Lives\n");
 	cheatstate_get("G.z64", &g_l, s2);
-	assert(s2[0].on && s2[5].on);
+	assert(s2[0].on && s2[5].on && cheatstate_count_on("G.z64", &g_l) == 2);
+	g_l.n--;
+
+	/* the known collision (player's file only): "Level=2" on, then "Level" on, leaves only "Level" */
+	cheatstate_parse("");
+	assert(cheatstate_set("H.z64", "Level=2", 1, -1) == 0 && cheatstate_set("H.z64", "Level", 1, -1) == 0);
+	cheatstate_text(t, sizeof t);
+	assert(!strcmp(t, "H.z64\tLevel\n"));
 
 	/* rename follows, as gameopt_renamed: any case; to's own line stays */
 	cheatstate_parse("Conker.z64\tInfinite Lives\n");
 	assert(cheatstate_renamed("Conker.z64", "Conker.zip") == 1);
-	assert(cheatstate_count_on("Conker.zip") == 1 && cheatstate_count_on("Conker.z64") == 0);
+	assert(cheatstate_count_on("Conker.zip", &g_l) == 1 && cheatstate_count_on("Conker.z64", &g_l) == 0);
 	assert(cheatstate_renamed("Nope.z64", "Nope.zip") == 0);
 	cheatstate_parse("Conker.Z64\tInfinite Lives\n");
-	assert(cheatstate_renamed("Conker.z64", "Conker.zip") == 1 && cheatstate_count_on("Conker.zip") == 1);
+	assert(cheatstate_renamed("Conker.z64", "Conker.zip") == 1 && cheatstate_count_on("Conker.zip", &g_l) == 1);
 	cheatstate_parse("Conker.z64\tInfinite Lives\nconker.ZIP\tNever On\tLevel=2\n");
-	assert(cheatstate_renamed("Conker.z64", "Conker.zip") == 0 && cheatstate_count_on("Conker.z64") == 1);
+	assert(cheatstate_renamed("Conker.z64", "Conker.zip") == 0 && cheatstate_count_on("Conker.z64", &g_l) == 1);
 	cheatstate_parse("conker.z64\tInfinite Lives\n");
-	assert(cheatstate_renamed("conker.z64", "Conker.z64") == 1 && cheatstate_count_on("Conker.z64") == 1);
+	assert(cheatstate_renamed("conker.z64", "Conker.z64") == 1 && cheatstate_count_on("Conker.z64", &g_l) == 1);
 	cheatstate_text(t, sizeof t);
 	assert(!strcmp(t, "Conker.z64\tInfinite Lives\n"));
 

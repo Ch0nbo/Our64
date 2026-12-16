@@ -148,6 +148,26 @@ int cheatstate_text(char *out, unsigned size)
 	return (int)at;
 }
 
+/* The variant entry e gives cheat i (cheatstate.h's rules), -1 none. */
+static int takes(const cheat_list *l, int i, const char *e)
+{
+	if (!l->c[i].nvars)
+		return strcmp(l->c[i].name, e) ? -1 : 0;
+	const char *eq = strrchr(e, '=');
+	const size_t bl = eq ? (size_t)(eq - e) : 0;
+	if (!eq || !digits_only(eq + 1) || strlen(l->c[i].name) != bl || strncmp(l->c[i].name, e, bl))
+		return -1;
+	long idx = 0;
+	for (const char *d = eq + 1; *d && idx <= 1000000; d++)
+		idx = idx * 10 + (*d - '0');
+	if (idx >= l->c[i].nvars)
+		return -1;
+	for (int j = 0; j < l->n; j++)
+		if (!l->c[j].nvars && !strcmp(l->c[j].name, e))
+			return -1; /* a plain cheat named as the whole entry takes it first */
+	return (int)idx;
+}
+
 void cheatstate_get(const char *file, const cheat_list *l, cheat_state *out)
 {
 	if (!l || !out)
@@ -155,30 +175,14 @@ void cheatstate_get(const char *file, const cheat_list *l, cheat_state *out)
 	for (int i = 0; i < l->n; i++)
 		out[i].on = out[i].var = 0;
 	const int g = find(file);
-	for (int k = 0; g >= 0 && k < g_ne; k++) {
-		if (g_ent[k].game != g)
-			continue;
-		const char *e = g_ent[k].e;
-		int plain = 0;
-		for (int i = 0; i < l->n; i++)
-			if (!l->c[i].nvars && !strcmp(l->c[i].name, e)) {
+	for (int k = 0; g >= 0 && k < g_ne; k++)
+		for (int i = 0; g_ent[k].game == g && i < l->n; i++) {
+			const int v = takes(l, i, g_ent[k].e);
+			if (v >= 0) {
 				out[i].on = 1;
-				out[i].var = 0;
-				plain = 1;
+				out[i].var = v;
 			}
-		const char *eq = strrchr(e, '=');
-		if (plain || !eq || !digits_only(eq + 1))
-			continue;
-		long idx = 0;
-		for (const char *d = eq + 1; *d && idx <= 1000000; d++)
-			idx = idx * 10 + (*d - '0');
-		const size_t bl = (size_t)(eq - e);
-		for (int i = 0; i < l->n; i++)
-			if (l->c[i].nvars > 0 && strlen(l->c[i].name) == bl && !strncmp(l->c[i].name, e, bl) && idx < l->c[i].nvars) {
-				out[i].on = 1;
-				out[i].var = (int)idx;
-			}
-	}
+		}
 }
 
 int cheatstate_set(const char *file, const char *name, int on, int var)
@@ -224,10 +228,17 @@ int cheatstate_set(const char *file, const char *name, int on, int var)
 	return 0;
 }
 
-int cheatstate_count_on(const char *file)
+int cheatstate_count_on(const char *file, const cheat_list *l)
 {
 	const int g = find(file);
-	return g >= 0 ? count(g) : 0;
+	int n = 0;
+	for (int i = 0; g >= 0 && l && i < l->n; i++) {
+		int on = 0;
+		for (int k = 0; k < g_ne && !on; k++)
+			on = g_ent[k].game == g && takes(l, i, g_ent[k].e) >= 0;
+		n += on;
+	}
+	return n;
 }
 
 int cheatstate_renamed(const char *from, const char *to)

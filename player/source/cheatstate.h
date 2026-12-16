@@ -16,11 +16,16 @@
  *   without an index;
  * - two cheats of one name in the list both take the entry (the bundled list
  *   rarely repeats a name in one game);
- * - an entry no cheat takes is dropped silently from the result (it stays
- *   held, and written, until the player changes that game's cheats).
+ * - an entry no cheat takes (a name not in the list, an index outside the
+ *   variants) is left out of the result and of cheatstate_count_on, but stays
+ *   held and written: it comes back when a codes file that was briefly broken
+ *   or being edited reads right again. Our64 removes a cheat's entry itself
+ *   (cheatstate_set(file, name, 0, -1)) when the player deletes that cheat.
  * A cheat's entry, for cheatstate_set, is its name alone or its name, "="
- * and digits; so a variant cheat "X" and a plain cheat "X=2" in one game
- * share one entry (a list never seen to have both).
+ * and digits, whatever the list holds. So a plain cheat "Level=2" and a cheat
+ * "Level" in one game share one entry: "Level=2" on, then "Level" on, leaves
+ * only "Level". Only the player's file can do that: the bundled list has no
+ * name ending in "=" and digits.
  * Plain C: tests/ runs it. */
 #ifndef OUR64_CHEATSTATE_H
 #define OUR64_CHEATSTATE_H
@@ -40,7 +45,9 @@ void cheatstate_get(const char *file, const cheat_list *l, cheat_state *out);
  * 0; -1 when no room is left (or file can't be a line's name); -2 refused,
  * nothing changed: a name empty, over 95 bytes, or with a tab, "\r" or "\n". */
 int  cheatstate_set(const char *file, const char *name, int on, int var);
-int  cheatstate_count_on(const char *file);           /* entries held for the game ("Cheats (2 on)") */
+/* The list's cheats cheatstate_get turns on ("Cheats (2 on)", This Game's
+ * Settings' value); 0 with l NULL. */
+int  cheatstate_count_on(const char *file, const cheat_list *l);
 int  cheatstate_renamed(const char *from, const char *to); /* as gameopt_renamed: the line follows; 1 when it moved */
 
 #ifdef __cplusplus
