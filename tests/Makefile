@@ -87,9 +87,10 @@ $(BUILD)/test_cheatstate_m32: test_cheatstate.c ../player/source/cheatstate.c ..
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(CHEATS_M32) -o $@ test_cheatstate.c ../player/source/cheatstate.c
 
-# cheatsearch.c's malloc and free are test_cheatsearch.c's test_malloc and
-# test_free (failing when asked to, counting what is held); _m32 as above.
-CSEARCH_HOOKS := -Dmalloc=test_malloc -Dfree=test_free
+# cheatsearch.c's CSEARCH_MALLOC and CSEARCH_FREE are test_cheatsearch.c's
+# test_malloc and test_free (failing when asked to, counting what is held);
+# _m32 as above.
+CSEARCH_HOOKS := -DCSEARCH_MALLOC=test_malloc -DCSEARCH_FREE=test_free
 $(BUILD)/test_cheatsearch: test_cheatsearch.c ../player/source/cheatsearch.c ../player/source/cheatsearch.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(CSEARCH_HOOKS) -c -o $(BUILD)/cheatsearch.o ../player/source/cheatsearch.c

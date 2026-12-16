@@ -5,8 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* cheatsearch.c's malloc and free (tests/Makefile: -Dmalloc=test_malloc
- * -Dfree=test_free): call fail_at fails; live counts what is still held. */
+/* cheatsearch.c's CSEARCH_MALLOC and CSEARCH_FREE (tests/Makefile): call
+ * fail_at fails; live counts what is still held. */
 static int calls, fail_at, live;
 void *test_malloc(size_t n);
 void test_free(void *p);
@@ -44,7 +44,7 @@ static int has(const csearch *s, uint32_t a)
 int main(void)
 {
 	csearch s, z;
-	uint32_t addr[64], now[64], was[64];
+	uint32_t addr[128], now[128], was[128];
 
 	/* init: an impossible size returns -1 and keeps nothing */
 	const uint32_t bad[] = { 0, 3000, 4, 0x1000000, 0x800001, 0xFFFFFFFFu };
@@ -81,11 +81,14 @@ int main(void)
 
 	/* a known start finds exactly the planted bytes */
 	fill();
-	mem[5] = 77; mem[100] = 77; mem[4000] = 77;
+	mem[5] = 77; mem[100] = 77; mem[4000] = 77; mem[SIZE - 1] = 77;
 	csearch_start(&s, mem, 0, 1, 77);
-	assert(s.started && s.count == 3 && !s.can_undo);
-	assert(csearch_list(&s, mem, addr, now, was, 50) == 3);
-	assert(addr[0] == 5 && addr[1] == 100 && addr[2] == 4000);
+	assert(s.started && s.count == 4 && !s.can_undo);
+	assert(csearch_list(&s, mem, addr, now, was, 50) == 4);
+	assert(addr[0] == 5 && addr[1] == 100 && addr[2] == 4000 && addr[3] == SIZE - 1);
+	mem[SIZE - 1] = 76; /* the last byte steps too */
+	csearch_step(&s, mem, CS_DOWN, 0);
+	assert(s.count == 1 && has(&s, SIZE - 1));
 	assert(now[0] == 77 && was[0] == 77);
 	/* a value over 255 in an 8-bit search matches nothing */
 	csearch_start(&s, mem, 0, 1, 77 + 256);
@@ -127,6 +130,18 @@ int main(void)
 	csearch_step(&s, mem, CS_NOW, mem[30]);
 	assert(s.count == 1 && has(&s, 30));
 
+	/* an unknown step does nothing: no swap, no undo, records kept */
+	fill();
+	mem[5] = 77;
+	csearch_start(&s, mem, 0, 1, 77);
+	csearch_set(&s, mem, 5, 78);
+	memcpy(saved_map, s.map, sizeof saved_map);
+	const uint8_t *keep_last = s.last;
+	csearch_step(&s, mem, 5, 0);
+	csearch_step(&s, mem, -1, 0);
+	assert(s.count == 1 && !s.can_undo && s.nset == 1 && s.last == keep_last);
+	assert(!memcmp(s.map, saved_map, sizeof saved_map));
+
 	/* same on an unknown start keeps everything that did not change */
 	fill();
 	csearch_start(&s, mem, 0, 0, 0);
@@ -147,6 +162,14 @@ int main(void)
 	mem[0x100] = 0x12; mem[0x101] = 0x34;  /* even: found */
 	mem[0x201] = 0x12; mem[0x202] = 0x34;  /* odd: not */
 	mem[0x300] = 0x34; mem[0x301] = 0x12;  /* little-endian: not */
+	mem[SIZE - 2] = 0x12; mem[SIZE - 1] = 0x34;  /* the last even address: found */
+	csearch_start(&s, mem, 1, 1, 0x1234);
+	assert(s.count == 2 && has(&s, 0x100) && has(&s, SIZE - 2));
+	assert(csearch_list(&s, mem, addr, now, was, 50) == 2 && addr[1] == SIZE - 2 && now[1] == 0x1234);
+	mem[SIZE - 1] = 0x33;
+	csearch_step(&s, mem, CS_DOWN, 0);
+	assert(s.count == 1 && has(&s, SIZE - 2));
+	mem[SIZE - 2] = 0x80; mem[SIZE - 1] = 0xBF;
 	csearch_start(&s, mem, 1, 1, 0x1234);
 	assert(s.count == 1 && has(&s, 0x100));
 	mem[0x101] = 0x35;
@@ -201,10 +224,37 @@ int main(void)
 	csearch_set(&s, mem, 0x40, 0x1FF);
 	assert(mem[0x40] == 0xFF && s.nset == 1 && s.set[0].was == 98);
 	assert(csearch_list(&s, mem, addr, now, was, 50) == 1 && now[0] == 0xFF && was[0] == 98);
-	/* undo clears the records (the write stays) */
-	csearch_step(&s, mem, CS_SAME, 0);
-	csearch_set(&s, mem, 0x40, 1);
-	assert(csearch_undo(&s) == 1 && s.nset == 0 && mem[0x40] == 1);
+	/* Set it now, then Undo: the record stays ("99 (was 3)") and the next
+	 * step still compares with 99 */
+	fill();
+	mem[0x40] = 5;
+	csearch_start(&s, mem, 0, 0, 0);
+	mem[0x40] = 3;
+	csearch_step(&s, mem, CS_DOWN, 0);
+	assert(s.count == 1 && has(&s, 0x40));
+	csearch_set(&s, mem, 0x40, 99);
+	assert(csearch_undo(&s) == 1 && s.nset == 1 && mem[0x40] == 99);
+	assert(s.count == SIZE && csearch_list(&s, mem, addr, now, was, 0x41) == 0x41);
+	assert(addr[0x40] == 0x40 && now[0x40] == 99 && was[0x40] == 3 && was[0x3F] == mem[0x3F]);
+	mem[0x40] = 98;
+	csearch_step(&s, mem, CS_DOWN, 0);
+	assert(s.count == 1 && has(&s, 0x40) && s.nset == 0);
+	/* wide too: both bytes */
+	fill();
+	csearch_start(&s, mem, 1, 0, 0);
+	mem[0x81] = 0x70;
+	csearch_step(&s, mem, CS_CHANGED, 0);
+	csearch_set(&s, mem, 0x80, 0x1234);
+	assert(csearch_undo(&s) == 1);
+	mem[0x81] = 0x33;
+	csearch_step(&s, mem, CS_DOWN, 0);
+	assert(s.count == 1 && has(&s, 0x80));
+	/* a set after Undo (nothing to undo) writes last only */
+	csearch_set(&s, mem, 0x80, 0x1000);
+	assert(csearch_undo(&s) == 1 && csearch_undo(&s) == 0);
+	csearch_set(&s, mem, 0x80, 0x2000);
+	csearch_step(&s, mem, CS_UP, 0);
+	assert(s.count == 0);
 	/* past 50 addresses: written, not recorded; start clears the records */
 	fill();
 	csearch_start(&s, mem, 0, 0, 0);

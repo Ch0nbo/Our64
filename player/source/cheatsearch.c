@@ -3,15 +3,25 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* The PC test builds with its own allocator (tests/Makefile): one that fails
+ * when asked to and counts what is held. */
+#ifdef CSEARCH_MALLOC
+void *CSEARCH_MALLOC(size_t n);
+void CSEARCH_FREE(void *p);
+#else
+#define CSEARCH_MALLOC malloc
+#define CSEARCH_FREE free
+#endif
+
 int csearch_init(csearch *s, uint32_t size)
 {
 	memset(s, 0, sizeof *s);
 	if (size < 8 || (size & (size - 1)) || size > CSEARCH_MAX_SIZE)
 		return -1;
-	s->last = malloc(size);
-	s->prev_last = s->last ? malloc(size) : NULL;
-	s->map = s->prev_last ? malloc(size / 8) : NULL;
-	s->prev_map = s->map ? malloc(size / 8) : NULL;
+	s->last = CSEARCH_MALLOC(size);
+	s->prev_last = s->last ? CSEARCH_MALLOC(size) : NULL;
+	s->map = s->prev_last ? CSEARCH_MALLOC(size / 8) : NULL;
+	s->prev_map = s->map ? CSEARCH_MALLOC(size / 8) : NULL;
 	if (!s->prev_map) {
 		csearch_free(s);
 		return -1;
@@ -22,10 +32,10 @@ int csearch_init(csearch *s, uint32_t size)
 
 void csearch_free(csearch *s)
 {
-	free(s->last);
-	free(s->prev_last);
-	free(s->map);
-	free(s->prev_map);
+	CSEARCH_FREE(s->last);
+	CSEARCH_FREE(s->prev_last);
+	CSEARCH_FREE(s->map);
+	CSEARCH_FREE(s->prev_map);
 	memset(s, 0, sizeof *s);
 }
 
@@ -56,19 +66,34 @@ void csearch_start(csearch *s, const uint8_t *mem, int wide, int known, uint32_t
 	s->can_undo = 0;
 }
 
-/* The new map from prev_map, comparing mem with prev_last at each address
- * still matching. A = the value now, B = the value at the last step. */
+/* Bits set in each byte value. */
+static const uint8_t pop8[256] = {
+#define B2(n) n, n + 1, n + 1, n + 2
+#define B4(n) B2(n), B2(n + 1), B2(n + 1), B2(n + 2)
+#define B6(n) B4(n), B4(n + 1), B4(n + 1), B4(n + 2)
+	B6(0), B6(1), B6(1), B6(2)
+#undef B2
+#undef B4
+#undef B6
+};
+
+/* The new map from prev_map, comparing mem with prev_last (a whole copy, so
+ * every byte of a block can be read) at each block of 8 addresses with one
+ * still matching. A = the value now, B = the value at the last step (unused
+ * by CS_NOW: the compiler drops its load there). Every address in the block
+ * is compared without a branch, then the result masked with the old map. */
 #define NARROW(COND) \
 	for (uint32_t i = 0; i < n; i++) { \
 		uint32_t m = pm[i], r = 0; \
 		if (m) { \
 			const uint8_t *a8 = mem + i * 8, *b8 = old + i * 8; \
-			for (uint32_t k = 0; k < 8; k++) \
-				if ((m >> k) & 1) { \
-					uint32_t A = a8[k], B = b8[k]; \
-					(void)B; \
-					if (COND) { r |= 1u << k; cnt++; } \
-				} \
+			for (uint32_t k = 0; k < 8; k++) { \
+				uint32_t A = a8[k], B = b8[k]; \
+				(void)B; \
+				r |= (uint32_t)(COND) << k; \
+			} \
+			r &= m; \
+			cnt += pop8[r]; \
 		} \
 		nm[i] = (uint8_t)r; \
 	}
@@ -77,13 +102,14 @@ void csearch_start(csearch *s, const uint8_t *mem, int wide, int known, uint32_t
 		uint32_t m = pm[i], r = 0; \
 		if (m) { \
 			const uint8_t *a8 = mem + i * 8, *b8 = old + i * 8; \
-			for (uint32_t k = 0; k < 8; k += 2) \
-				if ((m >> k) & 1) { \
-					uint32_t A = (uint32_t)a8[k] << 8 | a8[k + 1]; \
-					uint32_t B = (uint32_t)b8[k] << 8 | b8[k + 1]; \
-					(void)B; \
-					if (COND) { r |= 1u << k; cnt++; } \
-				} \
+			for (uint32_t k = 0; k < 8; k += 2) { \
+				uint32_t A = (uint32_t)a8[k] << 8 | a8[k + 1]; \
+				uint32_t B = (uint32_t)b8[k] << 8 | b8[k + 1]; \
+				(void)B; \
+				r |= (uint32_t)(COND) << k; \
+			} \
+			r &= m; \
+			cnt += pop8[r]; \
 		} \
 		nm[i] = (uint8_t)r; \
 	}
@@ -93,12 +119,12 @@ void csearch_start(csearch *s, const uint8_t *mem, int wide, int known, uint32_t
 	case CS_UP:      LOOP(A > B) break; \
 	case CS_DOWN:    LOOP(A < B) break; \
 	case CS_CHANGED: LOOP(A != B) break; \
-	default:         LOOP(A == B) break; \
+	case CS_SAME:    LOOP(A == B) break; \
 	}
 
 void csearch_step(csearch *s, const uint8_t *mem, int how, uint32_t value)
 {
-	if (!s->started)
+	if (!s->started || how < CS_NOW || how > CS_SAME)
 		return;
 	uint8_t *t;
 	t = s->last; s->last = s->prev_last; s->prev_last = t;
@@ -129,7 +155,6 @@ int csearch_undo(csearch *s)
 	t = s->map; s->map = s->prev_map; s->prev_map = t;
 	s->count = s->prev_count;
 	s->can_undo = 0;
-	s->nset = 0;
 	return 1;
 }
 
@@ -169,11 +194,20 @@ void csearch_set(csearch *s, uint8_t *mem, uint32_t addr, uint32_t value)
 	if (!s->started || addr >= s->size || (s->wide && (addr & 1)))
 		return;
 	uint32_t before = read_at(s, mem, addr);
+	/* into last, and into prev_last while Undo can bring it back: the
+	 * next step compares with value either way */
+	uint8_t hi = (uint8_t)(value >> 8), lo = (uint8_t)value;
 	if (s->wide) {
-		mem[addr] = s->last[addr] = (uint8_t)(value >> 8);
-		mem[addr + 1] = s->last[addr + 1] = (uint8_t)value;
+		mem[addr] = s->last[addr] = hi;
+		mem[addr + 1] = s->last[addr + 1] = lo;
+		if (s->can_undo) {
+			s->prev_last[addr] = hi;
+			s->prev_last[addr + 1] = lo;
+		}
 	} else {
-		mem[addr] = s->last[addr] = (uint8_t)value;
+		mem[addr] = s->last[addr] = lo;
+		if (s->can_undo)
+			s->prev_last[addr] = lo;
 	}
 	for (int j = 0; j < s->nset; j++)
 		if (s->set[j].addr == addr)

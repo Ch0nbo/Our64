@@ -10,6 +10,8 @@
  *   8, not a power of two or above 0x800000 returns -1; any allocation that
  *   fails frees what it got and returns -1 with nothing kept ("Not enough
  *   memory to search"). csearch_free is safe on a zeroed or freed struct.
+ *   csearch_init on a struct that holds a search leaks it: csearch_free
+ *   first.
  * - csearch_start begins again: 8-bit (wide 0) or 16-bit (wide 1, even
  *   addresses only); known 1 keeps the addresses whose value now equals
  *   `value`, known 0 keeps them all (count = size, or size/2 wide). It clears
@@ -20,12 +22,14 @@
  *   start), or the value Set it now wrote (D19). `value` is used only by
  *   CS_NOW. 8-bit compares one byte; wide compares the big-endian 16-bit value
  *   at the even address. A value over the size's limit (csearch_limit)
- *   matches nothing. A step first swaps last/map with prev_last/prev_map (no
- *   copy), then writes the new map in one pass and copies mem into last: two
- *   passes over size bytes at most. It clears the Set it now records.
+ *   matches nothing; any other `how` does nothing at all. A step first swaps
+ *   last/map with prev_last/prev_map (no copy), then writes the new map in
+ *   one pass and copies mem into last: two passes over size bytes at most.
+ *   It clears the Set it now records.
  * - csearch_undo goes back one step: last, map and count from prev_*, then
- *   nothing more to undo (1 done, 0 nothing to undo). Set it now records are
- *   cleared; what Set it now wrote into memory stays.
+ *   nothing more to undo (1 done, 0 nothing to undo). What Set it now wrote
+ *   stays, in memory and in the value the next step compares with, and so do
+ *   its records ("99 (was 3)"): only a step or a start clears them.
  * - csearch_list gives the addresses still matching, lowest first, at most
  *   max, with the value now and "was": the value at the last step, or for an
  *   address Set it now wrote, the value before the set ("99 (was 3)", D19).
@@ -34,7 +38,8 @@
  *   wide: big-endian at the even address; an odd address in a wide search, or
  *   one past the end, is ignored), records {addr, value before} in set[] (an
  *   address set again keeps its first "before"; past 50 addresses no record is
- *   kept) and puts `value` into last, so the next step compares with it.
+ *   kept) and puts `value` into last (and into prev_last while Undo is
+ *   possible), so the next step compares with it, Undo or not.
  * - csearch_hint says which no-match message to show when count is 0 (D17):
  *   a known 8-bit value: CSH_LARGE (the game may keep it in 16 bits); a known
  *   16-bit value: CSH_UNKNOWN (try an unknown-value search); a search that
