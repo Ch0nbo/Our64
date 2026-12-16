@@ -211,14 +211,14 @@ screens:
         - what: "A row GameShark button under the 18 N64 inputs, \"None\" (as every row with nothing mapped) or the button set"
           why: "The player sets it the way they set every input (Zach, 2026-12-16)"
           story: 6
-        - what: "On that row, the line under the list: \"Free on this controller: -, left stick click\" (the buttons no input uses)"
+        - what: "On that row, the line under the list: \"Free on this controller: -, Left stick press, Right stick press\" (the buttons no input uses, by the labels the rows use; corrected 2026-12-16)"
           why: "So a button a game needs is not taken unseen (listed in the order the rows list buttons)"
           story: 6
       actions:
         - do: "A, Y or X on the row"
           result: "As every row: capture (Change or Add), or None; capture reads \"Press the button for GameShark button\" (\"Press a button to add to GameShark button\"), binds any button pressed, B included, and HOME or 5 seconds with nothing pressed cancels; a button taken off an N64 input shows that input as changed and the action line names it (\"Unmapped Z\", \"Moved from Z to GameShark button\"), as now. The GameShark button presses nothing else: Add here takes the button off N64 inputs as Change does (never shared), and the GameShark button captured on an N64 row, by Change or Add, leaves the GameShark row (\"Moved from GameShark button to Z\")"
-          undo: "B, then Discard changes"
-          why: "The player sets, keeps or drops it as they do the inputs (same capture and staging)"
+          undo: "Change or Unmap the row again, or Reset (Edit buttons writes every change at once; it has no Discard; corrected 2026-12-16)"
+          why: "The player sets, keeps or drops it as they do the inputs (same capture)"
           story: 6
       states:
         - "every button of this controller is in use: the line says \"No free button: set one and it leaves its N64 input\""
@@ -368,7 +368,7 @@ screens:
           why: "The new code is found where codes live"
           story: 6
         - do: "B"
-          result: "Back to matches with the match selected, nothing saved; when Value, Name or Runs was changed it first asks \"Discard changes?\" with Cancel focused and Discard on the right, as Edit buttons (Zach's ruling 2026-12-16, cheats D20)"
+          result: "Back to matches with the match selected, nothing saved; when Value, Name or Runs was changed it first asks \"Discard changes?\" with Cancel focused and Discard on the right (Zach's ruling 2026-12-16, cheats D20)"
           why: "The player leaves the way they leave every page"
           story: 1
         - do: "Tap a row"
