@@ -1,4 +1,4 @@
-/* PC tests for cheats_ui.c: the Cheats page, its variant picker, Find a
+/* PC tests for cheats_ui.c: the Cheats page, its panel's choices, Find a
  * code, Matches and Make a code (ux/flows/cheats screens cheats,
  * variant, find-code, matches, make-code; build rules R22-R84 in
  * docs/ux/requirements/2026-12-16-cheats.md). */
@@ -15,10 +15,11 @@ static int g_failed, g_run;
 #define RUN(fn) do { g_run++; int before = g_failed; fn(); if (g_failed == before) printf("  ok   %s\n", #fn); } while (0)
 
 enum { LIVES, LAPS, JUMP, STARS, MINE, TYPO, NCHEATS };
-static cheat g_c[NCHEATS];
+#define EXTRA_MAX 16
+static cheat g_c[NCHEATS + EXTRA_MAX];
 static cheat_variant g_v[CHEATS_VARIANTS_MAX + 10];
 static cheat_list g_l;
-static cheat_state g_s[NCHEATS];
+static cheat_state g_s[NCHEATS + EXTRA_MAX];
 static cheats_ui g_u;
 static cheats_ui_from g_f;
 
@@ -44,7 +45,7 @@ static void list(void)
 {
 	memset(&g_l, 0, sizeof(g_l));
 	g_l.c = g_c;
-	g_l.cap = NCHEATS;
+	g_l.cap = (int)(sizeof(g_c) / sizeof(g_c[0]));
 	g_l.vars = g_v;
 	g_l.vcap = (int)(sizeof(g_v) / sizeof(g_v[0]));
 	snprintf(g_v[0].name, sizeof(g_v[0].name), "1 Lap");
@@ -74,6 +75,25 @@ static void open_at(int paused, int row)
 }
 
 static int ev(int e) { return cheats_ui_event(&g_u, e, -1); }
+
+/* Opened on row with n more plain cheats after the six ("Extra 1"...). */
+static void open_long(int paused, int row, int n)
+{
+	list();
+	for (int i = 0; i < n && i < EXTRA_MAX; i++) {
+		char name[16];
+		snprintf(name, sizeof name, "Extra %d", i + 1);
+		add(name, "", 0, 0, 0, 0, 0);
+	}
+	memset(&g_f, 0, sizeof(g_f));
+	g_f.list = &g_l;
+	g_f.state = g_s;
+	g_f.file = "Mario Kart 64 (USA).z64";
+	g_f.paused = paused;
+	g_f.gs_set = 1;
+	g_f.row = row;
+	cheats_ui_open(&g_u, &g_f);
+}
 
 static int tap(int target)
 {
@@ -600,7 +620,7 @@ static void an_empty_list_says_where_your_codes_go(void)
 /* R22, R8: one warning line under the headline. */
 static void the_warning_line(void)
 {
-	CHECK(!strcmp(cheats_ui_warning(), "Cheats can crash the game or spoil its saves."));
+	CHECK(!strcmp(cheats_ui_warning(), "Warning: Cheats can crash the game or corrupt its saves"));
 }
 
 static const char *ok_label(void)
@@ -630,10 +650,10 @@ static void the_legend_names_what_a_does(void)
 	CHECK(ok_label() && !strcmp(ok_label(), "Turn on"));
 	g_s[LIVES].on = 1;
 	CHECK(!strcmp(ok_label(), "Turn off"));
-	CHECK(has_key(INPUT_PRO, GLYPH_B, "Back") && has_key(INPUT_PRO, GLYPH_DPAD, NULL));
+	CHECK(has_key(INPUT_PRO, GLYPH_B, "Back") && !has_key(INPUT_PRO, GLYPH_DPAD, NULL));
 	CHECK(!has_key(INPUT_PRO, GLYPH_Y, NULL));
 	select_row(LAPS);
-	CHECK(!strcmp(ok_label(), "OK")); /* Our64's (A) OK, the D-pad's Choose (setup.c) */
+	CHECK(!strcmp(ok_label(), "OK")); /* Our64's (A) OK (setup.c) */
 	select_row(NCHEATS);
 	CHECK(!strcmp(ok_label(), "OK") && !has_key(INPUT_PRO, GLYPH_Y, NULL));
 	select_row(MINE);
@@ -658,15 +678,15 @@ static void the_legend_names_what_a_does(void)
 	g_l.n = 0;
 	cheats_ui_refresh(&g_u, &g_l, g_s, 0);
 	CHECK(!ok_label() && has_key(INPUT_PRO, GLYPH_B, "Back"));
-	/* the confirm: Cancel, Choose, OK */
+	/* the confirm: Cancel, OK */
 	open_at(1, MINE);
 	ev(PEV_DELETE);
 	CHECK(has_key(INPUT_PRO, GLYPH_B, "Cancel") && !strcmp(ok_label(), "OK"));
 	CHECK(has_key(INPUT_PRO, GLYPH_HOME, "Wii U Menu")); /* HOME acts there, as in pause's confirm */
-	/* the picker: OK */
+	/* the panel: OK, Back to the list */
 	open_at(1, LAPS);
 	ev(PEV_OK);
-	CHECK(!strcmp(ok_label(), "OK") && has_key(INPUT_PRO, GLYPH_DPAD, "Choose") && has_key(INPUT_PRO, GLYPH_B, "Back") && !has_key(INPUT_PRO, GLYPH_Y, NULL));
+	CHECK(!strcmp(ok_label(), "OK") && !has_key(INPUT_PRO, GLYPH_DPAD, NULL) && has_key(INPUT_PRO, GLYPH_B, "Back to the list") && !has_key(INPUT_PRO, GLYPH_Y, NULL));
 }
 
 /* R43, R46: Off first; the filled ring on what is in use; selection on the
@@ -934,13 +954,13 @@ static void the_picker_never_shows_off_twice(void)
 	CHECK(g_u.screen == CUS_VARIANT && v->count == CHEATS_VARIANTS_MAX + 1 && !strcmp(variant_name(v, CHEATS_VARIANTS_MAX), "Level 141"));
 }
 
-/* R4: rows at least 62 px tall; a tap selects, a tap on the selected row is A. */
+/* Rows at their drawn size (44 px, layout B); a tap selects, a tap on the selected row is A. */
 static void a_tap_selects_and_a_second_tap_acts(void)
 {
 	int r[4];
 	for (int i = 0; i < CHEATS_SHOWN; i++) {
 		cheats_ui_row_rect(i, r);
-		CHECK(r[3] >= 62 && r[2] >= 62 && r[1] + r[3] <= 412); /* above the legend's bar */
+		CHECK(r[3] >= 40 && r[1] + r[3] <= 412); /* above the legend's bar */
 		if (i) {
 			int p[4];
 			cheats_ui_row_rect(i - 1, p);
@@ -961,13 +981,12 @@ static void a_tap_selects_and_a_second_tap_acts(void)
 	select_row(NCHEATS);
 	cheats_ui_row_rect(0, r);
 	CHECK(cheats_ui_hit(&g_u, r[0] + 4, r[1] + 4) == g_u.top);
-	/* the picker's rows */
+	/* the panel's choices: a tap sets one at once */
 	open_at(1, LAPS);
 	ev(PEV_OK);
-	cheats_ui_row_rect(3, r);
-	CHECK(cheats_ui_hit(&g_u, r[0] + 4, r[1] + 4) == 3);
-	CHECK(tap(3) == CUA_NONE && g_u.pick.row == 3);
-	CHECK(tap(3) == CUA_VARIANT && g_u.act.var == 2);
+	cheats_ui_choice_rect(3, 4, r);
+	CHECK(cheats_ui_hit(&g_u, r[0] + 4, r[1] + 4) == CHEATS_HIT_CHOICE + 3);
+	CHECK(tap(CHEATS_HIT_CHOICE + 3) == CUA_VARIANT && g_u.act.var == 2 && g_u.screen == CUS_LIST);
 	/* Find a new code... */
 	open_at(1, -1);
 	select_row(NCHEATS);
@@ -1010,11 +1029,15 @@ static void a_touch_does_not_cross_screens(void)
 	CHECK(g_u.screen == CUS_VARIANT);
 	ev(PEV_BACK);
 	CHECK(cheats_ui_event(&g_u, PEV_TOUCH_UP, LAPS) == CUA_NONE && g_u.screen == CUS_LIST);
-	/* down in the picker, B, up on the list: nothing */
+	/* down on a choice in the panel, B, up on it from the list: nothing */
 	ev(PEV_OK);
-	cheats_ui_event(&g_u, PEV_TOUCH_DOWN, 1);
+	cheats_ui_event(&g_u, PEV_TOUCH_DOWN, CHEATS_HIT_CHOICE + 1);
 	ev(PEV_BACK);
-	CHECK(cheats_ui_event(&g_u, PEV_TOUCH_UP, 1) == CUA_NONE && g_u.row == LAPS && g_u.screen == CUS_LIST);
+	CHECK(cheats_ui_event(&g_u, PEV_TOUCH_UP, CHEATS_HIT_CHOICE + 1) == CUA_NONE && g_u.row == LAPS && g_u.screen == CUS_LIST && !g_s[LAPS].on);
+	/* down on a choice from the list, A into the panel, up on it: nothing */
+	cheats_ui_event(&g_u, PEV_TOUCH_DOWN, CHEATS_HIT_CHOICE + 1);
+	ev(PEV_OK);
+	CHECK(cheats_ui_event(&g_u, PEV_TOUCH_UP, CHEATS_HIT_CHOICE + 1) == CUA_NONE && g_u.screen == CUS_VARIANT && !g_s[LAPS].on);
 	/* down on the confirm's Delete, B, Y, up on it: still asking, Cancel focused */
 	open_at(1, MINE);
 	ev(PEV_DELETE);
@@ -1028,11 +1051,11 @@ static void a_touch_does_not_cross_screens(void)
 /* A refresh keeps the list where it was, scrolled only as far as the selection needs. */
 static void a_refresh_keeps_the_list_where_it_was(void)
 {
-	open_at(1, -1);
-	select_row(MINE);
-	CHECK(g_u.top == 1);
-	cheats_ui_refresh(&g_u, &g_l, g_s, MINE);
-	CHECK(g_u.row == MINE && g_u.top == 1);
+	open_long(1, -1, 10);
+	select_row(9);
+	CHECK(g_u.top == 3);
+	cheats_ui_refresh(&g_u, &g_l, g_s, 9);
+	CHECK(g_u.row == 9 && g_u.top == 3);
 	g_l.n = 2; /* shorter: top clamped */
 	cheats_ui_refresh(&g_u, &g_l, g_s, 1);
 	CHECK(g_u.row == 1 && g_u.top == 0);
@@ -1052,6 +1075,298 @@ static void the_status_follows_the_caller(void)
 	open_at(0, JUMP); /* no search outside a game */
 	cheats_ui_status(&g_u, 1, 1, 12);
 	CHECK(!g_u.search_open);
+}
+
+/* ==== layout B: the list at the left, the panel at the right ==== */
+
+/* Rows 44 px, 4 px apart, 7 from y 80 at x 40, 450 wide, ending at the
+ * legend's bar (412); the panel x 516-814, y 80-412; its choices 40 px, 6 px
+ * apart, x 532, 266 wide, the last ending at y 398. */
+static void rows_and_panel_rects(void)
+{
+	int r[4], p[4];
+	CHECK(CHEATS_SHOWN == 7 && CHEATS_CHOICES_SHOWN == 4);
+	for (int i = 0; i < CHEATS_SHOWN; i++) {
+		cheats_ui_row_rect(i, r);
+		CHECK(r[0] == 40 && r[1] == 80 + 48 * i && r[2] == 450 && r[3] == 44);
+	}
+	cheats_ui_row_rect(CHEATS_SHOWN - 1, r);
+	CHECK(r[1] + r[3] == 412);
+	cheats_ui_panel_rect(p);
+	CHECK(p[0] == 516 && p[1] == 80 && p[2] == 298 && p[3] == 332);
+	CHECK(r[0] + r[2] < 498 && p[0] > 498 + 6); /* the scroll bar between them, x 498, 6 wide */
+	for (int n = 1; n <= CHEATS_CHOICES_SHOWN; n++)
+		for (int i = 0; i < n; i++) {
+			cheats_ui_choice_rect(i, n, r);
+			CHECK(r[0] == 532 && r[2] == 266 && r[3] == 40);
+			CHECK(r[1] + r[3] == 398 - 46 * (n - 1 - i)); /* bottom-aligned */
+			CHECK(r[0] >= p[0] && r[0] + r[2] <= p[0] + p[2] && r[1] >= p[1]);
+		}
+}
+
+/* 7 rows in view: a list of 7 does not scroll; a longer one keeps the selection in view. */
+static void seven_rows_shown_and_scroll(void)
+{
+	open_at(1, -1); /* 6 cheats and Find a new code... */
+	for (int i = 0; i < NCHEATS + 1; i++) {
+		CHECK(g_u.top == 0);
+		ev(PEV_DOWN);
+	}
+	open_long(1, -1, 10); /* 17 rows */
+	CHECK(cheats_ui_rows(&g_u) == 17);
+	for (int i = 0; i < 6; i++)
+		ev(PEV_DOWN);
+	CHECK(g_u.row == 6 && g_u.top == 0);
+	ev(PEV_DOWN);
+	CHECK(g_u.row == 7 && g_u.top == 1);
+	ev(PEV_UP);
+	ev(PEV_UP);
+	CHECK(g_u.row == 5 && g_u.top == 1);
+	ev(PEV_DOWN);
+	ev(PEV_DOWN);
+	int r[4];
+	cheats_ui_row_rect(6, r); /* the 7th shown row is top + 6 */
+	CHECK(cheats_ui_hit(&g_u, r[0] + 4, r[1] + 4) == g_u.top + 6);
+	/* opened far down: in view, near the middle */
+	open_long(1, 12, 10);
+	CHECK(g_u.row == 12 && g_u.top <= 12 && 12 < g_u.top + CHEATS_SHOWN && g_u.top + CHEATS_SHOWN <= 17);
+}
+
+/* A, or D-pad right, on a cheat with choices puts the selection in the panel's
+ * choices, on the saved one, else the first; on other rows right does nothing. */
+static void a_and_right_enter_the_panel_on_the_saved_choice(void)
+{
+	open_at(1, LAPS);
+	const variant_ui *v = &g_u.pick;
+	CHECK(g_u.screen == CUS_LIST && v->cheat == LAPS && v->count == 4); /* shown before A */
+	CHECK(ev(PEV_RIGHT) == CUA_NONE && g_u.screen == CUS_VARIANT && v->row == 1 && g_u.row == LAPS);
+	ev(PEV_BACK);
+	g_s[LAPS].var = 2; /* Off with 5 Laps saved */
+	CHECK(ev(PEV_OK) == CUA_NONE && g_u.screen == CUS_VARIANT && v->row == 3 && variant_ring(v, 0));
+	ev(PEV_LEFT);
+	g_s[LAPS].on = 1;
+	g_s[LAPS].var = 1;
+	CHECK(ev(PEV_RIGHT) == CUA_NONE && g_u.screen == CUS_VARIANT && v->row == 2 && variant_ring(v, 2));
+	/* right on a plain cheat, Find a new code... and a bad line: nothing */
+	for (int row = 0; row <= NCHEATS; row++) {
+		if (row == LAPS)
+			continue;
+		open_at(1, row);
+		CHECK(ev(PEV_RIGHT) == CUA_NONE && g_u.screen == CUS_LIST && g_u.row == row && !g_s[row < NCHEATS ? row : 0].on);
+		CHECK(g_u.pick.count == 0); /* no choices in the panel */
+	}
+	/* a plain-"On" cheat: A switches it, no panel */
+	static const char *const bonus[] = { "Off", "On" };
+	open_at(1, LAPS);
+	give_choices(LAPS, 2, bonus);
+	cheats_ui_refresh(&g_u, &g_l, g_s, LAPS);
+	CHECK(g_u.pick.count == 0 && ev(PEV_RIGHT) == CUA_NONE && g_u.screen == CUS_LIST);
+	CHECK(ev(PEV_OK) == CUA_VARIANT && g_u.screen == CUS_LIST);
+}
+
+/* A sets the focused choice and goes back to the list on the same row; B and
+ * left go back with nothing changed; up/down do not wrap. */
+static void the_panel_sets_or_goes_back(void)
+{
+	open_at(1, LAPS);
+	const variant_ui *v = &g_u.pick;
+	ev(PEV_OK);
+	ev(PEV_DOWN);
+	CHECK(v->row == 2);
+	CHECK(ev(PEV_OK) == CUA_VARIANT && g_u.act.cheat == LAPS && g_u.act.on == 1 && g_u.act.var == 1);
+	CHECK(g_u.screen == CUS_LIST && g_u.row == LAPS);
+	apply(CUF_OK);
+	CHECK(variant_ring(v, 2) && !variant_ring(v, 0)); /* the panel's ring follows the caller's state */
+	/* B and left: back, nothing changed, the panel on the saved choice again */
+	ev(PEV_OK);
+	ev(PEV_DOWN);
+	CHECK(ev(PEV_BACK) == CUA_NONE && g_u.screen == CUS_LIST && g_u.row == LAPS && g_s[LAPS].var == 1 && v->row == 2);
+	ev(PEV_OK);
+	ev(PEV_UP);
+	CHECK(ev(PEV_LEFT) == CUA_NONE && g_u.screen == CUS_LIST && g_u.row == LAPS && v->row == 2);
+	/* no wrap */
+	ev(PEV_OK);
+	for (int i = 0; i < 6; i++)
+		ev(PEV_UP);
+	CHECK(v->row == 0 && v->top == 0 && g_u.screen == CUS_VARIANT);
+	for (int i = 0; i < 6; i++)
+		ev(PEV_DOWN);
+	CHECK(v->row == 3 && g_u.screen == CUS_VARIANT);
+	/* Y, right: nothing in the panel */
+	CHECK(ev(PEV_DELETE) == CUA_NONE && ev(PEV_RIGHT) == CUA_NONE && g_u.screen == CUS_VARIANT && v->row == 3);
+	/* Off for an On cheat */
+	for (int i = 0; i < 6; i++)
+		ev(PEV_UP);
+	CHECK(ev(PEV_OK) == CUA_VARIANT && g_u.act.on == 0 && g_u.act.var == 1 && g_u.screen == CUS_LIST);
+}
+
+/* 140 choices: 4 in view, the focused one always among them. */
+static void the_panels_choices_scroll(void)
+{
+	open_at(1, LAPS);
+	g_c[LAPS].var0 = 0;
+	g_c[LAPS].nvars = CHEATS_VARIANTS_MAX;
+	for (int i = 0; i < CHEATS_VARIANTS_MAX; i++)
+		snprintf(g_v[i].name, sizeof(g_v[i].name), "Level %d", i + 1);
+	g_s[LAPS].var = 99;
+	cheats_ui_refresh(&g_u, &g_l, g_s, LAPS);
+	const variant_ui *v = &g_u.pick;
+	/* on the list: the saved choice in view */
+	CHECK(v->count == CHEATS_VARIANTS_MAX + 1 && v->top <= 100 && 100 < v->top + CHEATS_CHOICES_SHOWN);
+	ev(PEV_OK);
+	CHECK(v->row == 100);
+	for (int i = 0; i < 160; i++) {
+		ev(PEV_DOWN);
+		CHECK(v->row >= v->top && v->row < v->top + CHEATS_CHOICES_SHOWN && v->top + CHEATS_CHOICES_SHOWN <= v->count);
+	}
+	CHECK(v->row == CHEATS_VARIANTS_MAX);
+	int r[4];
+	cheats_ui_choice_rect(CHEATS_CHOICES_SHOWN - 1, CHEATS_CHOICES_SHOWN, r);
+	CHECK(cheats_ui_hit(&g_u, r[0] + 4, r[1] + 4) == CHEATS_HIT_CHOICE + CHEATS_VARIANTS_MAX);
+	for (int i = 0; i < 160; i++) {
+		ev(PEV_UP);
+		CHECK(v->row >= v->top && v->row < v->top + CHEATS_CHOICES_SHOWN);
+	}
+	CHECK(v->row == 0 && v->top == 0);
+}
+
+/* Touch: the list's rows, and the selected cheat's choices in the panel. A tap
+ * on a choice sets it at once, the selection staying on the list's row. */
+static void a_tap_on_a_choice_sets_it(void)
+{
+	int r[4];
+	open_at(1, LAPS);
+	/* 4 rows (Off and 3 laps), all shown, bottom-aligned */
+	for (int k = 0; k < 4; k++) {
+		cheats_ui_choice_rect(k, 4, r);
+		CHECK(cheats_ui_hit(&g_u, r[0] + 4, r[1] + 4) == CHEATS_HIT_CHOICE + k);
+	}
+	cheats_ui_panel_rect(r);
+	CHECK(cheats_ui_hit(&g_u, r[0] + 4, r[1] + 4) == -1); /* the panel's text is no target */
+	/* from the list: set at once */
+	CHECK(tap(CHEATS_HIT_CHOICE + 3) == CUA_VARIANT && g_u.act.cheat == LAPS && g_u.act.on == 1 && g_u.act.var == 2);
+	CHECK(g_u.screen == CUS_LIST && g_u.row == LAPS);
+	apply(CUF_OK);
+	CHECK(variant_ring(&g_u.pick, 3));
+	CHECK(tap(CHEATS_HIT_CHOICE + 3) == CUA_NONE); /* the one in use */
+	CHECK(tap(CHEATS_HIT_CHOICE + 0) == CUA_VARIANT && g_u.act.on == 0 && g_u.act.var == 2);
+	apply(CUF_OK);
+	/* from the panel: set, back to the list */
+	ev(PEV_OK);
+	CHECK(g_u.screen == CUS_VARIANT);
+	CHECK(tap(CHEATS_HIT_CHOICE + 1) == CUA_VARIANT && g_u.act.var == 0 && g_u.screen == CUS_LIST && g_u.row == LAPS);
+	apply(CUF_OK);
+	/* down on one choice, up on another: nothing */
+	cheats_ui_event(&g_u, PEV_TOUCH_DOWN, CHEATS_HIT_CHOICE + 1);
+	CHECK(cheats_ui_event(&g_u, PEV_TOUCH_UP, CHEATS_HIT_CHOICE + 2) == CUA_NONE && g_s[LAPS].var == 0);
+	/* in the panel, a tap on a list row goes back to the list and selects it, nothing set */
+	ev(PEV_OK);
+	CHECK(tap(LIVES) == CUA_NONE && g_u.screen == CUS_LIST && g_u.row == LIVES && !g_s[LIVES].on);
+	/* a plain cheat selected: no choices to hit */
+	CHECK(g_u.pick.count == 0);
+	cheats_ui_choice_rect(0, 1, r);
+	CHECK(cheats_ui_hit(&g_u, r[0] + 4, r[1] + 4) == -1);
+	CHECK(tap(CHEATS_HIT_CHOICE + 0) == CUA_NONE && !g_s[LIVES].on);
+	/* a choice past the cheat's: nothing */
+	open_at(1, LAPS);
+	CHECK(tap(CHEATS_HIT_CHOICE + 4) == CUA_NONE && !g_s[LAPS].on);
+	/* 3 choices: bottom-aligned, the top slot empty */
+	static const char *const speeds[] = { "Off", "Slow", "Fast" };
+	give_choices(LAPS, 3, speeds);
+	cheats_ui_refresh(&g_u, &g_l, g_s, LAPS);
+	cheats_ui_choice_rect(0, 3, r);
+	CHECK(cheats_ui_hit(&g_u, r[0] + 4, r[1] + 4) == CHEATS_HIT_CHOICE);
+	cheats_ui_choice_rect(0, 4, r);
+	CHECK(cheats_ui_hit(&g_u, r[0] + 4, r[1] + 4) == -1);
+}
+
+static int has_dpad(int type)
+{
+	pause_key k[8];
+	int n = cheats_ui_legend(&g_u, type, k, 8);
+	for (int i = 0; i < n; i++)
+		if (k[i].glyph == GLYPH_DPAD)
+			return 1;
+	return 0;
+}
+
+/* Wii U Menu, Back, (Y Delete), A; in the panel Back to the list and OK; no D-pad entry in any state. */
+static void the_legend_per_state_has_no_dpad(void)
+{
+	static const int types[] = { INPUT_GAMEPAD, INPUT_PRO, INPUT_WIIMOTE, INPUT_NUNCHUK, INPUT_CLASSIC };
+	for (unsigned t = 0; t < sizeof types / sizeof types[0]; t++) {
+		for (int row = 0; row <= NCHEATS; row++) {
+			open_at(1, row);
+			CHECK(!has_dpad(types[t]) && has_key(types[t], GLYPH_HOME, "Wii U Menu"));
+			ev(PEV_OK);
+			CHECK(!has_dpad(types[t]));
+			open_at(1, row);
+			ev(PEV_DELETE); /* the confirm, on the player's cheats */
+			CHECK(!has_dpad(types[t]));
+		}
+	}
+	open_at(1, LAPS);
+	ev(PEV_OK);
+	pause_key k[8];
+	int n = cheats_ui_legend(&g_u, INPUT_PRO, k, 8);
+	CHECK(n == 3 && k[0].glyph == GLYPH_HOME && !strcmp(k[0].label, "Wii U Menu"));
+	CHECK(k[1].glyph == GLYPH_B && !strcmp(k[1].label, "Back to the list") && k[2].glyph == GLYPH_A && !strcmp(k[2].label, "OK"));
+	n = cheats_ui_legend(&g_u, INPUT_WIIMOTE, k, 8);
+	CHECK(n == 3 && k[1].glyph == GLYPH_1 && k[2].glyph == GLYPH_2);
+	open_at(1, MINE);
+	n = cheats_ui_legend(&g_u, INPUT_PRO, k, 8);
+	CHECK(n == 4 && k[0].glyph == GLYPH_HOME && k[1].glyph == GLYPH_B && !strcmp(k[1].label, "Back"));
+	CHECK(k[2].glyph == GLYPH_Y && !strcmp(k[2].label, "Delete") && k[3].glyph == GLYPH_A && !strcmp(k[3].label, "Turn on"));
+	ev(PEV_DELETE);
+	n = cheats_ui_legend(&g_u, INPUT_PRO, k, 8);
+	CHECK(n == 3 && k[0].glyph == GLYPH_HOME && !strcmp(k[1].label, "Cancel") && !strcmp(k[2].label, "OK"));
+}
+
+static int panel(char *title, char *note, char *out)
+{
+	int kind = -1;
+	cheats_ui_panel(&g_u, title, CHEATS_NAME_MAX, note, sizeof(g_c[0].note), out, CHEATS_LINE_MAX, &kind);
+	return kind;
+}
+
+/* The panel: the selected row's full name, its note, and the line (the note not twice). */
+static void the_panel_holds_the_name_note_and_line(void)
+{
+	char title[CHEATS_NAME_MAX], note[sizeof(g_c[0].note)], out[CHEATS_LINE_MAX];
+	open_at(1, LIVES);
+	CHECK(panel(title, note, out) == CUL_NONE && !strcmp(title, "Infinite Lives") && !strcmp(note, "Lives stay at 9") && !out[0]);
+	/* a long name stays whole, the tag apart */
+	snprintf(g_c[JUMP].name, sizeof(g_c[JUMP].name), "%s", "A Very Long Cheat Name That Runs On And On Past The Row");
+	select_row(JUMP);
+	CHECK(panel(title, note, out) == CUL_NONE && !strcmp(title, g_c[JUMP].name) && !note[0]);
+	/* a red line, with the note */
+	select_row(LIVES);
+	ev(PEV_OK);
+	apply(CUF_CONFIG);
+	CHECK(panel(title, note, out) == CUL_RED && !strcmp(note, "Lives stay at 9"));
+	CHECK(!strcmp(out, "Couldn't save to the SD card (full, locked or removed?). OUR-0203"));
+	/* the path on the last row, with or without a note */
+	select_row(NCHEATS);
+	CHECK(panel(title, note, out) == CUL_PATH && !strcmp(title, "Find a new code...") && !note[0]);
+	CHECK(!strcmp(out, "Your codes: sd:/wiiu/our64/cheats/Mario Kart 64 (USA).z64.txt"));
+	open_at(0, TYPO);
+	g_c[TYPO].bad_line = 0;
+	snprintf(g_c[TYPO].note, sizeof(g_c[TYPO].note), "A note");
+	CHECK(panel(title, note, out) == CUL_PATH && !strcmp(title, "Typo Code") && !strcmp(note, "A note"));
+	/* an empty list from Our ROMs: no name, the path */
+	g_l.n = 0;
+	cheats_ui_refresh(&g_u, &g_l, g_s, 0);
+	CHECK(panel(title, note, out) == CUL_EMPTY && !title[0] && !note[0]);
+	CHECK(!strcmp(out, "No cheats for this game. Your codes: sd:/wiiu/our64/cheats/Mario Kart 64 (USA).z64.txt"));
+	/* the panel's text holds while focus is in its choices; NULL outs are fine */
+	open_at(1, LAPS);
+	ev(PEV_OK);
+	CHECK(panel(title, note, out) == CUL_NONE && !strcmp(title, "Laps Of Race"));
+	cheats_ui_panel(&g_u, NULL, 0, NULL, 0, NULL, 0, NULL);
+	/* small outs are cut, NUL-ended */
+	char small[8];
+	cheats_ui_panel(&g_u, small, sizeof small, NULL, 0, NULL, 0, NULL);
+	CHECK(!strcmp(small, "Laps Of"));
 }
 
 /* ==== Find a code, Matches, Make a code ==== */
@@ -1855,6 +2170,14 @@ int main(void)
 	RUN(a_touch_does_not_cross_screens);
 	RUN(a_refresh_keeps_the_list_where_it_was);
 	RUN(the_status_follows_the_caller);
+	RUN(rows_and_panel_rects);
+	RUN(seven_rows_shown_and_scroll);
+	RUN(a_and_right_enter_the_panel_on_the_saved_choice);
+	RUN(the_panel_sets_or_goes_back);
+	RUN(the_panels_choices_scroll);
+	RUN(a_tap_on_a_choice_sets_it);
+	RUN(the_legend_per_state_has_no_dpad);
+	RUN(the_panel_holds_the_name_note_and_line);
 	RUN(find_before_a_search_has_size_and_two_starts);
 	RUN(find_start_known_asks_a_number_then_starts);
 	RUN(find_start_unknown_says_every_place_matches);

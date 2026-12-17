@@ -1,4 +1,4 @@
-/* Our64 player: the Cheats page and its variant picker (see cheats_ui.h). */
+/* Our64 player: the Cheats page, its panel's choices, Find a code (see cheats_ui.h). */
 #include "cheats_ui.h"
 #include "input.h"
 
@@ -9,10 +9,21 @@
 #include "cheatsearch.h"
 
 #define FIND_NAME "Find a new code..."
+/* Layout B (cheats_ui.h): rows at their drawn size, 44 px (the cheats pages drop R4's 62) */
 #define ROW_X 40
-#define ROW_Y 120 /* under the headline and the warning line */
-#define ROW_W 774
-#define ROW_H 62  /* R4: a GamePad row is at least 62 px tall; 4 end at 368, the line under them fits two lines above the legend's bar (412) */
+#define ROW_Y 80   /* under the headline and the warning beside it */
+#define ROW_W 450
+#define ROW_H 44
+#define ROW_GAP 4  /* CHEATS_SHOWN rows end at 412, the legend's bar */
+#define PANEL_X 516
+#define PANEL_Y 80
+#define PANEL_W 298
+#define PANEL_H 332
+#define CHOICE_X 532
+#define CHOICE_W 266
+#define CHOICE_H 40
+#define CHOICE_GAP 6
+#define CHOICE_BOTTOM 398 /* the last choice's bottom: the panel's 14 px padding above its end (412) */
 
 /* text's [*b, *e): spaces and tabs at either end left out. */
 static void find_trim(const char *text, const char **b, const char **e)
@@ -47,31 +58,35 @@ static void keys_add(pause_key *keys, int *n, int max, int glyph, const char *la
 		keys[(*n)++] = (pause_key){ glyph, label, dim };
 }
 
-/* top so that row is in view, given count rows */
-static void scroll(int row, int count, int *top)
+/* top so that row is in view, given count rows and shown in view */
+static void scroll_in(int row, int count, int shown, int *top)
 {
 	if (row < *top)
 		*top = row;
-	if (row >= *top + CHEATS_SHOWN)
-		*top = row - CHEATS_SHOWN + 1;
-	if (*top > count - CHEATS_SHOWN)
-		*top = count - CHEATS_SHOWN;
+	if (row >= *top + shown)
+		*top = row - shown + 1;
+	if (*top > count - shown)
+		*top = count - shown;
 	if (*top < 0)
 		*top = 0;
 }
 
+static void scroll(int row, int count, int *top) { scroll_in(row, count, CHEATS_SHOWN, top); }
+
 /* Opening on a row: it in view, as near the middle as it goes (choice_open's). */
-static void centre(int row, int count, int *top)
+static void centre_in(int row, int count, int shown, int *top)
 {
-	*top = row - CHEATS_SHOWN / 2;
-	scroll(row, count, top);
+	*top = row - shown / 2;
+	scroll_in(row, count, shown, top);
 }
+
+static void centre(int row, int count, int *top) { centre_in(row, count, CHEATS_SHOWN, top); }
 
 /* Every change of screen: a touch begun on one is not a tap on the next. */
 static void set_screen(cheats_ui *c, int screen)
 {
 	c->screen = screen;
-	c->touched = c->pick.touched = -1;
+	c->touched = -1;
 }
 
 static const cheat *cheat_at(const cheats_ui *c, int row)
@@ -100,6 +115,67 @@ static int plain_on(const cheats_ui *c, int i)
 {
 	const int plain = plain_var(c, i);
 	return plain >= 0 && is_on(c, i) && c->state[i].var == plain;
+}
+
+/* What A does on the selected row: the legend names it, list_ok does it. */
+enum { A_NOTHING, A_FIND, A_PICK, A_TOGGLE, A_PLAIN };
+static int a_does(const cheats_ui *c)
+{
+	if (c->row == cheats_ui_find_row(c))
+		return A_FIND;
+	const cheat *ch = cheat_at(c, c->row);
+	if (!ch || ch->bad_line) /* an empty list; cheats D5: a code that can't be read can't be turned on */
+		return A_NOTHING;
+	if (!has_variants(ch))
+		return A_TOGGLE;
+	return plain_var(c, c->row) >= 0 ? A_PLAIN : A_PICK;
+}
+
+/* ---- the panel's choices ---- */
+
+/* The row of the cheat's saved variant, 0 when it is none of them. */
+static int pick_saved(const variant_ui *v)
+{
+	if (!v->state || !v->list || v->cheat < 0 || v->cheat >= v->list->n)
+		return 0;
+	const int var = v->state[v->cheat].var;
+	for (int r = 1; r < v->count; r++)
+		if (v->map[r - 1] == var)
+			return r;
+	return 0;
+}
+
+/* Cheat i's choices, on the saved one (R46), else the first, in view. The
+ * same cheat again keeps its scroll, moved only as far as that needs. */
+static void pick_for(cheats_ui *c, int i)
+{
+	variant_ui *v = &c->pick;
+	const int same = v->cheat == i && v->count > 0;
+	v->list = c->list;
+	v->state = c->state;
+	v->cheat = i;
+	v->count = 1 + cheats_ui_choices(c->list, i, v->map, CHEATS_VARIANTS_MAX);
+	const int saved = pick_saved(v);
+	v->row = saved ? saved : 1;
+	if (same)
+		scroll_in(v->row, v->count, CHEATS_CHOICES_SHOWN, &v->top);
+	else
+		centre_in(v->row, v->count, CHEATS_CHOICES_SHOWN, &v->top);
+}
+
+/* The panel shows the selected row's choices: none (count 0) for any row A
+ * does not open them on. */
+static void pick_sync(cheats_ui *c)
+{
+	if (a_does(c) == A_PICK) {
+		pick_for(c, c->row);
+		return;
+	}
+	variant_ui *v = &c->pick;
+	v->list = c->list;
+	v->state = c->state;
+	v->cheat = -1;
+	v->count = v->row = v->top = 0;
 }
 
 /* ---- the list ---- */
@@ -135,11 +211,13 @@ void cheats_ui_open(cheats_ui *c, const cheats_ui_from *f)
 	c->matches = f->matches;
 	c->gs_set = f->gs_set;
 	c->resumes = f->resumes;
-	c->touched = c->pick.touched = -1;
+	c->touched = -1;
+	c->pick.cheat = -1;
 	/* cheats D8: Find a new code... while a search is open, else the row last used, else the first */
 	int row = c->search_open ? cheats_ui_find_row(c) : f->row;
 	c->row = row >= 0 && row < cheats_ui_rows(c) ? row : 0;
 	centre(c->row, cheats_ui_rows(c), &c->top); /* opened on it: in view, near the middle */
+	pick_sync(c);
 }
 
 void cheats_ui_refresh(cheats_ui *c, const cheat_list *list, const cheat_state *state, int select_row)
@@ -153,6 +231,7 @@ void cheats_ui_refresh(cheats_ui *c, const cheat_list *list, const cheat_state *
 	if (c->row < 0)
 		c->row = 0;
 	scroll(c->row, rows, &c->top); /* the list stays where it was, moved only as far as the selection needs */
+	pick_sync(c);
 }
 
 void cheats_ui_added(cheats_ui *c, const cheat_list *list, const cheat_state *state, int row)
@@ -163,7 +242,8 @@ void cheats_ui_added(cheats_ui *c, const cheat_list *list, const cheat_state *st
 
 /* The selection moved: the red line and an action's line go (R39). This is
  * the only rule that ties them to their row: every other change of row
- * (open, refresh) clears them too, so a line is always the selected row's. */
+ * (open, refresh) clears them too, so a line is always the selected row's.
+ * The panel's choices are the new row's. */
 static void move_to(cheats_ui *c, int row)
 {
 	if (row != c->row) {
@@ -172,28 +252,7 @@ static void move_to(cheats_ui *c, int row)
 	}
 	c->row = row;
 	scroll(c->row, cheats_ui_rows(c), &c->top);
-}
-
-static void open_picker(cheats_ui *c, int i)
-{
-	variant_ui *v = &c->pick;
-	const int var = c->state ? c->state[i].var : 0;
-	v->list = c->list;
-	v->cheat = i;
-	v->count = 1 + cheats_ui_choices(c->list, i, v->map, CHEATS_VARIANTS_MAX);
-	int saved = 0;
-	for (int r = 1; r < v->count && !saved; r++)
-		if (v->map[r - 1] == var)
-			saved = r;
-	/* A saved variant not among the picker's rows (a stale config/ entry, one
-	 * past CHEATS_VARIANTS_MAX, or a choice named Off, left out) reads by its
-	 * name in the list but has no ring here. */
-	v->ring = is_on(c, i) ? saved : 0;
-	if (is_on(c, i) && !saved)
-		v->ring = -1;
-	v->row = saved ? saved : 1;                   /* R46: the saved one, else the first variant */
-	centre(v->row, v->count, &v->top);
-	set_screen(c, CUS_VARIANT);
+	pick_sync(c);
 }
 
 /* An action on cheat i to on/var: the caller writes it, then cheats_ui_done. */
@@ -206,18 +265,21 @@ static int act(cheats_ui *c, int kind, int i, int on, int var)
 	return kind;
 }
 
-/* What A does on the selected row: the legend names it, list_ok does it. */
-enum { A_NOTHING, A_FIND, A_PICK, A_TOGGLE, A_PLAIN };
-static int a_does(const cheats_ui *c)
+/* Choice row k of the panel picked (A in the choices, or a tap): back on the
+ * list, on the same row; nothing for Off on an Off cheat or the one in use. */
+static int choose(cheats_ui *c, int k)
 {
-	if (c->row == cheats_ui_find_row(c))
-		return A_FIND;
-	const cheat *ch = cheat_at(c, c->row);
-	if (!ch || ch->bad_line) /* an empty list; cheats D5: a code that can't be read can't be turned on */
-		return A_NOTHING;
-	if (!has_variants(ch))
-		return A_TOGGLE;
-	return plain_var(c, c->row) >= 0 ? A_PLAIN : A_PICK;
+	const variant_ui *v = &c->pick;
+	set_screen(c, CUS_LIST);
+	c->fail = CUF_OK; /* R39: a line goes at the next A */
+	c->said = CUL_NONE;
+	const int i = v->cheat, on = is_on(c, i), var = c->state ? c->state[i].var : 0;
+	if (k == 0) /* Off: for an Off cheat nothing changes and no line shows */
+		return on ? act(c, CUA_VARIANT, i, 0, var) : CUA_NONE;
+	const int chosen = v->map[k - 1];
+	if (on && var == chosen)
+		return CUA_NONE;
+	return act(c, CUA_VARIANT, i, 1, chosen);
 }
 
 static int list_ok(cheats_ui *c)
@@ -226,7 +288,10 @@ static int list_ok(cheats_ui *c)
 	c->said = CUL_NONE;
 	switch (a_does(c)) {
 	case A_FIND: return CUA_FIND;
-	case A_PICK: open_picker(c, c->row); return CUA_NONE;
+	case A_PICK: /* into the panel's choices, fresh from the caller's state */
+		pick_for(c, c->row);
+		set_screen(c, CUS_VARIANT);
+		return CUA_NONE;
 	case A_TOGGLE: return act(c, CUA_TOGGLE, c->row, !is_on(c, c->row), 0);
 	case A_PLAIN: return act(c, CUA_VARIANT, c->row, !plain_on(c, c->row), plain_var(c, c->row));
 	}
@@ -246,6 +311,10 @@ static int list_event(cheats_ui *c, int event)
 	case PEV_DOWN:
 		if (rows)
 			move_to(c, c->row < rows - 1 ? c->row + 1 : 0);
+		break;
+	case PEV_RIGHT: /* into the panel's choices, as A (unshown in the legend) */
+		if (a_does(c) == A_PICK)
+			return list_ok(c);
 		break;
 	case PEV_OK: return list_ok(c);
 	case PEV_DELETE: {
@@ -299,45 +368,29 @@ static int ask_event(cheats_ui *c, int event, int target)
 	return act(c, CUA_DELETE, c->row, 0, 0);
 }
 
-static int picker_event(cheats_ui *c, int event, int target)
+/* Keys while the selection is in the panel's choices. */
+static int choices_event(cheats_ui *c, int event)
 {
 	variant_ui *v = &c->pick;
-	if (event == PEV_TOUCH_DOWN || event == PEV_TOUCH_UP) {
-		int e = tap(&v->touched, event, target, target == v->row);
-		if (e == -2) {
-			if (target >= 0 && target < v->count) {
-				v->row = target;
-				scroll(v->row, v->count, &v->top);
-			}
-			return CUA_NONE;
-		}
-		if (e < 0)
-			return CUA_NONE;
-		event = e;
-	}
 	switch (event) {
 	case PEV_UP:
 	case PEV_DOWN: { /* no wrap, as choice_ui */
-		int row = v->row + (event == PEV_UP ? -1 : 1);
+		const int row = v->row + (event == PEV_UP ? -1 : 1);
 		if (row >= 0 && row < v->count) {
 			v->row = row;
-			scroll(v->row, v->count, &v->top);
+			scroll_in(v->row, v->count, CHEATS_CHOICES_SHOWN, &v->top);
 		}
 		break;
 	}
-	case PEV_OK: {
+	case PEV_OK: return choose(c, v->row);
+	case PEV_BACK:
+	case PEV_LEFT: /* back to the list, nothing changed */
 		set_screen(c, CUS_LIST);
-		const int i = v->cheat, on = is_on(c, i), var = c->state ? c->state[i].var : 0;
-		if (v->row == 0) /* Off: for an Off cheat nothing changes and no line shows */
-			return on ? act(c, CUA_VARIANT, i, 0, var) : CUA_NONE;
-		const int chosen = v->map[v->row - 1];
-		if (on && var == chosen) /* the one in use: nothing changes */
-			return CUA_NONE;
-		return act(c, CUA_VARIANT, i, 1, chosen);
-	}
-	case PEV_BACK: set_screen(c, CUS_LIST); break;
+		pick_sync(c);
+		break;
 	case PEV_HOME: /* as on the list and the confirm: closed, nothing changed */
 		set_screen(c, CUS_LIST);
+		pick_sync(c);
 		return CUA_HOME;
 	}
 	return CUA_NONE;
@@ -345,21 +398,26 @@ static int picker_event(cheats_ui *c, int event, int target)
 
 int cheats_ui_event(cheats_ui *c, int event, int target)
 {
-	switch (c->screen) {
-	case CUS_ASK: return ask_event(c, event, target);
-	case CUS_VARIANT: return picker_event(c, event, target);
-	}
+	if (c->screen == CUS_ASK)
+		return ask_event(c, event, target);
 	if (event == PEV_TOUCH_DOWN || event == PEV_TOUCH_UP) {
-		int e = tap(&c->touched, event, target, target == c->row);
-		if (e == -2) {
-			if (target >= 0 && target < cheats_ui_rows(c))
-				move_to(c, target);
+		/* a tap on the selected list row is A, on the list only */
+		const int e = tap(&c->touched, event, target, c->screen == CUS_LIST && target == c->row);
+		if (e == -1)
+			return CUA_NONE;
+		if (target >= CHEATS_HIT_CHOICE) /* a choice: set at once */
+			return target - CHEATS_HIT_CHOICE < c->pick.count ? choose(c, target - CHEATS_HIT_CHOICE) : CUA_NONE;
+		if (target >= cheats_ui_rows(c))
+			return CUA_NONE;
+		if (e == -2) { /* select; from the choices, back to the list first */
+			set_screen(c, CUS_LIST);
+			move_to(c, target);
 			return CUA_NONE;
 		}
-		if (e < 0)
-			return CUA_NONE;
 		event = e;
 	}
+	if (c->screen == CUS_VARIANT)
+		return choices_event(c, event);
 	return list_event(c, event);
 }
 
@@ -449,7 +507,8 @@ static int say(char *out, unsigned size, int kind, const char *words)
 	return kind;
 }
 
-int cheats_ui_line(const cheats_ui *c, char *out, unsigned size, int *wrap_at)
+/* cheats_ui_line's; with_note 0: the note is skipped (the panel shows it apart). */
+static int line_for(const cheats_ui *c, char *out, unsigned size, int *wrap_at, int with_note)
 {
 	if (wrap_at)
 		*wrap_at = 0;
@@ -474,7 +533,7 @@ int cheats_ui_line(const cheats_ui *c, char *out, unsigned size, int *wrap_at)
 		return say(out, size, CUL_STAYS, "What it changed stays until the game changes it back, or Reset game");
 	if (c->said == CUL_ADDED)
 		return say(out, size, CUL_ADDED, "Added to your codes");
-	if (ch && ch->note[0])
+	if (with_note && ch && ch->note[0])
 		return say(out, size, CUL_NOTE, ch->note);
 	const int empty = !c->list || c->list->n == 0;
 	if (!empty && c->row != cheats_ui_rows(c) - 1)
@@ -485,6 +544,27 @@ int cheats_ui_line(const cheats_ui *c, char *out, unsigned size, int *wrap_at)
 	if (wrap_at)
 		*wrap_at = (int)strlen(lead);
 	return empty ? CUL_EMPTY : CUL_PATH;
+}
+
+int cheats_ui_line(const cheats_ui *c, char *out, unsigned size, int *wrap_at)
+{
+	return line_for(c, out, size, wrap_at, 1);
+}
+
+void cheats_ui_panel(const cheats_ui *c, char *title, unsigned title_size, char *note, unsigned note_size,
+                     char *line, unsigned line_size, int *line_kind)
+{
+	const cheat *ch = cheat_at(c, c->row);
+	if (title && title_size)
+		snprintf(title, title_size, "%s", ch ? ch->name : c->row == cheats_ui_find_row(c) ? FIND_NAME : "");
+	if (note && note_size)
+		snprintf(note, note_size, "%s", ch ? ch->note : "");
+	char words[CHEATS_LINE_MAX];
+	const int kind = line_for(c, words, sizeof words, NULL, 0);
+	if (line && line_size)
+		snprintf(line, line_size, "%s", words);
+	if (line_kind)
+		*line_kind = kind;
 }
 
 void cheats_ui_ask(const cheats_ui *c, char *out, unsigned size)
@@ -499,9 +579,25 @@ void cheats_ui_ask(const cheats_ui *c, char *out, unsigned size)
 void cheats_ui_row_rect(int shown, int r[4])
 {
 	r[0] = ROW_X;
-	r[1] = ROW_Y + shown * ROW_H;
+	r[1] = ROW_Y + shown * (ROW_H + ROW_GAP);
 	r[2] = ROW_W;
 	r[3] = ROW_H;
+}
+
+void cheats_ui_panel_rect(int r[4])
+{
+	r[0] = PANEL_X;
+	r[1] = PANEL_Y;
+	r[2] = PANEL_W;
+	r[3] = PANEL_H;
+}
+
+void cheats_ui_choice_rect(int shown, int count_shown, int r[4])
+{
+	r[0] = CHOICE_X;
+	r[1] = CHOICE_BOTTOM - CHOICE_H - (count_shown - 1 - shown) * (CHOICE_H + CHOICE_GAP); /* bottom-aligned */
+	r[2] = CHOICE_W;
+	r[3] = CHOICE_H;
 }
 
 int cheats_ui_hit(const cheats_ui *c, int x, int y)
@@ -509,35 +605,42 @@ int cheats_ui_hit(const cheats_ui *c, int x, int y)
 	int r[4];
 	if (c->screen == CUS_ASK)
 		return exit_ask_hit(x, y);
-	const int top = c->screen == CUS_VARIANT ? c->pick.top : c->top;
-	const int count = c->screen == CUS_VARIANT ? c->pick.count : cheats_ui_rows(c);
-	for (int i = 0; i < CHEATS_SHOWN && top + i < count; i++) {
+	const int rows = cheats_ui_rows(c);
+	for (int i = 0; i < CHEATS_SHOWN && c->top + i < rows; i++) {
 		cheats_ui_row_rect(i, r);
 		if (inside(x, y, r))
-			return top + i;
+			return c->top + i;
+	}
+	const variant_ui *v = &c->pick; /* the selected row's choices, count 0 when it has none */
+	const int shown = v->count < CHEATS_CHOICES_SHOWN ? v->count : CHEATS_CHOICES_SHOWN;
+	for (int i = 0; i < shown && v->top + i < v->count; i++) {
+		cheats_ui_choice_rect(i, shown, r);
+		if (inside(x, y, r))
+			return CHEATS_HIT_CHOICE + v->top + i;
 	}
 	return -1;
 }
 
 int cheats_ui_legend(const cheats_ui *c, int type, pause_key *keys, int max)
 {
-	if (c->screen == CUS_ASK) { /* HOME acts there, so it is named, as in pause's confirm */
-		int n = 0;
-		keys_add(keys, &n, max, GLYPH_HOME, "Wii U Menu", 0);
-		return n + exit_ask_legend(type, keys + n, max - n);
+	int n = 0;
+	keys_add(keys, &n, max, GLYPH_HOME, "Wii U Menu", 0);
+	if (c->screen == CUS_ASK) { /* HOME acts there, so it is named, as in pause's confirm; no D-pad entry (Zach) */
+		pause_key ask[4];
+		const int m = exit_ask_legend(type, ask, 4);
+		for (int i = 0; i < m; i++)
+			if (ask[i].glyph != GLYPH_DPAD)
+				keys_add(keys, &n, max, ask[i].glyph, ask[i].label, ask[i].dim);
+		return n;
 	}
 	const int wii = type == INPUT_WIIMOTE || type == INPUT_NUNCHUK;
 	const int ok = type == INPUT_WIIMOTE ? GLYPH_2 : GLYPH_A, back = type == INPUT_WIIMOTE ? GLYPH_1 : GLYPH_B;
-	int n = 0;
-	keys_add(keys, &n, max, GLYPH_HOME, "Wii U Menu", 0);
-	keys_add(keys, &n, max, back, "Back", 0);
 	if (c->screen == CUS_VARIANT) {
-		keys_add(keys, &n, max, GLYPH_DPAD, "Choose", 0);
+		keys_add(keys, &n, max, back, "Back to the list", 0);
 		keys_add(keys, &n, max, ok, "OK", 0);
 		return n;
 	}
-	if (cheats_ui_rows(c) > 1)
-		keys_add(keys, &n, max, GLYPH_DPAD, "Choose", 0);
+	keys_add(keys, &n, max, back, "Back", 0);
 	const cheat *ch = cheat_at(c, c->row);
 	if (ch && ch->mine)
 		keys_add(keys, &n, max, wii ? GLYPH_MINUS : GLYPH_Y, "Delete", 0);
@@ -592,7 +695,7 @@ int cheats_ui_plain_var(const cheat_list *l, int which)
 	return named(l->vars[l->c[which].var0 + map[0]].name, "on") ? map[0] : -1;
 }
 
-/* ---- the variant picker ---- */
+/* ---- the panel's choices' words ---- */
 
 const char *variant_title(const variant_ui *v)
 {
@@ -608,7 +711,19 @@ const char *variant_name(const variant_ui *v, int row)
 	return v->list->vars[v->list->c[v->cheat].var0 + v->map[row - 1]].name;
 }
 
-int variant_ring(const variant_ui *v, int row) { return row == v->ring; }
+/* The filled ring: Off for an Off cheat (a bad line's included: it never
+ * runs), the saved variant's row for an On one, none when that is not among
+ * the rows (a stale config/ entry, a dropped Off). It follows the caller's state. */
+int variant_ring(const variant_ui *v, int row)
+{
+	if (row < 0 || row >= v->count || !v->list || v->cheat < 0 || v->cheat >= v->list->n)
+		return 0;
+	const int on = !v->list->c[v->cheat].bad_line && v->state && v->state[v->cheat].on;
+	if (!on)
+		return row == 0;
+	const int saved = pick_saved(v);
+	return saved && row == saved;
+}
 
 /* ==== Find a code, Matches, Make a code (see cheats_ui.h) ==== */
 
@@ -935,7 +1050,7 @@ int find_ui_event(find_ui *f, int event, int target)
 		return FUA_NONE;
 	}
 	if (event == PEV_HOME) {
-		if (f->screen == FS_ITEMS) /* closed, nothing done, as the picker */
+		if (f->screen == FS_ITEMS) /* closed, nothing done, as the panel's choices */
 			find_screen(f, FS_MATCHES);
 		return FUA_HOME;
 	}
