@@ -92,7 +92,8 @@ static char *read_text(const char *path, unsigned max, int *why)
 
 /* Once, and again at each load while a read failed. A missing file is an
  * empty one, written at the first change; one there that can't be read
- * leaves every cheat Off and refuses every save (cheats_wiiu_save_state -1),
+ * leaves every cheat Off (the widescreen cheat still follows the game's
+ * Shape) and refuses every save (cheats_wiiu_save_state -1),
  * so the other games' lines are never written over with nothing. */
 static void state_read(void)
 {
@@ -388,6 +389,8 @@ const char *cheats_wiiu_codes_dir_shown(void) { return g_dir_shown; }
 
 int cheats_wiiu_wide(void) { return cheats_wide(&g_list); }
 
+int cheats_wiiu_wide_runs(void) { return g_game && g_run && cheats_wide(&g_list) >= 0; }
+
 /* ---- running ---- */
 
 static uint32_t ram_size(void)
@@ -437,11 +440,15 @@ void cheats_wiiu_vi(void)
 
 static int entry_var(const cheat *c, int on, int var) { return on && c->nvars ? var : -1; }
 
-int cheats_wiiu_shape(int to, int resumes)
+int cheats_wiiu_shape(const char *file, int to, int resumes)
 {
 	const int w = cheats_wide(&g_list);
 	if (w < 0)
 		return -2;
+	if (!file || strcmp(file, g_file)) {
+		report_line("CHEATS: Shape of %s not set: the list held is %s's", file ? file : "(none)", g_file);
+		return -1;
+	}
 	const int shape = gameopt_picture(g_file, GAMEOPT_SHAPE), kept = gameopt_shape_kept(g_file);
 	int next_kept = kept;
 	const int next = gameopt_shape_next(shape, &next_kept, to);
@@ -463,7 +470,7 @@ int cheats_wiiu_shape(int to, int resumes)
 	else if (was && g_game && g_list.c[w].nrcodes > 0)
 		g_restore = 1; /* the game's own code and values back at the next VI */
 	if (g_game) {
-		const int own = gameopt_shape_drawn(g_file, 1);
+		const int own = gameopt_shape_drawn(g_file, g_run); /* the sweep (no codes run): Default */
 		video_set_picture((own >= 0 ? own : setup_settings()->picture) == PICTURE_WIDE);
 	}
 	return cheats_wide_off_reset(was, on, g_list.c[w].nrcodes, g_game, resumes);
@@ -475,7 +482,7 @@ int cheats_wiiu_set(int i, int on, int var)
 		return -2;
 	const cheat *c = &g_list.c[i];
 	if (i == cheats_wide(&g_list)) /* its on/off is the game's Shape, never config/cheats.txt's */
-		return cheats_wiiu_shape(on ? GAMEOPT_SHAPE_CHEAT : GAMEOPT_SHAPE_KEPT, 0) < 0 ? -1 : 0; /* the page's own line says Reset game */
+		return cheats_wiiu_shape(g_file, on ? GAMEOPT_SHAPE_CHEAT : GAMEOPT_SHAPE_KEPT, 0) < 0 ? -1 : 0; /* the page's own line says Reset game */
 	const int was_on = g_state[i].on, was_var = g_state[i].var;
 	on = on != 0;
 	const int refused = cheatstate_set(g_file, c->name, on, entry_var(c, on, var));

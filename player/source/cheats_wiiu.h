@@ -4,8 +4,8 @@
  * <root>/cheats/<ROM file name>.txt; on/off comes from config/cheats.txt
  * (cheatstate.h), read once, at the first call that needs it. A
  * config/cheats.txt there that can't be read (the card, over 1 MB, out of
- * memory) leaves every cheat Off and every save refused (-1) until a read at
- * a later load works; a missing one is empty and written at the first change.
+ * memory) leaves every cheat Off (the widescreen cheat still follows the
+ * game's Shape) and every save refused (-1) until a read at a later load works; a missing one is empty and written at the first change.
  *
  * main.c: cheats_wiiu_game_start at game start, cheats_wiiu_vi each VI after
  * the controllers are read, cheats_wiiu_started before go() at a start and
@@ -83,7 +83,11 @@ int  cheats_wiiu_set(int i, int on, int var);
  * Game's Settings > Picture offers Shape's "16:9 widescreen cheat" with one,
  * and a Shape set to it reads as Default without one (gameopt_shape_drawn). */
 int  cheats_wiiu_wide(void);
-/* The game's Shape to to (gameopt_shape_next: -1 Default, 0, 1,
+/* 1: a game runs and its widescreen cheat's codes run when on (it is in the
+ * list, and the game is not the sweep's): main.c's Shape at game start. */
+int  cheats_wiiu_wide_runs(void);
+/* file's Shape (the list held must be file's: another is refused, -1,
+ * logged) to to (gameopt_shape_next: -1 Default, 0, 1,
  * GAMEOPT_SHAPE_CHEAT, or GAMEOPT_SHAPE_KEPT), the Shape kept with it, and
  * the widescreen cheat on exactly when it is GAMEOPT_SHAPE_CHEAT;
  * config/game-options.txt written at once. In a running game the picture
@@ -95,7 +99,7 @@ int  cheats_wiiu_wide(void);
  * (OUR-0203: nothing changed); -2 the list has no widescreen cheat. The
  * restore at the VI logs "CHEATS: restore run (N codes, M written)": M the
  * write codes that changed RAM. */
-int  cheats_wiiu_shape(int to, int resumes);
+int  cheats_wiiu_shape(const char *file, int to, int resumes);
 /* A code of the player's: name and one code line (cheats_code_line) added at
  * the end of their file (the cheats folder made on first write), the list
  * read again; *row (row may be NULL): the list's last row, the new cheat's,

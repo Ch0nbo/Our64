@@ -601,9 +601,11 @@ static int write_code(const cheat_mem *m, int type, uint32_t addr, uint16_t valu
 	int64_t a = place(m, addr, w16);
 	if (a < 0)
 		return 0;
-	if (w16)
-		return put8(m, (uint32_t)a, (uint8_t)(value >> 8)) | put8(m, (uint32_t)a + 1, (uint8_t)value);
-	return put8(m, (uint32_t)a, (uint8_t)value);
+	if (!w16)
+		return put8(m, (uint32_t)a, (uint8_t)value);
+	int c = put8(m, (uint32_t)a, (uint8_t)(value >> 8)); /* the high byte first */
+	c |= put8(m, (uint32_t)a + 1, (uint8_t)value);
+	return c;
 }
 
 /* a conditional's test; false when its address does not fit below size */

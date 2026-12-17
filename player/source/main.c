@@ -2633,8 +2633,8 @@ static int play_game(int index)
 	loading("Preparing graphics", 0.7f);
 	{ /* the game's own picture settings (This Game's Settings > Picture) win over Settings > Picture; -1: none set */
 		const char *file = player_rom_file();
-		/* Shape: its widescreen cheat is 16:9, and Default in a list without one */
-		const int mode = gameopt_picture(file, GAMEOPT_MODE), shape = gameopt_shape_drawn(file, cheats_wiiu_wide() >= 0),
+		/* Shape: its widescreen cheat is 16:9 when it runs, else Default (a list without one, the sweep) */
+		const int mode = gameopt_picture(file, GAMEOPT_MODE), shape = gameopt_shape_drawn(file, cheats_wiiu_wide_runs()),
 		          speed = gameopt_picture(file, GAMEOPT_SPEED), filter = gameopt_picture(file, GAMEOPT_FILTER);
 		video_set_picture((shape >= 0 ? shape : s.picture) == PICTURE_WIDE);
 		video_set_shader(filter >= 0 ? filter : s.shader);

@@ -870,9 +870,11 @@ void setup_save_renamed(int changed)
 
 int setup_renamed(const char *from, const char *to, int save)
 {
-	const int changed = (settings_renamed(&g_settings, from, to) ? SETUP_RENAMED_SETTINGS : 0) |
-	                    (gameopt_renamed(from, to) ? SETUP_RENAMED_OPTIONS : 0) |
-	                    (cheats_wiiu_renamed(from, to) ? SETUP_RENAMED_CHEATS : 0);
+	/* in this order: cheats_wiiu_renamed reads the list again, and its
+	 * widescreen cheat follows the game's Shape, on the line gameopt moved */
+	int changed = settings_renamed(&g_settings, from, to) ? SETUP_RENAMED_SETTINGS : 0;
+	changed |= gameopt_renamed(from, to) ? SETUP_RENAMED_OPTIONS : 0;
+	changed |= cheats_wiiu_renamed(from, to) ? SETUP_RENAMED_CHEATS : 0;
 	if (save)
 		setup_save_renamed(changed);
 	return changed;
@@ -1070,7 +1072,8 @@ static int run_pick_image(char *out, unsigned size)
 /* This Game's Settings > Picture: this game's own Screen mode, Shape, Speed
  * display, Filter and Resolution. Stored at once; in a paused game they also
  * apply at once (Shape as the page closes: each change rebuilds frame
- * buffers), but Resolution: a change of what the game draws at asks to
+ * buffers; a game with a widescreen cheat at each pick, cheats_wiiu_shape),
+ * but Resolution: a change of what the game draws at asks to
  * restart it. resumes: from Our ROMs, the game will resume from its autosave
  * (the widescreen cheat turned off there may need Reset game). 0 for Back,
  * -2 for HOME, 1 to restart the game. */
@@ -1148,7 +1151,7 @@ static int run_gamepic(const char *file, int paused, int resumes)
 				if (row == PIC_SHAPE && g->wide_cheat) {
 					/* the widescreen cheat follows Shape (and Cheats follows it): its
 					 * column turns it on, another Shape off, with the restore */
-					const int r = cheats_wiiu_shape(value, resumes);
+					const int r = cheats_wiiu_shape(file, value, resumes);
 					if (r < 0) {
 						g->pick[row] = keep + 1;
 						write_failed();
@@ -1440,7 +1443,7 @@ int game_options_run(const char *file, const char *title, int glyphs, int paused
 	g_view.line[0] = 0;
 	g_view.screen = SETUP_OPTIONS;
 	const int cover = library_cover_state(file);
-	options_open(o, picture_set_any(file), cover < 0 ? COVER_NONE : cover, !paused, usb, paused);
+	options_open(o, 0, cover < 0 ? COVER_NONE : cover, !paused, usb, paused); /* picture_set: once the game's cheats are read, below */
 	o->fixes = fixes_title(file);
 	const int cheats_resume = options_cheats_load(o, file, paused);
 	o->picture_set = picture_set_any(file); /* the widescreen cheat's Shape is known now: the game's list is read */
