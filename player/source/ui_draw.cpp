@@ -2000,9 +2000,31 @@ void draw_mapping(const setup_view & sv)
 		if (text_width(under, 13) <= room) {
 			text(last[0] + 4, last[1] + last[3] + 8, under, fit(under, 17, 13, room), rgb(T.screen.muted));
 		} else { // a long free list ("X, Y, -, D-pad up, ..."): two lines, whole, above the legend
-			std::string lines[2];
+			// More than two lines hold (every D-pad and C button unmapped): the names that fit, then ", and N more"
+			std::string all = under, shown = all;
+			std::string lines[3];
+			const size_t colon = all.find(": ");
+			if (colon != std::string::npos && wrap(all.c_str(), 13, room, lines, 3) > 2) {
+				std::vector<std::string> names;
+				for (size_t at = colon + 2; at <= all.size();) {
+					size_t comma = all.find(", ", at);
+					if (comma == std::string::npos)
+						comma = all.size();
+					names.push_back(all.substr(at, comma - at));
+					at = comma + 2;
+				}
+				for (int k = int(names.size()) - 1; k >= 1; k--) {
+					std::string t = all.substr(0, colon + 2);
+					for (int i = 0; i < k; i++)
+						t += names[i] + ", ";
+					t += "and " + std::to_string(names.size() - k) + " more";
+					shown = t;
+					if (wrap(t.c_str(), 13, room, lines, 3) <= 2)
+						break;
+				}
+			}
 			int px = 13; // two lines of 13 between the selected row's ring (+4) and the legend's bar (412)
-			const int n = wrap_fit(under, px, 13, room, lines, 2);
+			const int n = wrap_fit(shown.c_str(), px, 13, room, lines, 2);
 			for (int i = 0; i < n; i++)
 				text(last[0] + 4, last[1] + last[3] + 2 + i * 13, lines[i].c_str(), px, rgb(T.screen.muted));
 		}
@@ -2625,8 +2647,9 @@ void cheats_line(const char * s, bool red, int wrap_at)
 			lead.assign(s, size_t(slash + 1 - s));
 			path = slash + 1;
 		}
-		text(40, under[1] + 4, lead.c_str(), fit(lead.c_str(), 16, 13, room), rgb(T.screen.muted));
-		text(40, under[1] + 4 + 17, path, fit(path, 16, 13, room), rgb(T.screen.muted));
+		const int px = std::min(fit(lead.c_str(), 16, 13, room), fit(path, 16, 13, room)); // both lines at one size
+		text(40, under[1] + 4, lead.c_str(), px, rgb(T.screen.muted));
+		text(40, under[1] + 4 + 17, path, px, rgb(T.screen.muted));
 		return;
 	}
 	const int px = fit(s, 19, 14, room);

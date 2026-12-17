@@ -755,15 +755,16 @@ void shots_cheats()
 	static cheat_state st[16];
 	memset(&cv, 0, sizeof(cv));
 	cheats_free(&l);
-	cheats_db_game(&l, "crc 635A2BFF-8B022326-C:45\ngn Super Mario 64 (U)\n cn Laps of Race\\Player 1\n"
-	                   "  cd Picks how many laps\n  80000000 ???? 0001:\"1 Lap\",0002:\"2 Laps\",0003:\"3 Laps\",0005:\"5 Laps\",0009:\"9 Laps\",0063:\"99 Laps\"\n"
-	                   " cn Start With Everything\n  F0000318 0040\n",
-	               0x635A2BFF, 0x8B022326, 0x45);
-	cheats_user_parse(&l, "Infinite Lives\n8033B21D 0064\n"
-	                      "Have All 120 Stars And Every Key For The Castle Doors And The Big Star Door Too\n8020770B 00FF\n"
-	                      "Moon Jump\n8833B1BD 0040\n"
-	                      "Laps\n80000000 0001\n"
-	                      "Broken\n80000000 00\n");
+	static const char db[] = "crc 635A2BFF-8B022326-C:45\ngn Super Mario 64 (U)\n cn Laps of Race\\Player 1\n"
+	                         "  cd Picks how many laps\n  80000000 ???? 0001:\"1 Lap\",0002:\"2 Laps\",0003:\"3 Laps\",0005:\"5 Laps\",0009:\"9 Laps\",0063:\"99 Laps\"\n"
+	                         " cn Start With Everything\n  F0000318 0040\n";
+	static const char user[] = "Infinite Lives\n8033B21D 0064\n"
+	                           "Have All 120 Stars And Every Key For The Castle Doors And The Big Star Door Too\n8020770B 00FF\n"
+	                           "Moon Jump\n8833B1BD 0040\n"
+	                           "Laps\n80000000 0001\n"
+	                           "Broken\n80000000 00\n";
+	cheats_db_game(&l, db, 0x635A2BFF, 0x8B022326, 0x45);
+	cheats_user_parse(&l, user);
 	st[0].on = 1; // Laps of Race: 5 Laps
 	st[0].var = 3;
 	st[2].on = 1;
@@ -800,7 +801,9 @@ void shots_cheats()
 	memset(&none, 0, sizeof(none));
 	cheats_ui_from empty = { &none, nullptr, "Legend of Zelda, The - Ocarina of Time (USA) (Rev 2).z64", "sd:/wiiu/our64/cheats/", 0, 0, 0, 0, 0, -1 };
 	cheats_ui_open(&cv.cheats, &empty);
+	snprintf(cv.game, sizeof(cv.game), "Legend of Zelda, The - Ocarina of Time"); // the game the file is named for
 	shot("cheats-empty", v);
+	snprintf(cv.game, sizeof(cv.game), "Super Mario 64");
 	cv.page = CHEATS_PAGE_FIND;
 	find_ui_from ff = { &l, 0, -1, nullptr };
 	find_ui_open(&cv.find, &ff);
@@ -882,14 +885,28 @@ void shots_cheats()
 	cheats_ui_open(&cv.cheats, &from);
 	select(6); // a code line the file can't read
 	shot("cheats-bad-line", v);
-	cheats_ui_added(&cv.cheats, &l, st, 5); // Save code on Make a code: Cheats on the new code
-	shot("cheats-added", v);
+	{ // Save code on Make a code, as the glue does: appended to the player's file, the list read again, the new code On
+		static cheat_list al;
+		static cheat_state ast[16];
+		cheats_free(&al);
+		cheats_db_game(&al, db, 0x635A2BFF, 0x8B022326, 0x45);
+		cheats_user_parse(&al, (std::string(user) + "New code 1\n8033B21D 0004\n").c_str());
+		memcpy(ast, st, sizeof(ast));
+		ast[al.n - 1].on = 1;
+		cheats_ui_from af = from;
+		af.list = &al;
+		af.state = ast;
+		cheats_ui_open(&cv.cheats, &af);
+		cheats_ui_added(&cv.cheats, &al, ast, al.n - 1);
+		shot("cheats-added", v);
+		cheats_free(&al);
+	}
 	{ // from Our ROMs (no Find a new code...): the last cheat's path, a standalone app's folder and a long file name, on two lines
 		static cheat_list rl; // the last cheat readable, so its line is the path
 		cheats_free(&rl);
-		cheats_db_game(&rl, "crc 635A2BFF-8B022326-C:45\ngn Super Mario 64 (U)\n cn Infinite Health\n  8033B21E 0008\n", 0x635A2BFF,
-		               0x8B022326, 0x45);
-		cheats_user_parse(&rl, "Moon Jump\n8833B1BD 0040\nInfinite Lives\n8033B21D 0064\n");
+		cheats_db_game(&rl, "crc 5354631C-03A2DEF0-C:45\ngn Legend of Zelda, The - Majora's Mask (U)\n cn Infinite Health\n  811EF6A6 0140\n"
+		                    " cn Infinite Magic\n  801EF6A9 0060\n", 0x5354631C, 0x03A2DEF0, 0x45);
+		cheats_user_parse(&rl, "Moon Jump\n8840A1F0 0040\nAll Masks\n801EF72C 003E\n");
 		cheats_ui_from roms = from;
 		roms.list = &rl;
 		roms.paused = 0;
@@ -1230,6 +1247,7 @@ void shots_setup()
 		sv.options.fixes = "Super Smash Bros.";
 		sv.options.row = OPT_FIXES;
 		shot("options-fixes", v);
+		sv.options.fixes = nullptr; // Super Mario 64's own: Auto
 		sv.options.row = OPT_CHEATS; // the Cheats row selected: how many are on
 		shot("options-cheats", v);
 		options_cheats(&sv.options, 0, 0);
@@ -1500,6 +1518,12 @@ void shots_setup()
 		sv.mapping.row = MAP_GS;
 		sv.mapping.top = MAP_GS - (MAP_SHOWN - 1);
 		shot("edit-buttons-gs-many-free", v);
+		for (int r : { N64_CUP, N64_CDOWN, N64_CLEFT, N64_CRIGHT }) // and the C buttons: more names than two lines hold
+			few.sources[r] = 0;
+		mapping_open(&sv.mapping, INPUT_PRO, &few, nullptr, nullptr);
+		sv.mapping.row = MAP_GS;
+		sv.mapping.top = MAP_GS - (MAP_SHOWN - 1);
+		shot("edit-buttons-gs-all-free", v);
 		input_map full = m; // every button of the controller in use: none is free
 		full.sources[N64_START] |= input_type_sources(INPUT_PRO);
 		mapping_open(&sv.mapping, INPUT_PRO, &full, nullptr, nullptr);
