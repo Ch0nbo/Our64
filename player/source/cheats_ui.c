@@ -4,6 +4,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 #include "cheatsearch.h"
 
@@ -12,6 +13,17 @@
 #define ROW_Y 120 /* under the headline and the warning line */
 #define ROW_W 774
 #define ROW_H 62  /* R4: a GamePad row is at least 62 px tall; 4 end at 368, the line under them fits two lines above the legend's bar (412) */
+
+/* text's [*b, *e): spaces and tabs at either end left out. */
+static void find_trim(const char *text, const char **b, const char **e)
+{
+	*b = text;
+	*e = text + strlen(text);
+	while (**b == ' ' || **b == '\t')
+		(*b)++;
+	while (*e > *b && ((*e)[-1] == ' ' || (*e)[-1] == '\t'))
+		(*e)--;
+}
 
 static int inside(int x, int y, const int r[4]) { return x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]; }
 
@@ -76,10 +88,18 @@ static int is_on(const cheats_ui *c, int i)
 	return ch && !ch->bad_line && c->state && c->state[i].on;
 }
 
-/* A cheat with a picker: variants, and not a plain-"On" one (cheats_ui_plain_var). */
-static int has_picker(const cheats_ui *c, int i)
+/* A plain-"On" cheat's On variant (cheats_ui_plain_var), -1 for any other. */
+static int plain_var(const cheats_ui *c, int i)
 {
-	return has_variants(cheat_at(c, i)) && cheats_ui_plain_var(c->list, i) < 0;
+	return has_variants(cheat_at(c, i)) ? cheats_ui_plain_var(c->list, i) : -1;
+}
+
+/* A plain-"On" cheat is On only on its On variant: one saved on another (the
+ * dropped Off, a stale entry) does not read On, and A turns it On. */
+static int plain_on(const cheats_ui *c, int i)
+{
+	const int plain = plain_var(c, i);
+	return plain >= 0 && is_on(c, i) && c->state[i].var == plain;
 }
 
 /* ---- the list ---- */
@@ -187,7 +207,7 @@ static int act(cheats_ui *c, int kind, int i, int on, int var)
 }
 
 /* What A does on the selected row: the legend names it, list_ok does it. */
-enum { A_NOTHING, A_FIND, A_PICK, A_TOGGLE };
+enum { A_NOTHING, A_FIND, A_PICK, A_TOGGLE, A_PLAIN };
 static int a_does(const cheats_ui *c)
 {
 	if (c->row == cheats_ui_find_row(c))
@@ -195,7 +215,9 @@ static int a_does(const cheats_ui *c)
 	const cheat *ch = cheat_at(c, c->row);
 	if (!ch || ch->bad_line) /* an empty list; cheats D5: a code that can't be read can't be turned on */
 		return A_NOTHING;
-	return has_picker(c, c->row) ? A_PICK : A_TOGGLE;
+	if (!has_variants(ch))
+		return A_TOGGLE;
+	return plain_var(c, c->row) >= 0 ? A_PLAIN : A_PICK;
 }
 
 static int list_ok(cheats_ui *c)
@@ -205,12 +227,8 @@ static int list_ok(cheats_ui *c)
 	switch (a_does(c)) {
 	case A_FIND: return CUA_FIND;
 	case A_PICK: open_picker(c, c->row); return CUA_NONE;
-	case A_TOGGLE: {
-		const int plain = cheats_ui_plain_var(c->list, c->row); /* a plain-"On" cheat: its On choice */
-		if (plain >= 0)
-			return act(c, CUA_VARIANT, c->row, !is_on(c, c->row), plain);
-		return act(c, CUA_TOGGLE, c->row, !is_on(c, c->row), 0);
-	}
+	case A_TOGGLE: return act(c, CUA_TOGGLE, c->row, !is_on(c, c->row), 0);
+	case A_PLAIN: return act(c, CUA_VARIANT, c->row, !plain_on(c, c->row), plain_var(c, c->row));
 	}
 	c->refused++;
 	return CUA_NONE;
@@ -403,10 +421,12 @@ void cheats_ui_row(const cheats_ui *c, int row, char *name, unsigned name_size, 
 		         ch->boot ? "(at game start)" : "");
 		if (!is_on(c, row))
 			snprintf(v, sizeof v, "Off");
-		else if (has_picker(c, row) && c->state[row].var >= 0 && c->state[row].var < ch->nvars)
+		else if (plain_on(c, row))
+			snprintf(v, sizeof v, "On");
+		else if (has_variants(ch) && c->state[row].var >= 0 && c->state[row].var < ch->nvars)
 			snprintf(v, sizeof v, "%s", c->list->vars[ch->var0 + c->state[row].var].name);
 		else
-			snprintf(v, sizeof v, "On");
+			snprintf(v, sizeof v, plain_var(c, row) >= 0 ? "Off" : "On"); /* a plain cheat on no variant writes nothing */
 	} else if (row == cheats_ui_find_row(c)) {
 		snprintf(n, sizeof n, FIND_NAME);
 		if (c->search_open)
@@ -525,29 +545,20 @@ int cheats_ui_legend(const cheats_ui *c, int type, pause_key *keys, int max)
 		keys_add(keys, &n, max, ok, "OK", 0);
 	else if (a == A_TOGGLE)
 		keys_add(keys, &n, max, ok, is_on(c, c->row) ? "Turn off" : "Turn on", 0);
+	else if (a == A_PLAIN)
+		keys_add(keys, &n, max, ok, plain_on(c, c->row) ? "Turn off" : "Turn on", 0);
 	return n;
 }
 
 /* ---- a cheat's choices ---- */
 
-/* 1: name, spaces and tabs at either end left out, is word (lowercase) in any case. */
+/* 1: name, spaces and tabs at either end left out, is word in any case. */
 static int named(const char *name, const char *word)
 {
-	while (*name == ' ' || *name == '\t')
-		name++;
-	size_t n = strlen(name);
-	while (n && (name[n - 1] == ' ' || name[n - 1] == '\t'))
-		n--;
-	if (n != strlen(word))
-		return 0;
-	for (size_t i = 0; i < n; i++) {
-		char ch = name[i];
-		if (ch >= 'A' && ch <= 'Z')
-			ch = (char)(ch - 'A' + 'a');
-		if (ch != word[i])
-			return 0;
-	}
-	return 1;
+	const char *b, *e;
+	find_trim(name, &b, &e);
+	const size_t n = strlen(word);
+	return (size_t)(e - b) == n && !strncasecmp(b, word, n);
 }
 
 int cheats_ui_choices(const cheat_list *l, int which, int *map, int max)
@@ -957,16 +968,6 @@ int find_ui_event(find_ui *f, int event, int target)
 }
 
 /* text without the spaces and tabs at its ends: [*b, *e) */
-static void find_trim(const char *text, const char **b, const char **e)
-{
-	*b = text;
-	*e = text + strlen(text);
-	while (**b == ' ' || **b == '\t')
-		(*b)++;
-	while (*e > *b && ((*e)[-1] == ' ' || (*e)[-1] == '\t'))
-		(*e)--;
-}
-
 int find_ui_number(const char *text, uint32_t limit, uint32_t *value)
 {
 	if (!text)

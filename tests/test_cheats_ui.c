@@ -844,6 +844,21 @@ static void a_plain_on_cheat_switches_with_a(void)
 	give_choices(LAPS, 2, lower);
 	cheats_ui_row(&g_u, LAPS, NULL, 0, NULL, 0, value, sizeof value);
 	CHECK(!strcmp(value, "On"));
+	/* saved on with its dropped Off (the first build's picker allowed it): not On, and A turns it On */
+	give_choices(LAPS, 2, bonus);
+	g_s[LAPS].on = 1;
+	g_s[LAPS].var = 0;
+	cheats_ui_row(&g_u, LAPS, NULL, 0, NULL, 0, value, sizeof value);
+	CHECK(strcmp(value, "On") && !strcmp(value, "Off") && !strcmp(ok_label(), "Turn on"));
+	CHECK(ev(PEV_OK) == CUA_VARIANT && g_u.act.on == 1 && g_u.act.var == 1);
+	apply(CUF_OK);
+	cheats_ui_row(&g_u, LAPS, NULL, 0, NULL, 0, value, sizeof value);
+	CHECK(!strcmp(value, "On") && !strcmp(ok_label(), "Turn off"));
+	/* saved on with a var past its variants (writes nothing): Off, and A turns it On */
+	g_s[LAPS].var = 7;
+	cheats_ui_row(&g_u, LAPS, NULL, 0, NULL, 0, value, sizeof value);
+	CHECK(!strcmp(value, "Off") && !strcmp(ok_label(), "Turn on"));
+	CHECK(ev(PEV_OK) == CUA_VARIANT && g_u.act.on == 1 && g_u.act.var == 1);
 }
 
 /* The picker's rows are Off then the choices shown: never Off twice. */
@@ -879,6 +894,23 @@ static void the_picker_never_shows_off_twice(void)
 	ev(PEV_OK);
 	ev(PEV_UP);
 	CHECK(ev(PEV_OK) == CUA_VARIANT && g_u.act.on == 0 && g_u.act.var == 1);
+	/* Off in the middle: rows Off, Slow, Fast are variants 0 and 2 */
+	static const char *const middle[] = { "Slow", "Off", "Fast" };
+	give_choices(LAPS, 3, middle);
+	g_s[LAPS].on = 1;
+	g_s[LAPS].var = 2;
+	ev(PEV_OK);
+	CHECK(g_u.screen == CUS_VARIANT && v->count == 3 && v->map[0] == 0 && v->map[1] == 2);
+	CHECK(!strcmp(variant_name(v, 0), "Off") && !strcmp(variant_name(v, 1), "Slow") && !strcmp(variant_name(v, 2), "Fast"));
+	CHECK(v->row == 2 && variant_ring(v, 2) && !variant_ring(v, 1) && !variant_ring(v, 0));
+	CHECK(ev(PEV_OK) == CUA_NONE); /* Fast, in use */
+	ev(PEV_OK);
+	ev(PEV_UP);
+	CHECK(ev(PEV_OK) == CUA_VARIANT && g_u.act.on == 1 && g_u.act.var == 0); /* Slow */
+	g_s[LAPS].on = 0; /* Off with Fast saved: selection on Fast, A gives var 2 */
+	ev(PEV_OK);
+	CHECK(v->row == 2 && variant_ring(v, 0));
+	CHECK(ev(PEV_OK) == CUA_VARIANT && g_u.act.on == 1 && g_u.act.var == 2);
 	/* 140 choices with none named Off: 140 kept */
 	int map[CHEATS_VARIANTS_MAX];
 	g_c[LAPS].var0 = 0;
