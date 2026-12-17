@@ -1154,6 +1154,12 @@ static void find_start_over_asks_naming_the_count(void)
 	fev(PEV_OK);
 	find_ui_ask(&g_fu, ask, sizeof ask);
 	CHECK(!strcmp(ask, "Start over?"));
+	fopen_before(0); /* every place matches: not the size of memory */
+	fsearch(0, 0, 0x800000u, 0, CSH_START_OVER);
+	fselect(FR_OVER);
+	fev(PEV_OK);
+	find_ui_ask(&g_fu, ask, sizeof ask);
+	CHECK(!strcmp(ask, "Start over?"));
 }
 
 static void find_resume_back_and_home(void)
@@ -1179,6 +1185,38 @@ static void find_reopens_on_the_row_last_used(void)
 	fopen_during(FR_NOW, 10, 1);
 	fev(PEV_UP);
 	CHECK(g_fu.row == FR_RESUME);
+}
+
+/* The row last used is the last row A acted on, never Resume or B: after
+ * Resume the page reopens on the step, in view. */
+static void find_row_last_used_is_the_last_a(void)
+{
+	fopen_during(FR_NOW, 2314, 1);
+	CHECK(g_fu.used == FR_NOW);
+	fselect(FR_DOWN);
+	CHECK(g_fu.used == FR_NOW); /* moving is not using */
+	CHECK(fev(PEV_OK) == FUA_STEP && g_fu.used == FR_DOWN);
+	fsearch(0, 1, 2000, 1, CSH_LARGE);
+	fselect(FR_RESUME);
+	CHECK(fev(PEV_OK) == FUA_RESUME && g_fu.used == FR_DOWN);
+	find_ui_from from = { &g_l, 0, g_fu.used, &g_fs };
+	find_ui_open(&g_fu, &from);
+	CHECK(g_fu.row == FR_DOWN && g_fu.top <= FR_DOWN && FR_DOWN < g_fu.top + CHEATS_SHOWN);
+	/* B leaves it too; a dimmed row does nothing, so it is not used */
+	fsearch(0, 1, 10, 1, CSH_LARGE);
+	fselect(FR_SHOW);
+	CHECK(fev(PEV_OK) == FUA_MATCHES && g_fu.used == FR_SHOW);
+	fev(PEV_BACK);
+	CHECK(fev(PEV_BACK) == FUA_BACK && g_fu.used == FR_SHOW);
+	fsearch(0, 1, 2000, 0, CSH_LARGE);
+	fselect(FR_UNDO);
+	CHECK(fev(PEV_OK) == FUA_NONE && g_fu.used == FR_SHOW);
+	/* a start: It is now... */
+	fopen_before(0);
+	fselect(FR_UNKNOWN);
+	fev(PEV_OK);
+	fsearch(0, 0, 0x800000u, 0, CSH_START_OVER);
+	CHECK(g_fu.used == FR_NOW);
 }
 
 static void find_not_enough_memory_stays_before_a_search(void)
@@ -1551,6 +1589,7 @@ int main(void)
 	RUN(find_start_over_asks_naming_the_count);
 	RUN(find_resume_back_and_home);
 	RUN(find_reopens_on_the_row_last_used);
+	RUN(find_row_last_used_is_the_last_a);
 	RUN(find_not_enough_memory_stays_before_a_search);
 	RUN(numbers_are_digits_within_the_limit);
 	RUN(a_number_over_the_limit_is_refused_and_typed_again);

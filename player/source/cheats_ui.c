@@ -629,6 +629,7 @@ void find_ui_open(find_ui *f, const find_ui_from *from)
 	/* R66: during a search the row last used; before one, Size */
 	const int rows = find_rows_of(f, FS_FIND);
 	f->row = f->started && from->row >= 0 && from->row < rows ? from->row : 0;
+	f->used = f->row;
 	centre(f->row, rows, &f->top);
 }
 
@@ -642,7 +643,7 @@ void find_ui_status(find_ui *f, const find_search *s)
 	if (was != f->started) { /* R68: a start selects It is now..., an end Size */
 		find_screen(f, FS_FIND);
 		f->typing = FT_NONE;
-		f->row = f->top = 0;
+		f->row = f->top = f->used = 0;
 		return;
 	}
 	if (f->nmatch == 0 && (f->screen == FS_MATCHES || f->screen == FS_ITEMS)) {
@@ -721,6 +722,8 @@ static int find_page_ok(find_ui *f)
 		f->refused++;
 		return FUA_NONE;
 	}
+	if (f->row != FR_RESUME) /* R66: the row a round comes back to, never Resume */
+		f->used = f->row;
 	static const int how[] = { [FR_UP] = CS_UP, [FR_DOWN] = CS_DOWN, [FR_CHANGED] = CS_CHANGED, [FR_SAME] = CS_SAME };
 	switch (f->row) {
 	case FR_NOW: return find_type(f, FT_NOW);
@@ -1119,7 +1122,7 @@ void find_ui_ask(const find_ui *f, char *out, unsigned size)
 		snprintf(out, size, "Discard changes?");
 	} else if (f->screen == FS_ASK) {
 		char n[CHEATS_VALUE_MAX];
-		if (f->count == 0) {
+		if (f->count == 0 || f->every) { /* nothing a player counted: not the size of memory */
 			snprintf(out, size, "Start over?");
 			return;
 		}

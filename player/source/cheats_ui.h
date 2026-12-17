@@ -219,7 +219,12 @@ int  variant_ring(const variant_ui *v, int row);         /* 1: the filled ring *
  *
  * Kept for the session by the caller, passed back on open: Size (f->size,
  * Small at a session's first search, R59) and the row last used during a
- * search (f->row, R66). Before a search the page opens on Size.
+ * search (f->used, R66): the last row A acted on (a step, It is now...,
+ * Undo, Show matches, Start over), never Resume or B, so after Resume the
+ * page reopens on the round's step, in view; a start sets It is now.... Pass
+ * f->used as find_ui_from.row, not f->row. Before a search the page opens on
+ * Size. The Start over question names the count, except at 0 and while
+ * every place matches ("Start over?").
  *
  * Words: the count under the headline (find_ui_count): "2,314 matches",
  * "1 match" (cheats_ui_matches, the number Cheats shows too, R61); "Every
@@ -300,7 +305,7 @@ typedef struct {
 typedef struct {
 	const cheat_list *list;  /* the game's cheats: Make a code's next free "New code N" */
 	int size;                /* Size kept for the session: 0 Small numbers, 1 Large */
-	int row;                 /* the row last used during a search this session, -1 none */
+	int row;                 /* the row last used during a search this session (f->used), -1 none */
 	const find_search *search; /* NULL: none */
 } find_ui_from;
 
@@ -317,7 +322,8 @@ typedef struct {
 	const cheat_list *list;
 	int screen;              /* FS_ */
 	int size;                /* Size: 0 Small, 1 Large; the caller keeps it for the session */
-	int row, top;            /* Find a code's selection; the caller keeps row (during a search) */
+	int row, top;            /* Find a code's selection */
+	int used;                /* the row last used during a search: the last row A acted on (R66) */
 	int mrow, mtop;          /* Matches' */
 	int irow;                /* the match's two items' */
 	int krow;                /* Make a code's */
