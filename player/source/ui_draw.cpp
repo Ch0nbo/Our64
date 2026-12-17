@@ -2824,7 +2824,7 @@ void cheats_scrollbar(const int r[4], int top, int shown, int count)
 	box(r[0], y, r[2], h, rgb(T.bar.muted), r[2] / 2.0f);
 }
 
-// The panel at the right: the selected row's full name (19 px, up to 3
+// The panel at the right: the selected row's full name (19 px bold, up to 3
 // lines), its note (15 px), the line (red for CUL_RED; a path broken where
 // the path starts, wrapped whole, never cut, R35), then the cheat's choices as
 // radio rows at the bottom (the filled ring on the one in use, the focused
@@ -2848,7 +2848,11 @@ void cheats_panel(const cheats_ui & c)
 	}
 	const int title_step = 23, gap = 8;
 	std::string tl[3];
+	if (fontSystem != nullptr) // the title in bold: wrapped as the bold glyphs measure
+		fontSystem->setBold(true);
 	const int tn = wrap_cut(title, 19, w, tl, 3);
+	if (fontSystem != nullptr)
+		fontSystem->setBold(false);
 	// the line: whole, at 15 px, else smaller down to 13
 	std::vector<std::string> ll;
 	int lpx = 15, lstep = 20;
@@ -2886,8 +2890,12 @@ void cheats_panel(const cheats_ui & c)
 		}
 	}
 	float y = pr[1] + 14;
+	if (fontSystem != nullptr)
+		fontSystem->setBold(true);
 	for (int i = 0; i < tn; i++, y += title_step)
 		text(x, y, tl[i].c_str(), 19, rgb(T.bar.ink));
+	if (fontSystem != nullptr)
+		fontSystem->setBold(false);
 	const int note_step = 20;
 	const int note_room = bottom - int(y) - (tn ? gap : 0) - (ll.empty() ? 0 : gap + int(ll.size()) * lstep);
 	if (*note && note_room >= note_step) {
