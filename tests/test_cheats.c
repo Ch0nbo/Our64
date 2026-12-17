@@ -64,6 +64,43 @@ static int find(const cheat_list *l, const char *name)
 	return -1;
 }
 
+/* a file read whole, NUL-terminated (tests/Makefile: OUR64_CHEATDB_TXT, OUR64_OWNCHEATS_TXT) */
+static char *slurp(const char *path)
+{
+	FILE *f = fopen(path, "rb");
+	assert(f);
+	assert(!fseek(f, 0, SEEK_END));
+	const long n = ftell(f);
+	assert(n > 0 && !fseek(f, 0, SEEK_SET));
+	char *t = malloc((size_t)n + 1);
+	assert(t && fread(t, 1, (size_t)n, f) == (size_t)n);
+	t[n] = 0;
+	fclose(f);
+	return t;
+}
+
+/* Our64's own list (our64cheat.txt): the game's "Widescreen 16:9", read after
+ * the bundled list's cheats for the same game, as cheats_wiiu.c's load does,
+ * with its note and its codes as Project64's enhancement file has them */
+static void own_widescreen(const char *mupen, const char *own, uint32_t crc1, uint32_t crc2,
+                           const uint32_t *code, const uint16_t *value, int n, const char *note_has)
+{
+	cheat_list l = {0};
+	const int nb = cheats_db_game(&l, mupen, crc1, crc2, 0x45);
+	assert(nb > 0 && find(&l, "Widescreen 16:9") < 0); /* the bundled list has none of its own */
+	assert(cheats_db_game(&l, own, crc1, crc2, 0x45) == 1 && l.n == nb + 1);
+	const cheat *c = &l.c[nb];
+	assert(!strcmp(c->name, "Widescreen 16:9") && !c->mine && !c->bad_line && !c->nvars && !c->button && !c->boot);
+	assert(strstr(c->note, "Picture > Shape") && strstr(c->note, "16:9") && strstr(c->note, note_has));
+	assert(c->ncodes == n);
+	for (int i = 0; i < n; i++) {
+		const cheat_code *k = &l.codes[c->code0 + i];
+		assert(k->addr == (code[i] & 0xFFFFFF) && k->value == value[i] && !k->var);
+		assert(k->type == ((code[i] >> 24) == 0x81 ? CT_W16 : CT_IF16_EQ));
+	}
+	cheats_free(&l);
+}
+
 
 /* cheats_run: a 64 KB RDRAM and the bytes reported changed */
 static uint8_t ram[0x10000];
@@ -703,6 +740,27 @@ int main(void)
 	assert(cheats_user_append("", "Pressed", nm, out, sizeof out) == 0 && cheats_user_parse(&l, out) == 1 && l.c[0].button);
 	assert(l.codes[0].type == CT_BTN16 && l.codes[0].addr == 0x123456 && l.codes[0].value == 0x1234);
 	cheats_free(&l);
+
+	/* Our64's own list: each game's widescreen code by its key, after mupencheat.txt's cheats */
+	{
+		char *mupen = slurp(OUR64_CHEATDB_TXT), *own = slurp(OUR64_OWNCHEATS_TXT);
+		static const uint32_t mk_c[] = { 0x81150146, 0x81150148, 0xD10DC532, 0x81150148, 0xD10DC532, 0x81150148, 0x810946BA, 0x810947EE };
+		static const uint16_t mk_v[] = { 0x8E39, 0x3FE3, 0x0001, 0x4063, 0x0002, 0x3F63, 0x3FE3, 0x3FE3 };
+		own_widescreen(mupen, own, 0x3E5055B6, 0x2E92DA52, mk_c, mk_v, 8, "16:9");        /* Mario Kart 64 (U) */
+		static const uint32_t sf_c[] = { 0x810031A2 };
+		static const uint16_t sf_v[] = { 0x3FE3 };
+		own_widescreen(mupen, own, 0xA7D015F8, 0x2289AA43, sf_c, sf_v, 1, "16:9");        /* Star Fox 64 (U) V1.0 */
+		own_widescreen(mupen, own, 0xBA780BA0, 0x0F21DB34, sf_c, sf_v, 1, "16:9");        /* Star Fox 64 (U) V1.1 */
+		static const uint32_t sm_c[] = { 0x81325034, 0x81325036, 0x8127D6A0, 0x8127D6D4 };
+		static const uint16_t sm_v[] = { 0x3C07, 0x3FE3, 0x1000, 0x1000 };
+		own_widescreen(mupen, own, 0x635A2BFF, 0x8B022326, sm_c, sm_v, 4, "menus");       /* Super Mario 64 (U) */
+		/* another region's key has none */
+		cheat_list k = {0};
+		assert(cheats_db_game(&k, own, 0x635A2BFF, 0x8B022326, 0x50) == 0 && k.n == 0);
+		cheats_free(&k);
+		free(mupen);
+		free(own);
+	}
 
 	puts("test_cheats: all passed");
 	return 0;

@@ -251,7 +251,7 @@ The other scripts in `tools/` say what they do in their first lines.
 
 ## License
 
-Our64's own code is GPL-2.0-or-later ([LICENSE](LICENSE)). The code in `third_party/` keeps its own license: Not64 and GLideN64 are GPL-2.0, CafeGLSL is MIT, FatFs R0.16 has its own BSD-style license, and the bundled cheat list is mupen64plus's mupencheat.txt (GPL-2.0-or-later). The updater links devkitPro's builds of curl (the curl license) and Mbed TLS (Apache-2.0 or GPL-2.0-or-later), and includes Mozilla's root certificates as extracted by the curl project (MPL-2.0).
+Our64's own code is GPL-2.0-or-later ([LICENSE](LICENSE)). The code in `third_party/` keeps its own license: Not64 and GLideN64 are GPL-2.0, CafeGLSL is MIT, FatFs R0.16 has its own BSD-style license, and the bundled cheat list is mupen64plus's mupencheat.txt (GPL-2.0-or-later). Our64's own widescreen cheats come from Project64's enhancement codes (GPL-2.0). The updater links devkitPro's builds of curl (the curl license) and Mbed TLS (Apache-2.0 or GPL-2.0-or-later), and includes Mozilla's root certificates as extracted by the curl project (MPL-2.0).
 
 ## History
 

@@ -1,0 +1,51 @@
+// Our64's own cheat list, in mupencheat.txt's format. Our64 lists a game's
+// cheats from here after mupencheat.txt's and before the player's own file.
+//
+// The codes come from Project64's enhancement files (Config/Enhancements/*.enh,
+// GPL-2.0, https://github.com/project64/project64):
+// - Mario Kart 64 (U), "16:9 Widescreen" of "Mario Kart 64 (U).enh",
+//   by Will Fowler, Project64 PR #2459 (commit 59cdea9db9, 2025-02-21).
+//   Not yet confirmed on a Wii U.
+// - Star Fox 64 (U) V1.0 and V1.1, "Widescreen" of "Star Fox 64 (U) (V1.0).enh"
+//   and "Star Fox 64 (U) (V1.1).enh", by icup321, Project64 commit 429ee3a647
+//   (2021-07-08). Not yet confirmed on a Wii U.
+// - Super Mario 64 (U), "16:9 Widescreen" of "Super Mario 64 (U).enh",
+//   by Will Fowler, Project64 PR #2459 (commit 59cdea9db9, 2025-02-21);
+//   Project64 notes "Menu Misalignments". Not yet confirmed on a Wii U.
+//
+// Each code draws the game wider; the TV picture must be stretched to match
+// (Picture > Shape at 16:9), as each cheat's note says.
+
+crc 3E5055B6-2E92DA52-C:45
+gn Mario Kart 64 (U)
+ cn Widescreen 16:9
+  cd Draws the game wider: set Picture > Shape to 16:9.
+  81150146 8E39
+  81150148 3FE3
+  D10DC532 0001
+  81150148 4063
+  D10DC532 0002
+  81150148 3F63
+  810946BA 3FE3
+  810947EE 3FE3
+
+crc A7D015F8-2289AA43-C:45
+gn Star Fox 64 (U)
+ cn Widescreen 16:9
+  cd Draws the game wider: set Picture > Shape to 16:9.
+  810031A2 3FE3
+
+crc BA780BA0-0F21DB34-C:45
+gn Star Fox 64 (U) (V1.1)
+ cn Widescreen 16:9
+  cd Draws the game wider: set Picture > Shape to 16:9.
+  810031A2 3FE3
+
+crc 635A2BFF-8B022326-C:45
+gn Super Mario 64 (U)
+ cn Widescreen 16:9
+  cd Draws the game wider: set Picture > Shape to 16:9. Some menus sit out of place.
+  81325034 3C07
+  81325036 3FE3
+  8127D6A0 1000
+  8127D6D4 1000

@@ -67,16 +67,20 @@ $(BUILD)/test_romzip: test_romzip.c ../player/source/romzip.c ../player/source/r
 
 # cheats.c's realloc is test_cheats.c's test_realloc, which fails when asked to.
 # test_cheats_m32: the same with a 32-bit long, as on the Wii U, and UBSan.
+# CHEATS_TXT: the bundled list and Our64's own list, read by test_cheats.c.
 CHEATS_M32 := -m32 -fsanitize=undefined -fno-sanitize-recover
-$(BUILD)/test_cheats: test_cheats.c ../player/source/cheats.c ../player/source/cheats.h
+CHEATS_DB  := $(CURDIR)/../third_party/mupencheat/mupencheat.txt
+CHEATS_OWN := $(CURDIR)/../third_party/mupencheat/our64cheat.txt
+CHEATS_TXT := -DOUR64_CHEATDB_TXT='"$(CHEATS_DB)"' -DOUR64_OWNCHEATS_TXT='"$(CHEATS_OWN)"'
+$(BUILD)/test_cheats: test_cheats.c ../player/source/cheats.c ../player/source/cheats.h $(CHEATS_DB) $(CHEATS_OWN)
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -Drealloc=test_realloc -c -o $(BUILD)/cheats.o ../player/source/cheats.c
-	$(CC) $(CFLAGS) -o $@ test_cheats.c $(BUILD)/cheats.o
+	$(CC) $(CFLAGS) $(CHEATS_TXT) -o $@ test_cheats.c $(BUILD)/cheats.o
 
-$(BUILD)/test_cheats_m32: test_cheats.c ../player/source/cheats.c ../player/source/cheats.h
+$(BUILD)/test_cheats_m32: test_cheats.c ../player/source/cheats.c ../player/source/cheats.h $(CHEATS_DB) $(CHEATS_OWN)
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(CHEATS_M32) -Drealloc=test_realloc -c -o $(BUILD)/cheats_m32.o ../player/source/cheats.c
-	$(CC) $(CFLAGS) $(CHEATS_M32) -o $@ test_cheats.c $(BUILD)/cheats_m32.o
+	$(CC) $(CFLAGS) $(CHEATS_M32) $(CHEATS_TXT) -o $@ test_cheats.c $(BUILD)/cheats_m32.o
 
 # test_cheatstate_m32: a 32-bit long, as on the Wii U, and UBSan (CHEATS_M32).
 $(BUILD)/test_cheatstate: test_cheatstate.c ../player/source/cheatstate.c ../player/source/cheatstate.h ../player/source/cheats.h

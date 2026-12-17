@@ -1,4 +1,4 @@
-/* Our64 player: GameShark codes (2026-12-16). Two sources, read into one
+/* Our64 player: GameShark codes (2026-12-16). Three sources, read into one
  * cheat_list:
  * - the bundled list (third_party/mupencheat/mupencheat.txt, built in as
  *   our64_cheatdb): a game starts at "crc XXXXXXXX-XXXXXXXX-C:XX" (crc1, crc2,
@@ -7,6 +7,9 @@
  *   lines; a "????" value is picked from the variants on the same line,
  *   0001:"1 Lap",0002:"2 Laps". "//" lines are comments. The game ends at the
  *   next crc line. Read in place, never copied (1.2 MB).
+ * - Our64's own list (third_party/mupencheat/our64cheat.txt, built in as
+ *   our64_owncheats): the same format, read the same way, after the bundled
+ *   list's cheats for the game.
  * - the player's file: a line of 8 hex digits, a space and 4 hex digits is a
  *   code of the cheat above it; a line that looks like a code but is not one
  *   (a first word of 8 or more hex digits, or of 6 or 7 with one more word of

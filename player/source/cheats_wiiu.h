@@ -1,6 +1,6 @@
 /* Our64 player: GameShark codes on the console (2026-12-16). Holds one game's cheat_list and its on/off array, built from the
  * bundled list (our64_cheatdb, by the ROM header's CRCs and country), then
- * Our64's own list (none yet), then the player's file
+ * Our64's own list (our64_owncheats, the same way), then the player's file
  * <root>/cheats/<ROM file name>.txt; on/off comes from config/cheats.txt
  * (cheatstate.h), read once, at the first call that needs it. A
  * config/cheats.txt there that can't be read (the card, over 1 MB, out of

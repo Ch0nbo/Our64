@@ -25,6 +25,7 @@
 #include <sys/stat.h>
 
 extern const char our64_cheatdb[];                 /* cheatdb_wiiu.c, NUL-terminated */
+extern const char our64_owncheats[];               /* cheatdb_wiiu.c: our64cheat.txt, NUL-terminated */
 extern int our64_ram_4mb;                          /* Not64's dma.c: the game runs without the Expansion Pak */
 void invalidate_func(unsigned int addr);           /* Not64's r4300/ppc/Wrappers.c */
 
@@ -269,7 +270,11 @@ static int load(cheat_list *old)
 		report_line("CHEATS: out of memory reading the bundled list (%d kept)", l.n);
 		r = -1;
 	}
-	/* Our64's own list (third_party/mupencheat/our64cheat.txt) loads here, before the player's. */
+	/* Our64's own list (third_party/mupencheat/our64cheat.txt): after the bundled list's, before the player's */
+	if (cheats_db_game(&l, our64_owncheats, g_crc1, g_crc2, g_country) < 0) {
+		report_line("CHEATS: out of memory reading Our64's own list (%d kept)", l.n);
+		r = -1;
+	}
 	if (g_path[0]) {
 		int why;
 		char *text = read_text(g_path, CODES_FILE_MAX, &why);

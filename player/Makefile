@@ -161,12 +161,13 @@ $(BUILD)/source/ui_wiiu.o: source/ui_wiiu.cpp data/cat1.jpg data/cat2.jpg data/n
 	@echo ui_wiiu.cpp
 	@$(CXX) -MMD -MP $(UI_FLAGS) -I$(BENCH)/source -DOUR64_DATA='"$(CURDIR)/data"' -c $< -o $@
 
-# The bundled cheat list (third_party/mupencheat), built in by .incbin.
+# The bundled cheat list and Our64's own list (third_party/mupencheat), built in by .incbin.
 CHEATDB		:=	$(CURDIR)/../third_party/mupencheat/mupencheat.txt
-$(BUILD)/source/cheatdb_wiiu.o: source/cheatdb_wiiu.c $(CHEATDB)
+OWNCHEATS	:=	$(CURDIR)/../third_party/mupencheat/our64cheat.txt
+$(BUILD)/source/cheatdb_wiiu.o: source/cheatdb_wiiu.c $(CHEATDB) $(OWNCHEATS)
 	@mkdir -p $(dir $@)
 	@echo cheatdb_wiiu.c
-	@$(CC) -MMD -MP $(CFLAGS) -std=gnu23 -DOUR64_CHEATDB='"$(CHEATDB)"' -c $< -o $@
+	@$(CC) -MMD -MP $(CFLAGS) -std=gnu23 -DOUR64_CHEATDB='"$(CHEATDB)"' -DOUR64_OWNCHEATS='"$(OWNCHEATS)"' -c $< -o $@
 
 # The system keyboard (nn::swkbd), drawn through the UI's video driver.
 $(BUILD)/source/keyboard_wiiu.o: source/keyboard_wiiu.cpp
