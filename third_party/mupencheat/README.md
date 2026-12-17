@@ -23,13 +23,15 @@ game after mupencheat.txt's and before the player's own file. Our64 builds it in
 beside mupencheat.txt (`player/source/cheatdb_wiiu.c`, symbols `our64_owncheats` to
 `our64_owncheats_end`, NUL-terminated).
 
-It holds "Widescreen 16:9" for Mario Kart 64 (U), Star Fox 64 (U) V1.0 and V1.1, and Super
-Mario 64 (U), each with a note to set Picture > Shape to 16:9. The codes come from Project64's
-enhancement files (`Config/Enhancements/*.enh`, https://github.com/project64/project64), GPL-2.0:
+It holds "Widescreen 16:9" for 54 ROM versions: every 16:9 entry ("Widescreen", "16:9
+Widescreen" or "Widescreen (16:9)"; the 21:9 and ultra-wide ones left out) of Project64's
+enhancement files, `Config/Enhancements/*.enh` of Project64 develop 0cb25d1130
+(https://github.com/project64/project64), GPL-2.0. Each is one game block: the file's key and
+name, the codes as they are, a `ws` line (`rs` lines to come), and a note saying it is also in This Game's Settings >
+Picture > Shape, plus the problem Project64's file notes for the entry, if any. The files name one
+author, Darkludx, for four Ocarina of Time versions; the file's header lists the credits.
 
-- Mario Kart 64 (U) and Super Mario 64 (U): "16:9 Widescreen", by Will Fowler, Project64 PR
-  #2459 (commit 59cdea9db9, 2025-02-21).
-- Star Fox 64 (U) V1.0 and V1.1: "Widescreen", by icup321, Project64 commit 429ee3a647
-  (2021-07-08).
+To renew it: copy `Config/Enhancements` from a newer Project64, take its 16:9 entries the same
+way, and change the commit above and in the header and README's License.
 
-The file's header names each code's source and whether it is confirmed on a Wii U.
+The file's header names the source and whether each entry is confirmed on a Wii U.

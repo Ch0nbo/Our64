@@ -80,23 +80,32 @@ static char *slurp(const char *path)
 }
 
 /* Our64's own list (our64cheat.txt): the game's "Widescreen 16:9", read after
- * the bundled list's cheats for the same game, as cheats_wiiu.c's load does,
- * with its note and its codes as Project64's enhancement file has them */
-static void own_widescreen(const char *mupen, const char *own, uint32_t crc1, uint32_t crc2,
+ * the bundled list's cheats for the same game, as cheats_wiiu.c's load does:
+ * exactly one, marked ws (cheats_wide gives it), its note naming Picture >
+ * Shape, n codes and none of them ????. code and value, when not NULL, are
+ * its codes as Project64's enhancement file has them. */
+static void own_widescreen(const char *mupen, const char *own, uint32_t crc1, uint32_t crc2, unsigned char country,
                            const uint32_t *code, const uint16_t *value, int n, const char *note_has)
 {
 	cheat_list l = {0};
-	const int nb = cheats_db_game(&l, mupen, crc1, crc2, 0x45);
-	assert(nb > 0 && find(&l, "Widescreen 16:9") < 0); /* the bundled list has none of its own */
-	assert(cheats_db_game(&l, own, crc1, crc2, 0x45) == 1 && l.n == nb + 1);
+	const int nb = cheats_db_game(&l, mupen, crc1, crc2, country);
+	assert(nb >= 0 && find(&l, "Widescreen 16:9") < 0); /* the bundled list has none of its own */
+	assert(cheats_db_game(&l, own, crc1, crc2, country) == 1 && l.n == nb + 1);
+	int found = 0;
+	for (int i = 0; i < l.n; i++)
+		found += !strncmp(l.c[i].name, "Widescreen 16:9", 15);
+	assert(found == 1 && cheats_wide(&l) == nb);
 	const cheat *c = &l.c[nb];
-	assert(!strcmp(c->name, "Widescreen 16:9") && !c->mine && !c->bad_line && !c->nvars && !c->button && !c->boot);
-	assert(strstr(c->note, "Picture > Shape") && strstr(c->note, "16:9") && strstr(c->note, note_has));
-	assert(c->ncodes == n);
+	assert(!strcmp(c->name, "Widescreen 16:9") && c->wide && !c->mine && !c->bad_line && !c->nvars && !c->button && !c->boot);
+	assert(strstr(c->note, "Draws the game wider, in 16:9. Also in This Game's Settings > Picture > Shape.") == c->note);
+	assert(!note_has || strstr(c->note, note_has));
+	assert(c->ncodes == n && !c->nrcodes);
 	for (int i = 0; i < n; i++) {
 		const cheat_code *k = &l.codes[c->code0 + i];
-		assert(k->addr == (code[i] & 0xFFFFFF) && k->value == value[i] && !k->var);
-		assert(k->type == ((code[i] >> 24) == 0x81 ? CT_W16 : CT_IF16_EQ));
+		assert(!k->var && (k->type == CT_W16 || k->type == CT_IF16_EQ));
+		if (code)
+			assert(k->addr == (code[i] & 0xFFFFFF) && k->value == value[i] &&
+			       k->type == ((code[i] >> 24) == 0x81 ? CT_W16 : CT_IF16_EQ));
 	}
 	cheats_free(&l);
 }
@@ -892,14 +901,86 @@ int main(void)
 		char *mupen = slurp(OUR64_CHEATDB_TXT), *own = slurp(OUR64_OWNCHEATS_TXT);
 		static const uint32_t mk_c[] = { 0x81150146, 0x81150148, 0xD10DC532, 0x81150148, 0xD10DC532, 0x81150148, 0x810946BA, 0x810947EE };
 		static const uint16_t mk_v[] = { 0x8E39, 0x3FE3, 0x0001, 0x4063, 0x0002, 0x3F63, 0x3FE3, 0x3FE3 };
-		own_widescreen(mupen, own, 0x3E5055B6, 0x2E92DA52, mk_c, mk_v, 8, "16:9");        /* Mario Kart 64 (U) */
+		own_widescreen(mupen, own, 0x3E5055B6, 0x2E92DA52, 0x45, mk_c, mk_v, 8, NULL);        /* Mario Kart 64 (U) */
 		static const uint32_t sf_c[] = { 0x810031A2 };
 		static const uint16_t sf_v[] = { 0x3FE3 };
-		own_widescreen(mupen, own, 0xA7D015F8, 0x2289AA43, sf_c, sf_v, 1, "16:9");        /* Star Fox 64 (U) V1.0 */
-		own_widescreen(mupen, own, 0xBA780BA0, 0x0F21DB34, sf_c, sf_v, 1, "16:9");        /* Star Fox 64 (U) V1.1 */
+		own_widescreen(mupen, own, 0xA7D015F8, 0x2289AA43, 0x45, sf_c, sf_v, 1, NULL);        /* Star Fox 64 (U) V1.0 */
+		own_widescreen(mupen, own, 0xBA780BA0, 0x0F21DB34, 0x45, sf_c, sf_v, 1, NULL);        /* Star Fox 64 (U) V1.1 */
 		static const uint32_t sm_c[] = { 0x81325034, 0x81325036, 0x8127D6A0, 0x8127D6D4 };
 		static const uint16_t sm_v[] = { 0x3C07, 0x3FE3, 0x1000, 0x1000 };
-		own_widescreen(mupen, own, 0x635A2BFF, 0x8B022326, sm_c, sm_v, 4, "menus");       /* Super Mario 64 (U) */
+		own_widescreen(mupen, own, 0x635A2BFF, 0x8B022326, 0x45, sm_c, sm_v, 4, "Menus sit out of place."); /* Super Mario 64 (U) */
+		/* every 16:9 entry of Project64's Config/Enhancements (develop 0cb25d1130): the
+		 * ROM version's key and its code count */
+		static const struct { uint32_t crc1, crc2; unsigned char country; int n; } pj64[] = {
+		{ 0x1FBAF161, 0x2C1C54F1, 0x41, 2 }, /* 1080 Snowboarding (JU) (M2) */
+		{ 0xA4BF9306, 0xBF0CDFD1, 0x45, 3 }, /* Banjo-Kazooie (U) (V1.0) */
+		{ 0xCD7559AC, 0xB26CF5AE, 0x45, 3 }, /* Banjo-Kazooie (U) (V1.1) */
+		{ 0xEDF419A8, 0xBF1904CC, 0x45, 4 }, /* Beetle Adventure Racing! (U) (M3) */
+		{ 0xF568D51E, 0x7E49BA1E, 0x45, 70 }, /* Bomberman 64 (U) */
+		{ 0x4446FDD6, 0xE3788208, 0x45, 2 }, /* Bomberman Hero (U) */
+		{ 0x67FF12CC, 0x76BF0212, 0x4A, 2 }, /* Bomberman Hero - Mirian Oujo wo Sukue! (J) */
+		{ 0xFD73F775, 0x9724755A, 0x50, 4 }, /* Diddy Kong Racing (E) (M3) (V1.0) */
+		{ 0x596E145B, 0xF7D9879F, 0x50, 5 }, /* Diddy Kong Racing (E) (M3) (V1.1) */
+		{ 0x7435C9BB, 0x39763CF4, 0x4A, 4 }, /* Diddy Kong Racing (J) */
+		{ 0x53D440E7, 0x7519B011, 0x45, 4 }, /* Diddy Kong Racing (U) (M2) (V1.0) */
+		{ 0xE402430D, 0xD2FCFC9D, 0x45, 5 }, /* Diddy Kong Racing (U) (M2) (V1.1) */
+		{ 0x906C3F77, 0xCE495EA1, 0x45, 2 }, /* Dinosaur Planet (U) (Beta) (Unreleased) */
+		{ 0xC16C421B, 0xA21580F7, 0x45, 8 }, /* Disney's Donald Duck - Goin' Quackers (U) (M4) */
+		{ 0xBD8E206D, 0x98C35E1C, 0x4A, 2 }, /* Doubutsu no Mori (J) */
+		{ 0xB30ED978, 0x3003C9F9, 0x45, 14 }, /* F-ZERO X (U) */
+		{ 0x46039FB4, 0x0337822C, 0x45, 10 }, /* Kirby 64 - The Crystal Shards (U) */
+		{ 0x664BA3D4, 0x678A80B7, 0x45, 3 }, /* Mario Golf (U) */
+		{ 0x3E5055B6, 0x2E92DA52, 0x45, 8 }, /* Mario Kart 64 (U) */
+		{ 0x9C663069, 0x80F24A80, 0x50, 43 }, /* Mario Party (E) */
+		{ 0xADA815BE, 0x6028622F, 0x4A, 43 }, /* Mario Party (J) */
+		{ 0x2829657E, 0xA0621877, 0x45, 43 }, /* Mario Party (U) */
+		{ 0x82380387, 0xDFC744D9, 0x50, 14 }, /* Mario Party 2 (E) (M5) */
+		{ 0xED567D0F, 0x38B08915, 0x4A, 14 }, /* Mario Party 2 (J) */
+		{ 0x9EA95858, 0xAF72B618, 0x45, 15 }, /* Mario Party 2 (U) */
+		{ 0x3BA7CDDC, 0x464E52A0, 0x4A, 2 }, /* Mario Story (J) */
+		{ 0x5001CF4F, 0xF30CB3BD, 0x45, 1 }, /* Mario Tennis (U) */
+		{ 0xC34304AC, 0x2D79C021, 0x45, 56 }, /* Mortal Kombat Mythologies - Sub-Zero (U) */
+		{ 0xFCBCCB21, 0x72903C6B, 0x45, 1 }, /* Mystical Ninja Starring Goemon (U) */
+		{ 0x67D20729, 0xF696774C, 0x4A, 5 }, /* Nintendo All-Star! Dairantou Smash Brothers (J) */
+		{ 0x65EEE53A, 0xED7D733C, 0x45, 2 }, /* Paper Mario (U) */
+		{ 0xCA12B547, 0x71FA4EE4, 0x45, 12 }, /* Pokemon Snap (U) */
+		{ 0x90F5D9B3, 0x9D0EDCF0, 0x45, 4 }, /* Pokemon Stadium (U) (V1.0) */
+		{ 0xF3C5BF9B, 0x160F33E2, 0x45, 8 }, /* Rayman 2 - The Great Escape (U) (M5) */
+		{ 0x0C02B3C5, 0x9E2511B8, 0x45, 2 }, /* Rugrats - Scavenger Hunt (U) */
+		{ 0xB73AB6F6, 0x296267DD, 0x45, 1 }, /* Sin & Punishment (J) [T] */
+		{ 0xA7D015F8, 0x2289AA43, 0x45, 1 }, /* Star Fox 64 (U) (V1.0) */
+		{ 0xBA780BA0, 0x0F21DB34, 0x45, 1 }, /* Star Fox 64 (U) (V1.1) */
+		{ 0xDDD93C85, 0xDAE381E8, 0x45, 1 }, /* Star Soldier - Vanishing Earth (U) */
+		{ 0x66A24BEC, 0x2EADD94F, 0x45, 6 }, /* Star Wars - Rogue Squadron (U) (V1.0) */
+		{ 0x72F70398, 0x6556A98B, 0x45, 45 }, /* Star Wars Episode I - Racer (U) */
+		{ 0x635A2BFF, 0x8B022326, 0x45, 4 }, /* Super Mario 64 (U) */
+		{ 0x916B8B5B, 0x780B85A4, 0x45, 5 }, /* Super Smash Bros. (U) */
+		{ 0xA2E8F35B, 0xC9DC87D9, 0x45, 24 }, /* Superman (U) (M3) */
+		{ 0x5354631C, 0x03A2DEF0, 0x45, 2 }, /* The Legend of Zelda - Majora's Mask (U) */
+		{ 0xB044B569, 0x373C1985, 0x50, 4 }, /* The Legend of Zelda - Ocarina of Time (E) (M3) (V1.0) */
+		{ 0xB2055FBD, 0x0BAB4E0C, 0x50, 4 }, /* The Legend of Zelda - Ocarina of Time (E) (M3) (V1.1) */
+		{ 0xF3DD35BA, 0x4152E075, 0x45, 3 }, /* The Legend of Zelda - Ocarina of Time (U) (GC) */
+		{ 0xEC7011B7, 0x7616D72B, 0x45, 4 }, /* The Legend of Zelda - Ocarina of Time (U) (V1.0) */
+		{ 0xD43DA81F, 0x021E1E19, 0x45, 4 }, /* The Legend of Zelda - Ocarina of Time (U) (V1.1) */
+		{ 0x693BA2AE, 0xB7F14E9F, 0x45, 3 }, /* The Legend of Zelda - Ocarina of Time (U) (V1.2) */
+		{ 0x2F70F10D, 0x5C4187FF, 0x45, 1 }, /* Turok - Dinosaur Hunter (U) (V1.0) */
+		{ 0x7DE11F53, 0x74872F9D, 0x45, 10 }, /* Wave Race 64 (U) (V1.0) */
+		{ 0x8473D0C1, 0x23120666, 0x4A, 2 }, /* Zelda no Densetsu - Mujura no Kamen - Zelda Collection Version (J) (GC) */
+		};
+		const int npj64 = (int)(sizeof pj64 / sizeof pj64[0]);
+		assert(npj64 == 54);
+		for (int i = 0; i < npj64; i++)
+			own_widescreen(mupen, own, pj64[i].crc1, pj64[i].crc2, pj64[i].country, NULL, NULL, pj64[i].n, NULL);
+		/* nothing else: one game block and one ws line per key, no ???? */
+		int games = 0, wides = 0;
+		for (const char *s = own; (s = strstr(s, "\ncrc ")); s++)
+			games++;
+		for (const char *s = own; (s = strstr(s, "\n  ws\n")); s++)
+			wides++;
+		assert(games == npj64 && wides == npj64 && !strstr(own, "????"));
+		/* a note on a problem, where Project64's file has one */
+		own_widescreen(mupen, own, 0x9EA95858, 0xAF72B618, 0x45, NULL, NULL, 15, "Game boards stay 4:3.");          /* Mario Party 2 (U) */
+		own_widescreen(mupen, own, 0x66A24BEC, 0x2EADD94F, 0x45, NULL, NULL, 6, "things far away appear later."); /* Star Wars - Rogue Squadron (U) */
 		/* another region's key has none */
 		cheat_list k = {0};
 		assert(cheats_db_game(&k, own, 0x635A2BFF, 0x8B022326, 0x50) == 0 && k.n == 0);
