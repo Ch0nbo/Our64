@@ -15,15 +15,22 @@
 #define ROW_W 450
 #define ROW_H 44
 #define ROW_GAP 4  /* CHEATS_SHOWN rows end at 412, the legend's bar */
+#define LIST_BOTTOM (ROW_Y + CHEATS_SHOWN * (ROW_H + ROW_GAP) - ROW_GAP) /* 412, the legend's bar */
+#define BAR_X 498  /* the list's scroll bar, between the list (to 490) and the panel */
+#define BAR_W 6
 #define PANEL_X 516
-#define PANEL_Y 80
+#define PANEL_Y ROW_Y
 #define PANEL_W 298
-#define PANEL_H 332
-#define CHOICE_X 532
-#define CHOICE_W 266
+#define PANEL_H (LIST_BOTTOM - PANEL_Y) /* 332 */
+#define PANEL_PAD_X 16 /* the panel's padding: 16 px at the sides, 14 at the top and bottom */
+#define PANEL_PAD_Y 14
+#define CHOICE_X (PANEL_X + PANEL_PAD_X)       /* 532 */
+#define CHOICE_W (PANEL_W - 2 * PANEL_PAD_X)   /* 266 */
 #define CHOICE_H 40
 #define CHOICE_GAP 6
-#define CHOICE_BOTTOM 398 /* the last choice's bottom: the panel's 14 px padding above its end (412) */
+#define CHOICE_BOTTOM (PANEL_Y + PANEL_H - PANEL_PAD_Y) /* 398, the last choice's bottom */
+
+_Static_assert(sizeof(((cheat *)0)->note) == CHEATS_NOTE_MAX, "CHEATS_NOTE_MAX is cheat.note's size");
 
 /* text's [*b, *e): spaces and tabs at either end left out. */
 static void find_trim(const char *text, const char **b, const char **e)
@@ -426,6 +433,8 @@ void cheats_ui_done(cheats_ui *c, int fail)
 	const int kind = c->act_kind;
 	c->act_kind = CUA_NONE;
 	c->said = CUL_NONE;
+	if (c->screen == CUS_LIST) /* the choices back on the saved one (the ring), in view, whether the write worked or not */
+		pick_sync(c);
 	if (fail != CUF_OK) {
 		c->fail = fail;
 		return;
@@ -552,7 +561,7 @@ int cheats_ui_line(const cheats_ui *c, char *out, unsigned size, int *wrap_at)
 }
 
 void cheats_ui_panel(const cheats_ui *c, char *title, unsigned title_size, char *note, unsigned note_size,
-                     char *line, unsigned line_size, int *line_kind)
+                     char *line, unsigned line_size, int *line_kind, int *wrap_at)
 {
 	const cheat *ch = cheat_at(c, c->row);
 	if (title && title_size)
@@ -560,7 +569,7 @@ void cheats_ui_panel(const cheats_ui *c, char *title, unsigned title_size, char 
 	if (note && note_size)
 		snprintf(note, note_size, "%s", ch ? ch->note : "");
 	char words[CHEATS_LINE_MAX];
-	const int kind = line_for(c, words, sizeof words, NULL, 0);
+	const int kind = line_for(c, words, sizeof words, wrap_at, 0);
 	if (line && line_size)
 		snprintf(line, line_size, "%s", words);
 	if (line_kind)
@@ -582,6 +591,14 @@ void cheats_ui_row_rect(int shown, int r[4])
 	r[1] = ROW_Y + shown * (ROW_H + ROW_GAP);
 	r[2] = ROW_W;
 	r[3] = ROW_H;
+}
+
+void cheats_ui_scrollbar_rect(int r[4])
+{
+	r[0] = BAR_X;
+	r[1] = ROW_Y;
+	r[2] = BAR_W;
+	r[3] = LIST_BOTTOM - ROW_Y;
 }
 
 void cheats_ui_panel_rect(int r[4])

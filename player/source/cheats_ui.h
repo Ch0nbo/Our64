@@ -94,8 +94,9 @@ extern "C" {
 #define CHEATS_SHOWN 7           /* list rows on screen at once */
 #define CHEATS_CHOICES_SHOWN 4   /* the panel's choices on screen at once */
 #define CHEATS_VARIANTS_MAX 140  /* the panel's choices: Off and at most this many variants */
-#define CHEATS_HIT_CHOICE 0x10000 /* cheats_ui_hit: CHEATS_HIT_CHOICE + k, the panel's choice row k (0 Off) */
+#define CHEATS_HIT_CHOICE 0x40000000 /* cheats_ui_hit: CHEATS_HIT_CHOICE + k, the panel's choice row k (0 Off) */
 #define CHEATS_NAME_MAX 96       /* cheats_ui_row's name: cheat.name's size */
+#define CHEATS_NOTE_MAX 256      /* cheats_ui_panel's note: cheat.note's size */
 #define CHEATS_TAG_MAX 40        /* its tag: "(GameShark button) (at game start)" and the NUL */
 #define CHEATS_VALUE_MAX 48      /* its value: a variant's name (cheat_variant.name) or "4,294,967,295 matches" */
 #define CHEATS_ASK_MAX 104       /* cheats_ui_ask's out: "Delete ", a 95-byte name, "?" and the NUL */
@@ -198,11 +199,13 @@ int  cheats_ui_line(const cheats_ui *c, char *out, unsigned size, int *wrap_at);
  * name ("Find a new code..."; "" on an empty list), note the cheat's note
  * (its cd line, "" none), line and *line_kind cheats_ui_line's, except that
  * the note, already in the panel, is never the line: the line is then the
- * next that applies (the path on the last row), else "" and CUL_NONE. Any out
- * may be NULL; CHEATS_NAME_MAX, the note's 256 and CHEATS_LINE_MAX bytes hold
- * them whole. */
+ * next that applies (the path on the last row), else "" and CUL_NONE.
+ * wrap_at: as cheats_ui_line's, where the path starts in line (CUL_PATH,
+ * CUL_EMPTY), so the panel breaks the line there and never cuts the file name
+ * (R35); 0 for the others. Any out may be NULL; CHEATS_NAME_MAX,
+ * CHEATS_NOTE_MAX and CHEATS_LINE_MAX bytes hold them whole. */
 void cheats_ui_panel(const cheats_ui *c, char *title, unsigned title_size, char *note, unsigned note_size,
-                     char *line, unsigned line_size, int *line_kind);
+                     char *line, unsigned line_size, int *line_kind, int *wrap_at);
 /* "2,314 matches", "1 match", "No matches". */
 void cheats_ui_matches(char *out, unsigned size, uint32_t matches);
 /* The confirm's question, "Delete Moon Jump?" (CHEATS_ASK_MAX bytes hold it); its buttons are Cancel and "Delete". */
@@ -215,6 +218,7 @@ void cheats_ui_ask(const cheats_ui *c, char *out, unsigned size);
  * the panel x 516, y 80, 298 by 332; its choices x 532, 266 wide, 40 high,
  * 6 px apart, the last ending at y 398. Find a code's pages use the list's. */
 void cheats_ui_row_rect(int shown, int r[4]);  /* the shown-th list row on screen */
+void cheats_ui_scrollbar_rect(int r[4]);     /* the list's scroll bar: x 498, 6 wide, y 80-412 */
 void cheats_ui_panel_rect(int r[4]);
 /* The shown-th choice row in view when count_shown (1 to CHEATS_CHOICES_SHOWN) are. */
 void cheats_ui_choice_rect(int shown, int count_shown, int r[4]);
