@@ -145,10 +145,9 @@ name. The magnifier at the start of the letter bar searches titles and file name
 Each game has its own settings: press X on it in Our ROMs (Game Settings), or pause the game and choose
 This Game's Settings.
 
-- **Picture:** this game's own Screen mode, Shape, Speed display, Filter and Resolution. Default follows
-  Settings > Picture. Changing a running game's Resolution restarts it. Some games can draw in 16:9 with a
-  widescreen cheat: This Game's Settings > Picture > Shape > 16:9 widescreen cheat, or the game's Widescreen 16:9
-  cheat.
+- **Picture:** this game's own Screen mode, Shape, Speed display, Filter and Resolution. Default follows Settings >
+  Picture. Changing a running game's Resolution restarts it. Some games can draw in 16:9 with a widescreen cheat:
+  This Game's Settings > Picture > Shape > 16:9 widescreen cheat, or the game's Widescreen 16:9 cheat.
 - **Fixes:** for a ROM hack. Our64 finds a game's fixes by its ROM header, which a hack often changes, so
   a hack can miss the fixes of the game it is made from (Rumble Pak, picture fixes, save size, speed). Auto
   finds that game for some hacks (GoldenEye X, Goldfinger 64, hacks that keep their game's code) and never
@@ -174,8 +173,8 @@ Cheats page warns, cheats can crash the game or corrupt its saves.
 
 - **Bundled cheats:** mupen64plus's cheat list and Our64's widescreen cheats, found by the ROM's header.
 - **Widescreen 16:9:** the same setting as This Game's Settings > Picture > Shape > 16:9 widescreen cheat. Turned
-  off in a running game, it gives back the game's own picture at once, or after Reset game for some games (the
-  box says so).
+  off in a running game, or in one that will resume, it gives back the game's own picture at once, or after Reset
+  game for some games (the box says so).
 - **Your codes:** a text file in `sd:/wiiu/our64/cheats/`, the ROM file's name with `.txt` added
   (`My Game.z64` takes `My Game.z64.txt`). With the last row selected, the box beside the list names it. Each
   cheat is a name line, then its code lines: 8 hex digits (0-9, A-F), a space, 4 hex digits. Lines starting with

@@ -1388,7 +1388,7 @@ void shots_setup()
 			sv.gamepic.row = PIC_SHAPE;
 			shot("game-picture-wide-cheat", v);
 			// a version without restore codes, Shape put back to Default in a running
-			// game: the line Task 9's GPACT_SET writes in place of the title
+			// game: the line run_gamepic's GPACT_SET writes (cheats_wiiu_shape returned 1), in place of the title
 			snprintf(sv.game, sizeof(sv.game), "Star Fox 64");
 			gamepic_open(&sv.gamepic, -1, -1, -1, -1, GAMEOPT_DEFAULT, 1, 1);
 			sv.gamepic.row = PIC_SHAPE;

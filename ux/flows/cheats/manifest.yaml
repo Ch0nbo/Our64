@@ -196,7 +196,7 @@ screens:
           why: "A GamePad player picks a cheat without the D-pad (touch as a shortcut)"
           story: 2
         - do: "A on Widescreen 16:9 (a game with a widescreen cheat)"
-          result: "On: the game's Shape is kept and set to 16:9 widescreen cheat (game-picture), in a running game the picture is 16:9 from Resume. Off: the kept Shape is put back; in a running game the game's own values are written back at the next VI, or the line reads \"Takes effect after Reset game\" for a version without them. From Our ROMs it only saves"
+          result: "On: the game's Shape is kept and set to 16:9 widescreen cheat (game-picture), in a running game the picture is 16:9 from Resume. Off: the kept Shape is put back; in a running game the game's own values are written back at the next VI, or the line reads \"Takes effect after Reset game\" for a version without them. From Our ROMs it only saves, apart from a version without restore values whose game will resume: \"Takes effect after Reset game\""
           undo: "A again"
           why: "One setting in two places, linked both ways (Zach, 2026-12-16)"
           story: 6
@@ -439,7 +439,7 @@ screens:
           why: "One setting in two places"
           story: 6
         - do: "A on another Shape while the widescreen cheat is in use"
-          result: "That Shape is set and the cheat turns off; in a running game the game's own values go back at the next VI (25 versions) or the line reads \"Takes effect after Reset game\" (29 versions); from Our ROMs both only save"
+          result: "That Shape is set and the cheat turns off; in a running game the game's own values go back at the next VI (25 versions) or the line reads \"Takes effect after Reset game\" (29 versions); from Our ROMs both only save, apart from a version without restore values whose game will resume: \"Takes effect after Reset game\""
           undo: "A on 16:9 widescreen cheat"
           why: "Picking any other Shape turns the cheat off (Zach, 2026-12-16)"
           story: 6
