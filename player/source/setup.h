@@ -249,11 +249,13 @@ int  start_legend(const start_ui *s, int type, pause_key *keys, int max);
  * Category does (Zach: what people are used to), or asks. Picture: Settings >
  * Picture's rows for this game, Resolution among them (2026-11-27, Zach: set
  * from the same Picture screen; it was a row of its own). Fixes (2026-11-13): Auto, None (2026-11-22), or a
- * retail game whose fixes a ROM hack of it gets (fixes.h), from a list A to Z. Cover: the
+ * retail game whose fixes a ROM hack of it gets (fixes.h), from a list A to Z. Cheats
+ * (2026-12-16): the Cheats page, from the pause menu too; its value is how many
+ * are on, Off, or None for this game (the caller gives the counts). Cover: the
  * fetched one, or an image picked with the folder finder. Delete: from Our
  * ROMs only (not while the game runs); greyed on a USB drive, which Our64
  * never writes to. ---- */
-enum { OPT_PICTURE, OPT_FIXES, OPT_COVER, OPT_RENAME, OPT_DELETE, OPT_ROWS }; /* Zach's order, 2026-11-11; Fixes 2026-11-13; Resolution into Picture 2026-11-27 */
+enum { OPT_PICTURE, OPT_FIXES, OPT_CHEATS, OPT_COVER, OPT_RENAME, OPT_DELETE, OPT_ROWS }; /* Zach's order, 2026-11-11; Fixes 2026-11-13; Resolution into Picture 2026-11-27; Cheats 2026-12-16 */
 enum { COVER_NONE, COVER_FETCHED, COVER_CUSTOM };
 typedef struct {
 	int row;
@@ -263,17 +265,20 @@ typedef struct {
 	int can_delete;   /* from Our ROMs: the Rename and Delete rows are there */
 	int delete_off;   /* on a USB drive: Rename and Delete are greyed */
 	int paused;       /* opened from the pause menu: the game is running */
+	int cheats_listed; /* the game's cheats, bundled and the player's (options_cheats) */
+	int cheats_on;     /* of them, turned on */
 	int touched;
 } options_ui;
-enum { OACT_NONE, OACT_BACK, OACT_HOME, OACT_PICTURE, OACT_FIXES, OACT_COVER, OACT_RENAME, OACT_DELETE };
+enum { OACT_NONE, OACT_BACK, OACT_HOME, OACT_PICTURE, OACT_FIXES, OACT_COVER, OACT_RENAME, OACT_DELETE, OACT_CHEATS };
 void options_open(options_ui *o, int picture_set, int cover, int can_delete, int delete_off, int paused);
+void options_cheats(options_ui *o, int listed, int on); /* Cheats' value: "N on", "Off", or "None for this game" (listed 0); 0, 0 after open */
 int  options_rows(const options_ui *o);
 int  options_event(options_ui *o, int event, int target);
 const char *options_row_name(int row);
 int  options_row_off(const options_ui *o, int row);   /* greyed: shown, A does nothing */
 void options_value(const options_ui *o, int row, char *out, unsigned size);
 const char *options_row_about(const options_ui *o);
-void options_row_rect(const options_ui *o, int row, int r[4]); /* five rows sit closer than Settings' four; row == rows: the about line's place */
+void options_row_rect(const options_ui *o, int row, int r[4]); /* six rows (Our ROMs) sit closer than Settings' four; row == rows: the about line's place */
 int  options_hit(const options_ui *o, int x, int y);   /* row, or -1 */
 int  options_legend(const options_ui *o, int type, pause_key *keys, int max);
 

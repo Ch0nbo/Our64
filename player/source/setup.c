@@ -1047,7 +1047,7 @@ int start_legend(const start_ui *s, int type, pause_key *keys, int max)
 
 /* ---- This Game's Settings ---- */
 
-static const char *const g_opt_row[OPT_ROWS] = { "Picture", "Fixes", "Cover", "Rename", "Delete" };
+static const char *const g_opt_row[OPT_ROWS] = { "Picture", "Fixes", "Cheats", "Cover", "Rename", "Delete" };
 
 const char *options_row_name(int row) { return row >= 0 && row < OPT_ROWS ? g_opt_row[row] : ""; }
 
@@ -1062,6 +1062,12 @@ void options_open(options_ui *o, int picture_set, int cover, int can_delete, int
 	o->touched = -1;
 }
 
+void options_cheats(options_ui *o, int listed, int on)
+{
+	o->cheats_listed = listed;
+	o->cheats_on = on;
+}
+
 int options_rows(const options_ui *o) { return o->can_delete ? OPT_ROWS : OPT_RENAME; }
 
 int options_row_off(const options_ui *o, int row) { return (row == OPT_DELETE || row == OPT_RENAME) && o->delete_off; }
@@ -1070,7 +1076,7 @@ static int options_act(const options_ui *o)
 {
 	if (options_row_off(o, o->row))
 		return OACT_NONE;
-	return o->row == OPT_PICTURE ? OACT_PICTURE : o->row == OPT_FIXES ? OACT_FIXES
+	return o->row == OPT_PICTURE ? OACT_PICTURE : o->row == OPT_FIXES ? OACT_FIXES : o->row == OPT_CHEATS ? OACT_CHEATS
 	       : o->row == OPT_COVER ? OACT_COVER : o->row == OPT_RENAME ? OACT_RENAME : OACT_DELETE;
 }
 
@@ -1103,6 +1109,13 @@ int options_event(options_ui *o, int event, int target)
 
 void options_value(const options_ui *o, int row, char *out, unsigned size)
 {
+	if (row == OPT_CHEATS) { /* never "0 on" (cheats R19) */
+		if (o->cheats_on > 0)
+			snprintf(out, size, "%d on", o->cheats_on);
+		else
+			snprintf(out, size, "%s", o->cheats_listed > 0 ? "Off" : "None for this game");
+		return;
+	}
 	snprintf(out, size, "%s", row == OPT_PICTURE ? (o->picture_set ? "Custom" : "Default")
 	                          : row == OPT_FIXES ? (o->fixes ? o->fixes : "Auto")
 	                          : row == OPT_COVER ? (o->cover == COVER_CUSTOM ? "Custom" : o->cover == COVER_FETCHED ? "Fetched" : "None")
@@ -1114,6 +1127,7 @@ const char *options_row_about(const options_ui *o)
 	switch (o->row) {
 	case OPT_DELETE:
 		return o->delete_off ? "On a USB drive: delete it on a computer" : "Moves the ROM to the trash folder. Its saves stay";
+	case OPT_CHEATS: return "GameShark codes for this game";
 	case OPT_COVER: return "The picture shown for this game in Our ROMs";
 	case OPT_RENAME:
 		return o->delete_off ? "On a USB drive: rename it on a computer" : "Changes the ROM file's name. Its saves stay";
@@ -1124,12 +1138,20 @@ const char *options_row_about(const options_ui *o)
 	}
 }
 
+/* From Our ROMs (with Cheats, Rename and Delete): six in the room of four,
+ * closer than Our Settings' five, so the about line stays above the legend;
+ * the gap of 5 keeps a selected row's frame off the next. From the pause
+ * menu: four, Settings' own. */
 void options_row_rect(const options_ui *o, int row, int r[4])
 {
-	if (options_rows(o) > 4) /* with Rename and Delete: five in the room of four, as Our Settings' own */
-		settings_main_rect(row, r);
-	else
+	if (options_rows(o) > 4) {
+		r[0] = SROW_X;
+		r[1] = 128 + row * 42;
+		r[2] = SROW_W;
+		r[3] = 37;
+	} else {
 		settings_row_rect(row, r);
+	}
 }
 
 int options_hit(const options_ui *o, int x, int y)

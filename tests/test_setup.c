@@ -1262,7 +1262,7 @@ static void options_rows_without_resolution(void)
 	options_ui o;
 	char v[64];
 	options_open(&o, 0, COVER_NONE, 1, 0, 0);
-	CHECK(OPT_PICTURE == 0 && OPT_ROWS == 5 && options_rows(&o) == 5 && !strcmp(options_row_name(OPT_PICTURE), "Picture"));
+	CHECK(OPT_PICTURE == 0 && OPT_ROWS == 6 && options_rows(&o) == 6 && !strcmp(options_row_name(OPT_PICTURE), "Picture"));
 	options_value(&o, OPT_PICTURE, v, sizeof(v));
 	CHECK(!strcmp(v, "Default"));
 	CHECK(o.row == OPT_PICTURE && options_event(&o, PEV_OK, -1) == OACT_PICTURE);
@@ -1279,7 +1279,104 @@ static void options_rows_without_resolution(void)
 	options_row_rect(&o, options_rows(&o), under);
 	CHECK(under[1] >= r[1] + r[3] && under[1] + 24 <= 420);
 	options_open(&o, 0, COVER_NONE, 0, 0, 1); /* from the pause menu: no Rename or Delete */
-	CHECK(options_rows(&o) == 3);
+	CHECK(options_rows(&o) == 4);
+}
+
+/* This Game's Settings > Cheats (2026-12-16, cheats R19-R21): right after Fixes,
+ * from Our ROMs and from the pause menu. */
+static void options_cheats_row_after_fixes(void)
+{
+	static const char *const roms[] = { "Picture", "Fixes", "Cheats", "Cover", "Rename", "Delete" };
+	options_ui o;
+	options_open(&o, 0, COVER_NONE, 1, 0, 0);
+	CHECK(OPT_CHEATS == OPT_FIXES + 1 && options_rows(&o) == 6);
+	for (int row = 0; row < 6; row++)
+		CHECK(!strcmp(options_row_name(row), roms[row]));
+	options_open(&o, 0, COVER_NONE, 0, 0, 1); /* the pause menu: Picture, Fixes, Cheats, Cover */
+	CHECK(options_rows(&o) == 4 && !strcmp(options_row_name(OPT_CHEATS), "Cheats") && !strcmp(options_row_name(3), "Cover"));
+	o.row = OPT_FIXES;
+	options_event(&o, PEV_DOWN, -1);
+	CHECK(o.row == OPT_CHEATS);
+	options_event(&o, PEV_DOWN, -1);
+	options_event(&o, PEV_DOWN, -1);
+	CHECK(o.row == OPT_COVER); /* the last row from the pause menu */
+}
+
+static void options_cheats_value_names_how_many_are_on(void)
+{
+	options_ui o;
+	char v[64];
+	options_open(&o, 0, COVER_NONE, 1, 0, 0); /* no counts given: none */
+	options_value(&o, OPT_CHEATS, v, sizeof(v));
+	CHECK(!strcmp(v, "None for this game"));
+	options_cheats(&o, 7, 2);
+	options_value(&o, OPT_CHEATS, v, sizeof(v));
+	CHECK(!strcmp(v, "2 on"));
+	options_cheats(&o, 7, 0); /* never "0 on" */
+	options_value(&o, OPT_CHEATS, v, sizeof(v));
+	CHECK(!strcmp(v, "Off"));
+	options_cheats(&o, 0, 0);
+	options_value(&o, OPT_CHEATS, v, sizeof(v));
+	CHECK(!strcmp(v, "None for this game"));
+	options_cheats(&o, 1, 1);
+	options_value(&o, OPT_CHEATS, v, sizeof(v));
+	CHECK(!strcmp(v, "1 on"));
+	options_cheats(&o, 3, 2); /* B from Cheats: the caller gives the new counts */
+	options_value(&o, OPT_CHEATS, v, sizeof(v));
+	CHECK(!strcmp(v, "2 on"));
+	options_value(&o, OPT_FIXES, v, sizeof(v)); /* its neighbours keep theirs */
+	CHECK(!strcmp(v, "Auto"));
+	options_value(&o, OPT_COVER, v, sizeof(v));
+	CHECK(!strcmp(v, "None"));
+}
+
+static void options_cheats_row_opens_cheats(void)
+{
+	options_ui o;
+	pause_key keys[6];
+	for (int paused = 0; paused < 2; paused++)
+		for (int listed = 0; listed < 2; listed++) { /* "None for this game" opens it too, not greyed */
+			options_open(&o, 0, COVER_NONE, !paused, !paused, paused); /* on a USB drive too */
+			options_cheats(&o, listed, 0);
+			o.row = OPT_CHEATS;
+			CHECK(!options_row_off(&o, OPT_CHEATS));
+			int n = options_legend(&o, 0, keys, 6);
+			CHECK(n == 4 && !strcmp(keys[3].label, "OK") && !keys[3].dim);
+			CHECK(options_event(&o, PEV_OK, -1) == OACT_CHEATS);
+			const char *about = options_row_about(&o);
+			CHECK(about[0] && strcmp(about, "Settings > Picture for this game alone"));
+		}
+	options_open(&o, 0, COVER_NONE, 1, 0, 0); /* a tap selects it, a tap on it opens it */
+	CHECK(options_event(&o, PEV_TOUCH_DOWN, OPT_CHEATS) == OACT_NONE && options_event(&o, PEV_TOUCH_UP, OPT_CHEATS) == OACT_NONE);
+	CHECK(o.row == OPT_CHEATS);
+	CHECK(options_event(&o, PEV_TOUCH_DOWN, OPT_CHEATS) == OACT_NONE && options_event(&o, PEV_TOUCH_UP, OPT_CHEATS) == OACT_CHEATS);
+	int r[4];
+	options_row_rect(&o, OPT_CHEATS, r);
+	CHECK(options_hit(&o, r[0] + r[2] / 2, r[1] + r[3] / 2) == OPT_CHEATS);
+}
+
+/* Six rows from Our ROMs: each as tall as the next, none overlapping (a
+ * selected row's frame grows 5 px), the about line between the last and the
+ * legend bar (412). */
+static void options_six_rows_fit_above_the_legend(void)
+{
+	options_ui o;
+	int r[4], prev[4], under[4], first[4];
+	options_open(&o, 0, COVER_NONE, 1, 0, 0);
+	options_row_rect(&o, 0, first);
+	CHECK(first[1] >= 120); /* under the game's name */
+	for (int row = 1; row < options_rows(&o); row++) {
+		options_row_rect(&o, row - 1, prev);
+		options_row_rect(&o, row, r);
+		CHECK(r[3] == first[3] && r[0] == first[0] && r[2] == first[2]);
+		CHECK(r[1] >= prev[1] + prev[3] + 5);
+	}
+	options_row_rect(&o, options_rows(&o), under);
+	CHECK(under[1] >= r[1] + r[3] + 5 && under[1] + 4 + 20 <= 412);
+	options_open(&o, 0, COVER_NONE, 0, 0, 1); /* four from the pause menu: Settings' own rows */
+	options_row_rect(&o, 3, r);
+	options_row_rect(&o, 4, under);
+	CHECK(r[3] == 54 && under[1] >= r[1] + r[3] && under[1] + 24 <= 412);
 }
 
 /* This Game's Settings > Picture > Resolution: Default (Settings'), Native, 480p, 720p. */
@@ -1545,6 +1642,10 @@ int main(void)
 	RUN(match_changed_roms_row);
 	RUN(picture_resolution_row);
 	RUN(options_rows_without_resolution);
+	RUN(options_cheats_row_after_fixes);
+	RUN(options_cheats_value_names_how_many_are_on);
+	RUN(options_cheats_row_opens_cheats);
+	RUN(options_six_rows_fit_above_the_legend);
 	RUN(gamepic_resolution_row);
 	RUN(start_on_picks_all_recent_or_favorites);
 	RUN(browser_opens_drives_then_folders_and_uses_one);
