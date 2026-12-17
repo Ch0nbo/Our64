@@ -516,8 +516,7 @@ static int say(char *out, unsigned size, int kind, const char *words)
 	return kind;
 }
 
-/* cheats_ui_line's; with_note 0: the note is skipped (the panel shows it apart). */
-static int line_for(const cheats_ui *c, char *out, unsigned size, int *wrap_at, int with_note)
+int cheats_ui_line(const cheats_ui *c, char *out, unsigned size, int *wrap_at)
 {
 	if (wrap_at)
 		*wrap_at = 0;
@@ -542,8 +541,6 @@ static int line_for(const cheats_ui *c, char *out, unsigned size, int *wrap_at, 
 		return say(out, size, CUL_STAYS, "What it changed stays until the game changes it back, or Reset game");
 	if (c->said == CUL_ADDED)
 		return say(out, size, CUL_ADDED, "Added to your codes");
-	if (with_note && ch && ch->note[0])
-		return say(out, size, CUL_NOTE, ch->note);
 	const int empty = !c->list || c->list->n == 0;
 	if (!empty && c->row != cheats_ui_rows(c) - 1)
 		return CUL_NONE;
@@ -555,11 +552,6 @@ static int line_for(const cheats_ui *c, char *out, unsigned size, int *wrap_at, 
 	return empty ? CUL_EMPTY : CUL_PATH;
 }
 
-int cheats_ui_line(const cheats_ui *c, char *out, unsigned size, int *wrap_at)
-{
-	return line_for(c, out, size, wrap_at, 1);
-}
-
 void cheats_ui_panel(const cheats_ui *c, char *title, unsigned title_size, char *note, unsigned note_size,
                      char *line, unsigned line_size, int *line_kind, int *wrap_at)
 {
@@ -569,7 +561,7 @@ void cheats_ui_panel(const cheats_ui *c, char *title, unsigned title_size, char 
 	if (note && note_size)
 		snprintf(note, note_size, "%s", ch ? ch->note : "");
 	char words[CHEATS_LINE_MAX];
-	const int kind = line_for(c, words, sizeof words, wrap_at, 0);
+	const int kind = cheats_ui_line(c, words, sizeof words, wrap_at);
 	if (line && line_size)
 		snprintf(line, line_size, "%s", words);
 	if (line_kind)
@@ -713,11 +705,6 @@ int cheats_ui_plain_var(const cheat_list *l, int which)
 }
 
 /* ---- the panel's choices' words ---- */
-
-const char *variant_title(const variant_ui *v)
-{
-	return v->list && v->cheat >= 0 && v->cheat < v->list->n ? v->list->c[v->cheat].name : "";
-}
 
 const char *variant_name(const variant_ui *v, int row)
 {
@@ -1356,6 +1343,20 @@ int find_ui_line(const find_ui *f, char *out, unsigned size)
 	return FUL_NONE;
 }
 
+int find_ui_panel(const find_ui *f, char *count, unsigned count_size, char *line, unsigned line_size)
+{
+	if (count && count_size) {
+		count[0] = 0;
+		if (find_page(f) == FS_FIND) /* the Start over confirm's page too */
+			find_ui_count(f, count, count_size);
+	}
+	char words[FIND_LINE_MAX];
+	const int kind = find_ui_line(f, words, sizeof words);
+	if (line && line_size)
+		snprintf(line, line_size, "%s", words);
+	return kind;
+}
+
 void find_ui_ask(const find_ui *f, char *out, unsigned size)
 {
 	if (!size)
@@ -1400,12 +1401,16 @@ int find_ui_legend(const find_ui *f, int type, pause_key *keys, int max)
 {
 	int n = 0;
 	keys_add(keys, &n, max, GLYPH_HOME, "Wii U Menu", 0);
-	if (f->screen == FS_ASK || f->screen == FS_DISCARD)
-		return n + exit_ask_legend(type, keys + n, max - n);
+	if (f->screen == FS_ASK || f->screen == FS_DISCARD) { /* as the Delete confirm's: no D-pad entry (Zach) */
+		pause_key ask[4];
+		const int m = exit_ask_legend(type, ask, 4);
+		for (int i = 0; i < m; i++)
+			if (ask[i].glyph != GLYPH_DPAD)
+				keys_add(keys, &n, max, ask[i].glyph, ask[i].label, ask[i].dim);
+		return n;
+	}
 	const int ok = type == INPUT_WIIMOTE ? GLYPH_2 : GLYPH_A, back = type == INPUT_WIIMOTE ? GLYPH_1 : GLYPH_B;
-	keys_add(keys, &n, max, back, "Back", 0);
-	if (find_ui_rows(f) > 1)
-		keys_add(keys, &n, max, GLYPH_DPAD, "Choose", 0);
+	keys_add(keys, &n, max, back, "Back", 0); /* no D-pad entry on any page (Zach) */
 	/* (A) only where A acts: not on a dimmed row, nor on an empty Matches */
 	const int a = f->screen == FS_FIND ? !find_dimmed(f, f->row) : find_ui_rows(f) > 0;
 	if (a)

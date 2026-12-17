@@ -41,8 +41,8 @@
  * The line (cheats_ui_line), the first that applies:
  * the red SD card line; "Can't read line N of your file"; "Set a GameShark
  * button: ..." or "Takes effect after Reset game"; "What it changed
- * stays ..." or "Added to your codes"; the cheat's note; on the last row the
- * path of the player's file. The red line and the lines an action made
+ * stays ..." or "Added to your codes"; on the last row the path of the
+ * player's file. The note is the panel's own, never the line. The red line and the lines an action made
  * belong to the row they were made on: they go when the selection moves, and
  * at the next A. A saved variant not among the panel's choices (a stale config/
  * entry, or a choice named Off, left out) reads by its name in the list and
@@ -114,7 +114,7 @@ enum { CUA_NONE, CUA_BACK, CUA_HOME, CUA_TOGGLE, CUA_VARIANT, CUA_DELETE, CUA_FI
  * or the ROM file name can't be a line's name. */
 enum { CUF_OK, CUF_CONFIG, CUF_CODES, CUF_FULL };
 /* cheats_ui_line's kinds, in the order they win. */
-enum { CUL_NONE, CUL_RED, CUL_BAD_LINE, CUL_SET_GS, CUL_RESET, CUL_STAYS, CUL_ADDED, CUL_NOTE, CUL_PATH, CUL_EMPTY };
+enum { CUL_NONE, CUL_RED, CUL_BAD_LINE, CUL_SET_GS, CUL_RESET, CUL_STAYS, CUL_ADDED, CUL_PATH, CUL_EMPTY };
 
 typedef struct {
 	const cheat_list *list;  /* the game's cheats */
@@ -197,9 +197,7 @@ void cheats_ui_row(const cheats_ui *c, int row, char *name, unsigned name_size, 
 int  cheats_ui_line(const cheats_ui *c, char *out, unsigned size, int *wrap_at);
 /* The panel's words for the selected row, in every state: title its full
  * name ("Find a new code..."; "" on an empty list), note the cheat's note
- * (its cd line, "" none), line and *line_kind cheats_ui_line's, except that
- * the note, already in the panel, is never the line: the line is then the
- * next that applies (the path on the last row), else "" and CUL_NONE.
+ * (its cd line, "" none), line and *line_kind cheats_ui_line's.
  * wrap_at: as cheats_ui_line's, where the path starts in line (CUL_PATH,
  * CUL_EMPTY), so the panel breaks the line there and never cuts the file name
  * (R35); 0 for the others. Any out may be NULL; CHEATS_NAME_MAX,
@@ -242,7 +240,6 @@ int  cheats_ui_choices(const cheat_list *l, int cheat, int *map, int max);
 int  cheats_ui_plain_var(const cheat_list *l, int cheat);
 
 /* ---- the panel's choices (c->pick) ---- */
-const char *variant_title(const variant_ui *v);          /* the cheat's name as its row reads it */
 const char *variant_name(const variant_ui *v, int row);  /* "Off", "5 Laps" */
 int  variant_ring(const variant_ui *v, int row);         /* 1: the filled ring */
 
@@ -262,7 +259,7 @@ int  variant_ring(const variant_ui *v, int row);         /* 1: the filled ring *
  * - FUA_TYPE: run the Wii U keyboard on find_ui_prefill's text, then
  *   find_ui_typed(f, text) on OK, find_ui_typed(f, NULL) on Cancel or B. It
  *   returns the next action: FUA_TYPE again when the text was refused (the
- *   line under the list says why, "Small numbers: 0-255" or "Can't use that
+ *   panel's line says why, "Small numbers: 0-255" or "Can't use that
  *   name": open the keyboard again on the text typed, R11), FUA_START,
  *   FUA_STEP or FUA_SET, or FUA_NONE (closed: Cancel, an empty text, or Make a
  *   code's Value or Name set on the page).
@@ -296,12 +293,14 @@ int  variant_ring(const variant_ui *v, int row);         /* 1: the filled ring *
  * Size. The Start over question names the count, except at 0 and while
  * every place matches ("Start over?").
  *
- * Words: the count under the headline (find_ui_count): "2,314 matches",
- * "1 match" (cheats_ui_matches, the number Cheats shows too, R61); "Every
- * place matches: change the value in the game, then come back" while
+ * Layout B, as Cheats: the rows at the left, the panel at the right
+ * (find_ui_panel) holding, top to bottom, Find a code's count and its line.
+ * Words: the count (find_ui_count): "2,314 matches", "1 match"
+ * (cheats_ui_matches, the number Cheats shows too, R61); "Every place
+ * matches: change the value in the game, then come back" while
  * find_search.every (R64); at 0 the hint by csearch_hint (R65). One line
- * under the list (find_ui_line); like the Cheats page's, a line belongs to
- * the selected row and goes when the selection moves or at the next A.
+ * (find_ui_line); like the Cheats page's, a line belongs to the selected row
+ * and goes when the selection moves or at the next A.
  *
  * Number entry (find_ui_number): digits only, spaces at either end ignored,
  * leading zeros fine; no sign, no space inside, nothing but 0-9. A number
@@ -310,8 +309,8 @@ int  variant_ring(const variant_ui *v, int row);         /* 1: the filled ring *
  * (FIND_SMALL_LINE, FIND_LARGE_LINE). An empty text changes nothing (R12).
  *
  * Matches: a match's two items Set it now and Make a code are a two-row
- * list in the list's place (FS_ITEMS, opening on Set it now), the line under
- * it naming the match ("80123456: 12 (was 13)"); B closes it with the same
+ * list in the list's place (FS_ITEMS, opening on Set it now), the panel's
+ * line naming the match ("80123456: 12 (was 13)"); B closes it with the same
  * match selected (R72). Addresses read as 8 hex digits in KSEG0
  * (0x80000000 | addr, as GameShark codes write them).
  *
@@ -323,10 +322,11 @@ int  variant_ring(const variant_ui *v, int row);         /* 1: the filled ring *
  * that name" (a spec addition). B asks "Discard changes?" only when Value,
  * Name or Runs differs from what the page opened with (R83).
  *
- * Lists scroll CHEATS_SHOWN rows in view (cheats_ui_row_rect's places:
- * Find a code's count sits where Cheats' warning line does) and wrap, as
- * Cheats'. The two confirms (Start over, Discard changes) are the Delete
- * confirm's: pause.h's keys, places and legend, Cancel focused, a tap
+ * Lists scroll CHEATS_SHOWN rows in view (cheats_ui_row_rect's places; Find
+ * a code's 9 rows by 2) and wrap, as Cheats'. The legend has no D-pad entry:
+ * Wii U Menu, Back, and OK where A acts. The two confirms (Start over,
+ * Discard changes) are the Delete confirm's: pause.h's keys and places,
+ * exit_ask_legend's legend without its D-pad entry, Cancel focused, a tap
  * selects a button and a tap on the selected one acts (R4, R10). */
 #define FIND_MATCHES_MAX 50     /* Show matches opens at 1 to 50 (R62) */
 #define FIND_COUNT_MAX 80       /* find_ui_count's out: the R64 line is 66 bytes */
@@ -457,9 +457,14 @@ int  find_ui_rows(const find_ui *f);                    /* the list's rows on th
 int  find_ui_row(const find_ui *f, int row, char *name, unsigned name_size, char *value, unsigned value_size);
 /* Matches' row i: "12 (was 13)" and its address "80123456" (FIND_TEXT_MAX each). */
 void find_ui_match(const find_ui *f, int i, char *text, unsigned text_size, char *addr, unsigned addr_size);
-/* The count under Find a code's headline; 0 (out "") before a search. */
+/* Find a code's count, the panel's first words; 0 (out "") before a search. */
 int  find_ui_count(const find_ui *f, char *out, unsigned size);
 int  find_ui_line(const find_ui *f, char *out, unsigned size);   /* FUL_ */
+/* The panel's words, top to bottom: count, Find a code's count (find_ui_count's:
+ * the count, the every line or the no-match hint; "" before a search and on
+ * Matches and Make a code), then line, find_ui_line's; returns its FUL_. Outs
+ * may be NULL; FIND_COUNT_MAX and FIND_LINE_MAX bytes hold them whole. */
+int  find_ui_panel(const find_ui *f, char *count, unsigned count_size, char *line, unsigned line_size);
 /* A confirm's question and its right button ("Start over", "Discard"). */
 void find_ui_ask(const find_ui *f, char *out, unsigned size);
 const char *find_ui_ask_button(const find_ui *f);

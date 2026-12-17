@@ -2714,56 +2714,6 @@ void cheats_header(const char * headline, const char * game, const char * warnin
 	text(UI_W - 40, 36 + (20 - px) / 2, t.c_str(), px, rgb(T.screen.muted), GUI_TEXT_JUSTIFY_RIGHT);
 }
 
-// The one line under Find a code's pages' list (Cheats has its panel's
-// line instead): muted, or a failure in red on its badge. wrap_at: where a
-// path starts, put on a second line when the whole is too long, the file
-// name never cut (R35).
-void cheats_line(const char * s, bool red, int wrap_at)
-{
-	if (s == nullptr || !*s)
-		return;
-	int under[4];
-	cheats_ui_row_rect(CHEATS_SHOWN, under);
-	const int room = int(UI_W) - 80;
-	if (wrap_at > 0 && text_width(s, 19) > room) {
-		std::string lead(s, size_t(wrap_at));
-		while (!lead.empty() && lead.back() == ' ')
-			lead.pop_back();
-		const char * path = s + wrap_at;
-		const char * slash = strrchr(path, '/');
-		if (text_width(path, 13) > room && slash != nullptr) { // the path alone too long: its folder with the lead, the file name whole under it
-			lead.assign(s, size_t(slash + 1 - s));
-			path = slash + 1;
-		}
-		const int px = std::min(fit(lead.c_str(), 16, 13, room), fit(path, 16, 13, room)); // both lines at one size
-		text(40, under[1] + 4, lead.c_str(), px, rgb(T.screen.muted));
-		text(40, under[1] + 4 + 17, path, px, rgb(T.screen.muted));
-		return;
-	}
-	const int px = fit(s, 19, 14, room);
-	const float y = under[1] + 14;
-	if (red) {
-		box(32, y - 4, text_width(s, px) + 16, px + 9, rgb(T.fail.fill), 6);
-		text(40, y, s, px, rgb(T.fail.ink));
-	} else {
-		text(40, y, s, px, rgb(T.screen.muted));
-	}
-}
-
-// Arrows in the margin while rows are out of view, as the folder finder's.
-void cheats_arrows(int top, int count)
-{
-	int r[4];
-	if (top > 0) {
-		cheats_ui_row_rect(0, r);
-		text(UI_W - 20, r[1] + 18, "▲", 18, rgb(T.screen.muted), GUI_TEXT_JUSTIFY_CENTER);
-	}
-	if (top + CHEATS_SHOWN < count) {
-		cheats_ui_row_rect(CHEATS_SHOWN - 1, r);
-		text(UI_W - 20, r[1] + 18, "▼", 18, rgb(T.screen.muted), GUI_TEXT_JUSTIFY_CENTER);
-	}
-}
-
 // A confirm over the page (Delete, Start over, Discard changes): pause's
 // two-button question, Cancel and the action on the right.
 void cheats_confirm(const char * q, int focus, const char * action)
@@ -2857,6 +2807,25 @@ void cheats_scrollbar(const int r[4], int top, int shown, int count)
 	const float h = std::max(20.0f, float(r[3]) * shown / count);
 	const float y = r[1] + (r[3] - h) * top / float(count - shown);
 	box(r[0], y, r[2], h, rgb(T.bar.muted), r[2] / 2.0f);
+}
+
+// The panel's line, lines from y, step apart: muted, or a failure on its
+// badge (the theme's failure color, or its warning badge where that is the
+// panel's own, Comrade's dark red). Returns the y under them.
+static float panel_lines(float x, float y, const std::vector<std::string> & ll, int px, int step, bool red)
+{
+	const our_surface & badge = same(rgb(T.fail.fill), T.bar.fill) ? T.warn : T.fail;
+	if (red) {
+		int lw = 0;
+		for (const std::string & l : ll)
+			lw = std::max(lw, text_width(l.c_str(), px));
+		box(x - 8, y - 4, lw + 16, int(ll.size()) * step + 6, rgb(badge.fill), 6);
+	}
+	for (const std::string & l : ll) {
+		text(x, y, l.c_str(), px, red ? rgb(badge.ink) : rgb(T.bar.muted));
+		y += step;
+	}
+	return y;
 }
 
 // The panel at the right: the selected row's full name (19 px bold, up to 3
@@ -2955,20 +2924,7 @@ void cheats_panel(const cheats_ui & c)
 	if (!ll.empty()) {
 		if (tn || *note)
 			y += gap;
-		const bool red = kind == CUL_RED;
-		// a failure on its badge: the theme's failure color, or its warning
-		// badge where that is the panel's own (Comrade's dark red)
-		const our_surface & badge = same(rgb(T.fail.fill), T.bar.fill) ? T.warn : T.fail;
-		if (red) {
-			int lw = 0;
-			for (const std::string & l : ll)
-				lw = std::max(lw, text_width(l.c_str(), lpx));
-			box(x - 8, y - 4, lw + 16, int(ll.size()) * lstep + 6, rgb(badge.fill), 6);
-		}
-		for (const std::string & l : ll) {
-			text(x, y, l.c_str(), lpx, red ? rgb(badge.ink) : rgb(T.bar.muted));
-			y += lstep;
-		}
+		y = panel_lines(x, y, ll, lpx, lstep, kind == CUL_RED);
 	}
 	// the choices
 	const variant_ui & v = c.pick;
@@ -3039,37 +2995,69 @@ void draw_cheats_list(const cheats_view & cv)
 	draw_keys(keys, cheats_ui_legend(&c, cv.glyphs, keys, 6), nullptr);
 }
 
-// Find a code (its count under the headline, blinking once after a step,
-// R60), Matches (each place's value, its address small at the right) and
-// Make a code; a match's two items in the list's place.
+// Find a code's pages' panel: the count (19 px bold, as the Cheats panel's
+// title: the count, the every line or the no-match hint; dimmed while it
+// blinks, R60), then the row's line (15 px, red on its badge for FUL_RED).
+// No title: nothing but what sat under the headline and under the list.
+void find_panel(const find_ui & f, bool count_dim)
+{
+	int pr[4];
+	cheats_ui_panel_rect(pr);
+	box(pr[0], pr[1], pr[2], pr[3], rgb(T.bar.fill), 10);
+	char count[FIND_COUNT_MAX], line[FIND_LINE_MAX];
+	const int kind = find_ui_panel(&f, count, sizeof(count), line, sizeof(line));
+	const int x = pr[0] + 16, w = pr[2] - 32, step = 23, gap = 8, lpx = 15, lstep = 20;
+	float y = pr[1] + 14;
+	if (*count) {
+		std::string cl[4];
+		if (fontSystem != nullptr) // wrapped as the bold glyphs measure
+			fontSystem->setBold(true);
+		const int n = wrap_cut(count, 19, w, cl, 4);
+		for (int i = 0; i < n; i++, y += step)
+			text(x, y, cl[i].c_str(), 19, count_dim ? rgb(theme_off(&T.bar)) : rgb(T.bar.ink));
+		if (fontSystem != nullptr)
+			fontSystem->setBold(false);
+	}
+	if (*line) {
+		std::string lines[6];
+		const int n = wrap(line, lpx, w, lines, 6, true);
+		if (*count)
+			y += gap;
+		panel_lines(x, y, std::vector<std::string>(lines, lines + n), lpx, lstep, kind == FUL_RED);
+	}
+}
+
+// Find a code, Matches (each place's value, its address smaller at the right)
+// and Make a code in the Cheats page's frame: the rows at the left, the
+// selected one drawn last, a scroll bar past 7 rows, the panel at the right;
+// a match's two items in the list's place.
 void draw_find(const cheats_view & cv)
 {
 	const find_ui & f = cv.find;
 	cheats_header(find_ui_headline(&f), cv.game);
 	const bool ask = f.screen == FS_ASK || f.screen == FS_DISCARD;
 	const int page = f.screen == FS_ASK ? FS_FIND : f.screen == FS_DISCARD ? FS_MAKE : f.screen;
-	char count[FIND_COUNT_MAX];
-	if (page == FS_FIND && find_ui_count(&f, count, sizeof(count)))
-		text(header_x(), 89, count, fit(count, 20, 15, int(UI_W - 40 - header_x())), // the warning's place on Cheats
-		     cv.count_dim ? rgb(theme_off(&T.screen)) : rgb(T.screen.ink));
 	const int top = page == FS_FIND ? f.top : page == FS_MATCHES ? f.mtop : 0;
 	const int sel_row = page == FS_FIND ? f.row : page == FS_MATCHES ? f.mrow : page == FS_ITEMS ? f.irow : f.krow;
 	const int rows = find_ui_rows(&f);
-	for (int i = 0; i < CHEATS_SHOWN && top + i < rows; i++) {
-		const int row = top + i;
-		int r[4];
-		cheats_ui_row_rect(i, r);
-		char name[CHEATS_NAME_MAX], value[FIND_VALUE_MAX];
-		const bool dim = find_ui_row(&f, row, name, sizeof(name), value, sizeof(value)) != 0;
-		const bool sel = sel_row == row;
-		cheats_row(r, sel, dim, name, nullptr, value, page == FS_MATCHES ? 20 : 22);
-		if (sel && dim && refused_flash(FLASH_FIND, f.refused))
-			flash_edge(r[0], r[1], r[2], r[3], 5, 10);
-	}
-	cheats_arrows(top, rows);
-	char line[FIND_LINE_MAX];
-	const int kind = find_ui_line(&f, line, sizeof(line));
-	cheats_line(line, kind == FUL_RED, 0);
+	for (int pass = 0; pass < 2; pass++) // the selected row last, its frame over its neighbours
+		for (int i = 0; i < CHEATS_SHOWN && top + i < rows; i++) {
+			const int row = top + i;
+			const bool sel = sel_row == row;
+			if (sel != (pass == 1))
+				continue;
+			int r[4];
+			cheats_ui_row_rect(i, r);
+			char name[CHEATS_NAME_MAX], value[FIND_VALUE_MAX];
+			const bool dim = find_ui_row(&f, row, name, sizeof(name), value, sizeof(value)) != 0;
+			cheats_row(r, sel, dim, name, nullptr, value, page == FS_MATCHES ? 16 : 20);
+			if (sel && dim && refused_flash(FLASH_FIND, f.refused))
+				flash_edge(r[0], r[1], r[2], r[3], 5, 10);
+		}
+	int sb[4];
+	cheats_ui_scrollbar_rect(sb);
+	cheats_scrollbar(sb, top, CHEATS_SHOWN, rows);
+	find_panel(f, cv.count_dim);
 	if (ask) {
 		char q[FIND_ASK_MAX];
 		find_ui_ask(&f, q, sizeof(q));

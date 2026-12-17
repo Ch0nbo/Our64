@@ -846,7 +846,7 @@ void shots_cheats()
 		first.can_undo = 0;
 		find_ui_status(&cv.find, &first);
 		cv.find.row = FR_UNDO;
-		cv.find.top = FR_UNDO - 1;
+		cv.find.top = FR_DURING - CHEATS_SHOWN; // scrolled as far as it goes, Undo in view
 		shot("find-undo-dimmed", v);
 		find_ui_status(&cv.find, &fs);
 	}
