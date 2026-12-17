@@ -1380,6 +1380,23 @@ void shots_setup()
 		shot("options-picture-resolution-ask", v);
 		v.exit_ask = 0;
 		v.ask_title[0] = 0;
+		{ // a game with a widescreen cheat: Shape's 4th column, "16:9 widescreen cheat", in use
+			char game[sizeof(sv.game)];
+			snprintf(game, sizeof(game), "%s", sv.game);
+			snprintf(sv.game, sizeof(sv.game), "Mario Kart 64");
+			gamepic_open(&sv.gamepic, -1, GAMEOPT_SHAPE_CHEAT, -1, -1, GAMEOPT_DEFAULT, 1, 1);
+			sv.gamepic.row = PIC_SHAPE;
+			shot("game-picture-wide-cheat", v);
+			// a version without restore codes, Shape put back to Default in a running
+			// game: the line Task 9's GPACT_SET writes in place of the title
+			snprintf(sv.game, sizeof(sv.game), "Star Fox 64");
+			gamepic_open(&sv.gamepic, -1, -1, -1, -1, GAMEOPT_DEFAULT, 1, 1);
+			sv.gamepic.row = PIC_SHAPE;
+			snprintf(sv.line, sizeof(sv.line), "Takes effect after Reset game");
+			shot("game-picture-wide-cheat-reset", v);
+			sv.line[0] = 0;
+			snprintf(sv.game, sizeof(sv.game), "%s", game);
+		}
 		{ // the cover picker: folders, then PNG files, the selected one's picture at the right
 			static uint8_t pic[64 * 90 * 4];
 			for (unsigned k = 0; k < sizeof(pic); k += 4) { pic[k] = 200; pic[k + 1] = 60; pic[k + 2] = 40; pic[k + 3] = 255; }
