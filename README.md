@@ -103,6 +103,7 @@ Files Our64 writes, all under `sd:/wiiu/our64`:
 | `saves/`         | in-game saves (cartridge saves, Controller Paks) |
 | `states/`        | save states and the autosave                     |
 | `config/`        | settings and button mappings                     |
+| `cheats/`        | your own cheat codes, one file per game          |
 | `art/`           | covers (Fetch covers); `art/custom/` your own    |
 | `trash/`         | ROMs deleted in This Game's Settings             |
 | `player-log.txt` | which games ran and how, errors, crashes         |
@@ -152,12 +153,43 @@ This Game's Settings.
   changes a retail game. None uses the ROM's own header alone, for a hack Auto gets wrong. Or pick the game
   here and the hack gets its fixes. The list holds the games most hacks are made from and the games whose
   fixes no other game has. A change in a running game restarts it.
+- **Cheats:** this game's GameShark codes, as in the pause menu (see [Cheats](#cheats)). From Our ROMs it has no
+  Find a new code..., which needs the game running.
 - **Cover:** the fetched cover (fetched now for this game when the card has none), or a PNG image you choose from the SD card. A PNG named like the ROM file in
   `sd:/wiiu/our64/art/custom/` (`My Game.z64` or `My Game.zip` takes `My Game.png`) works too.
-- **Rename:** changes the ROM file's name. Its favorite star, options and cover go with it.
-- **Delete:** moves the ROM to `sd:/wiiu/our64/trash/`. Its saves and save states stay.
+- **Rename:** changes the ROM file's name. Its favorite star, options, cover, codes file and cheats' On/Off go
+  with it.
+- **Delete:** moves the ROM to `sd:/wiiu/our64/trash/`. Its saves, save states and codes file stay.
 
 Rename and Delete need the game closed and its ROM on the SD card.
+
+## Cheats
+
+Pause the game and choose Cheats, or open This Game's Settings > Cheats. A cheat stays On for its game until you
+turn it off.
+
+- **Bundled cheats:** mupen64plus's cheat list, found by the ROM's header.
+- **Your codes:** a text file in `sd:/wiiu/our64/cheats/`, the ROM file's name with `.txt` added
+  (`My Game.z64` takes `My Game.z64.txt`). The Cheats page names it under its last row. Each cheat is a name
+  line, then its code lines: 8 hex digits, a space, 4 hex digits. Lines starting with `//` or `#` are skipped. A cheat with a line Our64 can't read can't be turned on, and the Cheats page names that line.
+- **GameShark button:** codes starting with 88 or 89 run only while it is held. Set it in Settings > Controllers >
+  Edit buttons, the GameShark button row; any controller's works.
+- **Find a new code...:** the GameShark Pro's Code Generator, at the end of the list in a paused game. Choose the
+  Size and Start (I know the value, or I don't), then after each change in the game say what happened (It went up,
+  It went down, It stayed the same...) until Show matches lists it; Make a code adds it to your codes file.
+
+`Legend of Zelda, The - Ocarina of Time (USA).z64.txt`:
+
+```
+// Ocarina of Time (USA) 1.0
+Max heart containers
+8111A5FE 0140
+Infinite magic
+D011A609 0008
+8011A60A 0001
+8011A60C 0001
+8011A603 0060
+```
 
 ## Reporting a problem
 
