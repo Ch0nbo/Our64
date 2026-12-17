@@ -605,12 +605,12 @@ static int find_dimmed(const find_ui *f, int row)
  * when no list is left to show. */
 static void find_to_matches(find_ui *f)
 {
+	f->typing = FT_NONE; /* a keyboard open for the old screen sets nothing on the new one */
 	if (f->nmatch) {
 		find_screen(f, FS_MATCHES);
 		return;
 	}
 	find_screen(f, FS_FIND);
-	f->typing = FT_NONE;
 	f->row = FR_SHOW;
 	scroll(f->row, find_rows_of(f, FS_FIND), &f->top);
 }

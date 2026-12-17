@@ -262,7 +262,7 @@ int  variant_ring(const variant_ui *v, int row);         /* 1: the filled ring *
 #define FIND_COUNT_MAX 80       /* find_ui_count's out: the R64 line is 66 bytes */
 #define FIND_LINE_MAX 112       /* find_ui_line's out: the OUR-0207 line is 66 bytes */
 #define FIND_ASK_MAX 64         /* "Start over? The 4,294,967,295 matches are dropped" */
-#define FIND_NUMBER_MAX 12      /* a number's prefill ("65535"); a Name's needs CHEATS_NAME_MAX */
+#define FIND_NUMBER_MAX 12      /* a number as text ("65535"); find_ui_prefill's out is CHEATS_NAME_MAX */
 #define FIND_TEXT_MAX 24        /* a match's row text, "65535 (was 65535)", and its address, "80123456" */
 #define FIND_VALUE_MAX CHEATS_NAME_MAX /* a row's value: Make a code's Name, up to 95 bytes */
 #define FIND_SMALL_LINE "Small numbers: 0-255"
@@ -365,8 +365,8 @@ int  find_ui_event(find_ui *f, int event, int target);
 int  find_ui_typed(find_ui *f, const char *text);
 /* The text the keyboard opens with: "" to start or for It is now..., the
  * match's value now for Set it now (R73), Make a code's Value or Name; after
- * a refusal, the text refused (R11). out: CHEATS_NAME_MAX bytes hold any
- * (a Name); FIND_NUMBER_MAX only a number. */
+ * a refusal, the text refused (R11), which can be long or not a number.
+ * out: always CHEATS_NAME_MAX bytes. */
 void find_ui_prefill(const find_ui *f, char *out, unsigned size);
 /* Each drawn frame: 1 while the count is drawn blinked (dimmed), counting down. */
 int  find_ui_blink(find_ui *f);

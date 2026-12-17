@@ -979,7 +979,7 @@ static void find_before_a_search_has_size_and_two_starts(void)
 
 static void find_start_known_asks_a_number_then_starts(void)
 {
-	char pre[FIND_NUMBER_MAX] = "x";
+	char pre[CHEATS_NAME_MAX] = "x";
 	fopen_before(1);
 	fselect(FR_KNOWN);
 	CHECK(fev(PEV_OK) == FUA_TYPE && g_fu.typing == FT_START);
@@ -1327,7 +1327,7 @@ static void a_on_a_match_offers_set_it_now_and_make_a_code(void)
 
 static void set_it_now_writes_and_says_resume(void)
 {
-	char pre[FIND_NUMBER_MAX], text[FIND_TEXT_MAX], out[FIND_LINE_MAX];
+	char pre[CHEATS_NAME_MAX], text[FIND_TEXT_MAX], out[FIND_LINE_MAX];
 	fmatches();
 	fev(PEV_DOWN);
 	fev(PEV_OK);
@@ -1374,6 +1374,13 @@ static void a_status_keeps_the_match_by_address(void)
 	g_fm[0] = (find_match){ 0x100000u, 1, 1 }; /* it went: items closed, Matches */
 	find_ui_status(&g_fu, &g_fs);
 	CHECK(g_fu.screen == FS_MATCHES && g_fu.mrow == 0);
+	/* a status while Set it now's keyboard is open, its place gone: the keyboard's text sets nothing */
+	fev(PEV_OK);
+	CHECK(g_fu.screen == FS_ITEMS && fev(PEV_OK) == FUA_TYPE && g_fu.typing == FT_SET);
+	g_fm[0] = (find_match){ 0x300000u, 1, 1 };
+	find_ui_status(&g_fu, &g_fs);
+	CHECK(g_fu.screen == FS_MATCHES && g_fu.typing == FT_NONE);
+	CHECK(find_ui_typed(&g_fu, "5") == FUA_NONE && g_fu.act_kind == FUA_NONE);
 }
 
 /* B from Make a code with no matches left: Find a code on Show matches. */
