@@ -1,6 +1,6 @@
 # Built 2026-12-16; reworked 2026-12-17 after the first console test (layout B, the
 # panel in place of the variant picker, the widescreen cheat linked to This Game's
-# Settings > Picture > Shape: docs/plans/2026-12-16-cheats-rework-design.md). The cheats,
+# Settings > Picture > Shape). The cheats,
 # variant, find-code, matches and make-code screens and game-picture are written as built
 # (shots: results/shots/cheats*, find*, matches*, make-code*, game-picture-wide-cheat*);
 # the other screens are the spec as written before the build, with Zach's rulings since
@@ -156,7 +156,7 @@ screens:
         - what: "The panel's line for the selected row (the note is the panel's own, never the line): a game-start code turned on mid-game, or from Our ROMs for a game that will resume from its autosave, \"Takes effect after Reset game\"; a button code when no connected controller has a GameShark button in the mapping in use \"Set a GameShark button: Settings > Controllers > Edit buttons\"; a cheat just turned off mid-game \"What it changed stays until the game changes it back, or Reset game\" (the widescreen cheat: no line when its entry has restore values, which put the game's own back; \"Takes effect after Reset game\" when it has none, mid-game or from Our ROMs for a game that will resume); a player's code with a bad line \"Can't read line 3 of your file\" (such a code can't be turned on: A does nothing, Zach's ruling 2026-12-16, cheats D5); on the last row of the list from either place (Find a new code... in a game, the last cheat from Our ROMs), \"Your codes: sd:/wiiu/our64/cheats/<file>.txt\", broken where the path starts, the folder then the file name on lines of their own, never cutting the file name (Zach's ruling 2026-12-16, cheats D3, D4). When several apply, the first of: the red SD card line; Can't read line; Set a GameShark button or Takes effect after Reset game; What it changed stays or Added to your codes; the path"
           why: "Only what the player needs to act, for the row they are on"
           story: 6
-        - what: "Legend: Wii U Menu, (B) Back, (A) Turn on / Turn off / OK, (Y) Delete on a player's code; no D-pad entry (Zach, 2026-12-16)"
+        - what: "Legend: Wii U Menu, (B) Back, (Y) Delete on a player's code, (A) Turn on / Turn off / OK; no D-pad entry (Zach, 2026-12-16)"
           why: "Every button that acts is named; Y only where it can act"
           story: 1
       actions:
@@ -444,4 +444,4 @@ screens:
           why: "Picking any other Shape turns the cheat off (Zach, 2026-12-16)"
           story: 6
       states:
-        - "game-options.txt can't be written: nothing changes, the Shape and the cheat stay as they were, and the line is red with OUR-0203"
+        - "game-options.txt can't be written: nothing changes, the Shape and the cheat stay as they were, and the line in the title's place reads \"Couldn't save to the SD card: check its lock switch or free space. OUR-0203\" in the title's muted colour, as every This Game's Settings write that fails (not red)"
