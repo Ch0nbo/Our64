@@ -27,11 +27,13 @@ It holds "Widescreen 16:9" for 54 ROM versions: every 16:9 entry ("Widescreen", 
 Widescreen" or "Widescreen (16:9)"; the 21:9 and ultra-wide ones left out) of Project64's
 enhancement files, `Config/Enhancements/*.enh` of Project64 develop 0cb25d1130
 (https://github.com/project64/project64), GPL-2.0. Each is one game block: the file's key and
-name, the codes as they are, a `ws` line (`rs` lines to come), and a note saying it is also in This Game's Settings >
-Picture > Shape, plus the problem Project64's file notes for the entry, if any. The files name one
-author, Darkludx, for four Ocarina of Time versions; the file's header lists the credits.
+name, the codes as they are, a `ws` line (`rs` lines to come), and a note saying it is also in
+This Game's Settings > Picture > Shape, plus the problem Project64's file notes for the entry, if
+any. The files name one author, Darkludx, for four Ocarina of Time versions; the file's header
+lists the credits.
 
 To renew it: copy `Config/Enhancements` from a newer Project64, take its 16:9 entries the same
-way, and change the commit above and in the header and README's License.
+way, change the commit above and in the header and README's License, and update the table of keys
+and code counts in `tests/test_cheats.c` (`pj64[]`) and its count of 54.
 
 The file's header names the source and whether each entry is confirmed on a Wii U.

@@ -673,14 +673,14 @@ gn Star Fox 64 (U) (V1.1)
 crc DDD93C85-DAE381E8-C:45
 gn Star Soldier - Vanishing Earth (U)
  cn Widescreen 16:9
-  cd Draws the game wider, in 16:9. Also in This Game's Settings > Picture > Shape. Some things near the screen's edges don't clear.
+  cd Draws the game wider, in 16:9. Also in This Game's Settings > Picture > Shape. Old images stay near the screen's edges.
   ws
   810754EC 3FE3
 
 crc 66A24BEC-2EADD94F-C:45
 gn Star Wars - Rogue Squadron (U) (V1.0)
  cn Widescreen 16:9
-  cd Draws the game wider, in 16:9. Also in This Game's Settings > Picture > Shape. Part of the screen stays 4:3; things far away appear later.
+  cd Draws the game wider, in 16:9. Also in This Game's Settings > Picture > Shape. Some of the on-screen display looks stretched; things far away appear later.
   ws
   810007DC 3FE3
   D10C1E6A 0D60
