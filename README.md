@@ -165,9 +165,9 @@ Rename and Delete need the game closed and its ROM on the SD card.
 
 ## Cheats
 
-Pause the game and choose Cheats, or open This Game's Settings > Cheats. A on a cheat switches it On or Off; on a
-cheat with choices, A opens them. A cheat stays On for its game until you turn it off. As the Cheats page warns,
-cheats can crash the game or spoil its saves.
+Pause the game and choose Cheats, or open This Game's Settings > Cheats. Press A on a cheat to switch it On or Off;
+on a cheat with choices, A opens them. A cheat stays On for its game until you turn it off. As the Cheats page
+warns, cheats can crash the game or spoil its saves.
 
 - **Bundled cheats:** mupen64plus's cheat list, found by the ROM's header.
 - **Your codes:** a text file in `sd:/wiiu/our64/cheats/`, the ROM file's name with `.txt` added
@@ -197,10 +197,11 @@ cheats can crash the game or spoil its saves.
   it. It is the last row of the Cheats list in a paused game.
   1. Size: Small numbers (0-255) or Large numbers (0-65535).
   2. Start: I know the value (type the number the game shows), or Start: I don't know the value.
-  3. Play until the number changes, pause, and open Find a new code... again. Say what happened: It is now... (type
-     the new number), It went up, It went down, It changed or It stayed the same.
+  3. Choose Resume, play until the number changes, pause, and open Find a new code... again. Say what happened:
+     It is now... (type the new number), It went up, It went down, It changed or It stayed the same.
   4. Repeat until Show matches lists the places (50 or fewer).
-  5. Choose one. Set it now changes it once, to test. Make a code, then Save code, adds it to your codes file.
+  5. Choose one. Set it now changes it once, to test. Make a code: set its Value and Name, then Save code: the code
+     goes into your codes file and is switched On.
 
 ## Reporting a problem
 
