@@ -6,8 +6,15 @@
  * (cheatstate.h), read once, at the first call that needs it.
  *
  * main.c: cheats_wiiu_game_start at game start, cheats_wiiu_vi each VI after
- * the controllers are read, cheats_wiiu_boot before the first instruction of
- * a fresh start and after Reset game. setup_renamed: cheats_wiiu_renamed.
+ * the controllers are read, cheats_wiiu_started before go() at a start and
+ * after Reset game or a load. setup_renamed: cheats_wiiu_renamed.
+ *
+ * When codes run, as mupen64plus's gs_apply_cheats (main.c, its list was made
+ * for it): after a fresh start or Reset game, boot codes (F0/F1) once at the
+ * first VI, when the game's boot code has copied the game into RDRAM, then
+ * no codes until CHEATS_WIIU_DELAY VIs have passed (the 61st VI runs the
+ * first); after a resume from the autosave or a state load, no boot codes and
+ * every code from the first VI.
  *
  * The Cheats page (Task 13) reads cheats_wiiu_list and cheats_wiiu_state and
  * changes them only through the functions below; each writes its file at
@@ -21,17 +28,21 @@
 extern "C" {
 #endif
 
+#define CHEATS_WIIU_DELAY 60 /* mupen64plus's g_gs_vi_counter limit */
+
 /* The running game (ROM_HEADER, player_rom_file): loads its cheats and logs
- * "CHEATS: N listed, M on". */
-void cheats_wiiu_game_start(void);
+ * "CHEATS: N listed, M on". run 0 (the sweep): no code ever runs this game,
+ * and the GameShark button shows no notice. */
+void cheats_wiiu_game_start(int run);
+/* Before go(): fresh 1 after a fresh start or Reset game, 0 after a resume
+ * from the autosave or a state load (see above). */
+void cheats_wiiu_started(int fresh);
 /* Any game's (This Game's Settings from Our ROMs): the list for file and its
  * header's CRCs and country. Replaces what is held. The count listed. */
 int  cheats_wiiu_load(const char *file, uint32_t crc1, uint32_t crc2, unsigned char country);
-/* Each VI: the GameShark button's notice, then the codes that are on (none:
+/* Each VI: the GameShark button's notice, then the codes due (none on:
  * nothing runs). A changed byte's compiled code is thrown away. */
 void cheats_wiiu_vi(void);
-/* Codes at boot (F0/F1), once; nothing compiled yet, so nothing to throw away. */
-void cheats_wiiu_boot(void);
 
 const cheat_list  *cheats_wiiu_list(void);   /* never NULL; n 0 before a load */
 const cheat_state *cheats_wiiu_state(void);  /* s[i] for list->c[i]; NULL when n is 0 */

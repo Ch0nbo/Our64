@@ -33,6 +33,8 @@ static unsigned char g_country;
 static char g_dir[300], g_path[600];               /* <root>/cheats/, its file */
 static int g_any_on, g_button_on;                  /* a cheat is on; a button cheat is on */
 static int g_gs_last;                              /* the GameShark button was held at the last VI */
+static int g_run;                                  /* codes run this game (not in the sweep) */
+static int g_vis;                                  /* VIs since a fresh start, up to CHEATS_WIIU_DELAY */
 static int g_state_read;                           /* config/cheats.txt read */
 
 /* ---- files ---- */
@@ -191,11 +193,18 @@ int cheats_wiiu_load(const char *file, uint32_t crc1, uint32_t crc2, unsigned ch
 	return load();
 }
 
-void cheats_wiiu_game_start(void)
+void cheats_wiiu_game_start(int run)
 {
 	cheats_wiiu_load(player_rom_file(), ROM_HEADER.CRC1, ROM_HEADER.CRC2, ROM_HEADER.Country_code);
 	g_gs_last = 0;
-	report_line("CHEATS: %d listed, %d on", g_list.n, count_on());
+	g_run = run;
+	g_vis = CHEATS_WIIU_DELAY;
+	report_line("CHEATS: %d listed, %d on%s", g_list.n, count_on(), run ? "" : " (the sweep: none run)");
+}
+
+void cheats_wiiu_started(int fresh)
+{
+	g_vis = fresh ? 0 : CHEATS_WIIU_DELAY;
 }
 
 const cheat_list *cheats_wiiu_list(void) { return &g_list; }
@@ -229,24 +238,23 @@ static void changed(uint32_t phys, void *ctx)
 
 void cheats_wiiu_vi(void)
 {
+	if (!g_run)
+		return;
 	const int gs = input_gs_held_any();
 	if (gs && !g_gs_last && !g_button_on) {
 		report_line("CHEATS: GameShark button pressed, no button codes on");
 		ui_notice(UI_KEY_CHEATS, NOTICE_INFO, 3, "GameShark button: no button codes are on", "");
 	}
 	g_gs_last = gs;
-	if (!g_any_on)
+	/* mupen64plus's gs_apply_cheats: the first VI boot codes, VIs 2-60 none */
+	const int when = g_vis == 0 ? CHEATS_BOOT : g_vis < CHEATS_WIIU_DELAY ? -1 : CHEATS_VI;
+	if (g_vis < CHEATS_WIIU_DELAY)
+		g_vis++;
+	if (!g_any_on || when < 0)
 		return;
+	/* The boot code may have been compiled by the first VI: thrown away too. */
 	const cheat_mem m = { rdramb, ram_size(), interpcore ? NULL : changed, NULL };
-	cheats_run(&g_list, g_state, &m, CHEATS_VI, gs);
-}
-
-void cheats_wiiu_boot(void)
-{
-	if (!g_any_on)
-		return;
-	const cheat_mem m = { rdramb, ram_size(), NULL, NULL };
-	cheats_run(&g_list, g_state, &m, CHEATS_BOOT, 0);
+	cheats_run(&g_list, g_state, &m, when, when == CHEATS_VI ? gs : 0);
 }
 
 /* ---- changes from the Cheats page ---- */
