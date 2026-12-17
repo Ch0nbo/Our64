@@ -35,55 +35,79 @@ static int g_any_on, g_button_on;                  /* a cheat is on; a button ch
 static int g_gs_last;                              /* the GameShark button was held at the last VI */
 static int g_run;                                  /* codes run this game (not in the sweep) */
 static int g_vis;                                  /* VIs since a fresh start, up to CHEATS_WIIU_DELAY */
-static int g_state_read;                           /* config/cheats.txt read */
+static int g_state_read;                           /* config/cheats.txt read, or found missing */
+static int g_state_bad;                            /* it is there but could not be read: no save until a read works */
 
 /* ---- files ---- */
 
 static const char *root(void) { return report_sd_root(); }
 
-/* The whole file, NUL-terminated, or NULL (missing, unreadable, over max). */
-static char *read_text(const char *path, unsigned max, int *missing)
+/* read_text's why when it returns NULL. */
+enum { READ_OK, READ_MISSING, READ_FAILED, READ_TOO_BIG, READ_NO_MEMORY };
+static const char *const g_read_why[] = { "", "missing", "can't be read (the card)", "over 1 MB", "out of memory" };
+
+/* The whole file, NUL-terminated, or NULL with *why saying why. */
+static char *read_text(const char *path, unsigned max, int *why)
 {
-	if (missing)
-		*missing = 0;
+	*why = READ_OK;
 	FILE *f = fopen(path, "rb");
 	if (!f) {
-		if (missing)
-			*missing = errno == ENOENT;
+		*why = errno == ENOENT ? READ_MISSING : READ_FAILED;
 		return NULL;
 	}
 	char *text = NULL;
 	long size = -1;
 	if (!fseek(f, 0, SEEK_END))
 		size = ftell(f);
-	if (size >= 0 && (unsigned long)size <= max && !fseek(f, 0, SEEK_SET) && (text = malloc((size_t)size + 1))) {
-		if (fread(text, 1, (size_t)size, f) != (size_t)size) {
-			free(text);
-			text = NULL;
-		} else
-			text[size] = 0;
-	}
+	if (size < 0 || fseek(f, 0, SEEK_SET))
+		*why = READ_FAILED;
+	else if ((unsigned long)size > max)
+		*why = READ_TOO_BIG;
+	else if (!(text = malloc((size_t)size + 1)))
+		*why = READ_NO_MEMORY;
+	else if (fread(text, 1, (size_t)size, f) != (size_t)size) {
+		free(text);
+		text = NULL;
+		*why = READ_FAILED;
+	} else
+		text[size] = 0;
 	fclose(f);
 	return text;
 }
 
+/* Once, and again at each load while a read failed. A missing file is an
+ * empty one, written at the first change; one there that can't be read
+ * leaves every cheat Off and refuses every save (cheats_wiiu_save_state -1),
+ * so the other games' lines are never written over with nothing. */
 static void state_read(void)
 {
-	if (g_state_read || !root())
+	if ((g_state_read && !g_state_bad) || !root())
 		return;
-	g_state_read = 1;
 	char path[320];
 	snprintf(path, sizeof(path), "%s/config/cheats.txt", root());
 	/* Worst case ~70 KB (512 entries of up to 112 bytes and 512 file names). */
-	char *text = read_text(path, CODES_FILE_MAX, NULL);
-	cheatstate_parse(text ? text : "");
+	int why;
+	char *text = read_text(path, CODES_FILE_MAX, &why);
+	if (text || why == READ_MISSING) {
+		if (g_state_bad)
+			report_line("CHEATS: config/cheats.txt read this time: saving again");
+		g_state_bad = 0;
+		cheatstate_parse(text ? text : "");
+	} else {
+		if (!g_state_bad)
+			report_line("CHEATS: config/cheats.txt %s: every cheat Off, and no change is saved until it reads", g_read_why[why]);
+		g_state_bad = 1;
+		if (!g_state_read)
+			cheatstate_parse("");
+	}
+	g_state_read = 1;
 	free(text);
 }
 
 int cheats_wiiu_save_state(void)
 {
-	if (!root())
-		return -1;
+	if (!root() || g_state_bad)
+		return -1; /* a file that could not be read is never written over */
 	char path[320];
 	snprintf(path, sizeof(path), "%s/config/cheats.txt", root());
 	const int n = cheatstate_text(NULL, 0);
@@ -163,14 +187,16 @@ static int load(void)
 	/* Our64's own list (cheats plan Task 16) goes here, before the player's. */
 	int mine = 0;
 	if (g_path[0]) {
-		int missing;
-		char *text = read_text(g_path, CODES_FILE_MAX, &missing);
+		int why;
+		char *text = read_text(g_path, CODES_FILE_MAX, &why);
 		if (text)
 			mine = cheats_user_parse(&g_list, text);
-		else if (!missing)
-			report_line("CHEATS: cheats/%s.txt can't be read (over 1 MB, or the card)", g_file);
-		if (mine < 0)
+		else if (why == READ_NO_MEMORY)
 			report_line("CHEATS: out of memory reading cheats/%s.txt", g_file);
+		else if (why != READ_MISSING)
+			report_line("CHEATS: cheats/%s.txt %s", g_file, g_read_why[why]);
+		if (mine < 0)
+			report_line("CHEATS: out of memory listing the codes of cheats/%s.txt", g_file);
 		free(text);
 	}
 	if (state_fit()) {
@@ -288,9 +314,9 @@ int cheats_wiiu_append(const char *name, const char *code_line)
 {
 	if (!g_path[0])
 		return -1;
-	int missing;
-	char *text = read_text(g_path, CODES_FILE_MAX, &missing);
-	if (!text && !missing)
+	int why;
+	char *text = read_text(g_path, CODES_FILE_MAX, &why);
+	if (!text && why != READ_MISSING)
 		return -1;
 	const size_t size = (text ? strlen(text) : 0) + strlen(name ? name : "") + strlen(code_line ? code_line : "") + 4;
 	char *out = malloc(size);
@@ -313,7 +339,8 @@ int cheats_wiiu_delete(int i)
 	int first = i;
 	while (first > 0 && g_list.c[first - 1].mine)
 		first--;
-	char *text = read_text(g_path, CODES_FILE_MAX, NULL);
+	int why;
+	char *text = read_text(g_path, CODES_FILE_MAX, &why);
 	if (!text)
 		return -1;
 	const size_t len = strlen(text);

@@ -3,7 +3,10 @@
  * bundled list (our64_cheatdb, by the ROM header's CRCs and country), then
  * Our64's own list (none yet), then the player's file
  * <root>/cheats/<ROM file name>.txt; on/off comes from config/cheats.txt
- * (cheatstate.h), read once, at the first call that needs it.
+ * (cheatstate.h), read once, at the first call that needs it. A
+ * config/cheats.txt there that can't be read (the card, over 1 MB, out of
+ * memory) leaves every cheat Off and every save refused (-1) until a read at
+ * a later load works; a missing one is empty and written at the first change.
  *
  * main.c: cheats_wiiu_game_start at game start, cheats_wiiu_vi each VI after
  * the controllers are read, cheats_wiiu_started before go() at a start and
@@ -18,8 +21,16 @@
  *
  * The Cheats page (Task 13) reads cheats_wiiu_list and cheats_wiiu_state and
  * changes them only through the functions below; each writes its file at
- * once. Everything runs on the CPU core: the pause menu runs there with the
- * game stopped, so no VI runs codes while a page changes them. */
+ * once.
+ *
+ * Threads: there is one, main.c's emulation thread on the CPU core (core 1);
+ * it runs Our ROMs and the game in turn. cheats_wiiu_vi runs in the game,
+ * inside go() at each VI; cheats_wiiu_started just before go(), and states_wiiu.c's
+ * savestates_load inside it. cheats_wiiu_game_start runs while the game loads,
+ * before go(). The page's calls (load, set, append, delete, counts, paths)
+ * and cheats_wiiu_renamed run from Our ROMs with no game running, or from
+ * the pause menu, which runs inside a VI's interrupt with the game stopped:
+ * so no codes run while a page changes them. */
 #ifndef OUR64_CHEATS_WIIU_H
 #define OUR64_CHEATS_WIIU_H
 #include <stdint.h>
@@ -35,7 +46,8 @@ extern "C" {
  * and the GameShark button shows no notice. */
 void cheats_wiiu_game_start(int run);
 /* Before go(): fresh 1 after a fresh start or Reset game, 0 after a resume
- * from the autosave or a state load (see above). */
+ * from the autosave or a state load (see above). A resume whose restore
+ * fails, so the game starts fresh, calls it again with 1 (states_wiiu.c). */
 void cheats_wiiu_started(int fresh);
 /* Any game's (This Game's Settings from Our ROMs): the list for file and its
  * header's CRCs and country. Replaces what is held. The count listed. */

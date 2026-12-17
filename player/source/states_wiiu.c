@@ -32,6 +32,7 @@
 
 #include "states.h"
 #include "pause_wiiu.h"
+#include "cheats_wiiu.h"
 #include "saves.h"
 #include "writer.h"
 #include "player.h"
@@ -703,9 +704,10 @@ int states_start(const char *root, int fresh)
 void savestates_load(void)
 {
 	OSTime t0 = OSGetSystemTime();
-	if (restore(g_load, g_load_size, g_load_version))
+	if (restore(g_load, g_load_size, g_load_version)) {
 		report_line("RESUME: the resume point does not match this build's layout; the game starts fresh");
-	else {
+		cheats_wiiu_started(1); /* a fresh start after all: GameShark boot codes at the next VI */
+	} else {
 		report_line("RESUME: state restored in %.0f ms", OSTicksToMicroseconds(OSGetSystemTime() - t0) / 1e3);
 		g_as_loaded = g_launch == LAUNCH_RESUME && !g_soon;
 		g_loaded_vi = player_vis();
