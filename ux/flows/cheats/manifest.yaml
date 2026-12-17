@@ -174,6 +174,7 @@ screens:
         - "a search is open: cheats opens with Find a new code... selected"
         - "the player's file can't be written (SD full or locked) on Delete: the row stays and the line is red \"Couldn't save to the SD card (full, locked or removed?). OUR-0207\""
         - "On/Off or a variant can't be saved to config/: the cheat stays as it was (as a Settings write that fails keeps the old value) and the line is red \"Couldn't save to the SD card (full, locked or removed?). OUR-0203\", the code every config/ write uses; it goes when the selection moves or at the next A"
+        - "On/Off or a variant can't be kept because 512 cheats are on across all games: the cheat stays as it was and the line is red \"Too many cheats on: turn some off in other games\" (added at build, 2026-12-16)"
         - "the list is longer than the screen: it scrolls with the selection, as Our ROMs' list"
   - id: variant
     title: "Pick a variant"
@@ -303,6 +304,8 @@ screens:
       states:
         - "no matches left: the count reads, by how the search started: \"No matches: try Large numbers\" (a known value with Small numbers), \"No matches: try I don't know the value\" (a known value with Large numbers), \"No matches: Start over\" (I don't know the value); Undo last step and Start over stay (Zach's ruling 2026-12-16, cheats D17)"
         - "the search is dropped when the player leaves the game; pauses, loads and resets keep it. In the game's next session Find a new code... has no count and find-code shows the rows before a search"
+        - "not enough memory to start a search (about 18 MB): the line reads \"Not enough memory to search\" and the page stays as before a search (added at build, 2026-12-16)"
+        - "at 0 matches, or while every place still matches, Start over asks \"Start over?\" alone: there is no count to name (added at build, 2026-12-16)"
   - id: matches
     title: "Matches"
     entered_by: "A on Show matches in find-code"
@@ -377,3 +380,4 @@ screens:
           story: 2
       states:
         - "the file can't be written: the line is red \"Couldn't save to the SD card (full, locked or removed?). OUR-0207\" and the page stays"
+        - "a Name the codes file can't hold (starts with // or #, reads as a code line, over 95 bytes): the keyboard opens again on it and the line reads \"Can't use that name\" (added at build, 2026-12-16)"
