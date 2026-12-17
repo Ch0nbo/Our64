@@ -766,6 +766,9 @@ int main(void)
 			"  rs 8900202A 0001\n"
 			"  rs 81002030 00G1\n"
 			"  rs 81002030 ????\n"
+			"  rs 81002030 3FAAB\n"
+			"  rs 81002030  3FA\n"
+			"  rs  81002030 3FAA\n"
 			" cn After\n"
 			"  80001001 0001\n";
 		cheat_list w = {0};
@@ -838,6 +841,40 @@ int main(void)
 		                      0x3E5055B6, 0x2E92DA52, 0x45) == -1 && w.n == 1 && !strcmp(w.c[0].name, "Z") && !w.ncodes);
 		fail_at = 0;
 		cheats_free(&w);
+		/* a false D0/D1 as a cheat's last rs line skips nothing of the next cheat's, in cheats_run or
+		 * cheats_restore; nor does a false one as a cheat's last code line skip its restore codes */
+		{
+			static const char last[] =
+				"crc 3E5055B6-2E92DA52-C:45\n"
+				" cn A\n"
+				"  80001000 0001\n"
+				"  D0003000 0099\n"
+				"  rs 80001010 0001\n"
+				"  rs D0003000 0099\n"
+				" cn B\n"
+				"  80001020 0002\n"
+				"  rs 80001030 0003\n"
+				"  rs D1003000 0099\n"
+				" cn C\n"
+				"  80001040 0004\n"
+				"  rs 80001050 0005\n";
+			assert(cheats_db_game(&w, last, 0x3E5055B6, 0x2E92DA52, 0x45) == 3);
+			assert(w.c[0].nrcodes == 2 && w.c[1].nrcodes == 2 && w.c[2].nrcodes == 1);
+			memset(ram, 0, sizeof ram);
+			run_list(&w, 0, CHEATS_VI, 0);
+			assert(ram[0x1000] == 1 && ram[0x1020] == 2 && ram[0x1040] == 4 && nchg == 3);
+			assert(!ram[0x1010] && !ram[0x1030] && !ram[0x1050]);
+			memset(ram, 0, sizeof ram);
+			nchg = 0;
+			cheats_restore(&w, 0, &M);
+			assert(ram[0x1010] == 1 && nchg == 1);
+			cheats_restore(&w, 1, &M);
+			assert(ram[0x1030] == 3 && nchg == 2);
+			cheats_restore(&w, 2, &M);
+			assert(ram[0x1050] == 5 && nchg == 3 && !ram[0x1000] && !ram[0x1020] && !ram[0x1040]);
+			cheats_free(&w);
+		}
+
 		/* a code line that grows codes after rs lines: the restore codes move up whole */
 		char many[2048] = "crc 3E5055B6-2E92DA52-C:45\n cn A\n  ws\n  rs 81000000 0001\n  rs 81000002 0002\n";
 		for (i = 0; i < 20; i++)

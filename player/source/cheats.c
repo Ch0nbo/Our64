@@ -140,7 +140,7 @@ static cheat *add_cheat(cheat_list *l, const char *name, size_t len, int mine)
 	return c;
 }
 
-/* c is the list's last cheat: its own codes, then its restore codes, end codes */
+/* c is the list's last cheat: its own codes, then its restore codes, end the list */
 static int add_code(cheat_list *l, cheat *c, uint32_t word, uint16_t value, int type, int var)
 {
 	if (grow((void **)&l->codes, &l->ccap, l->ncodes + 1, sizeof(cheat_code)))
@@ -163,8 +163,9 @@ static int add_code(cheat_list *l, cheat *c, uint32_t word, uint16_t value, int 
 }
 
 /* an "rs" line's code, at the end of codes (c is the list's last cheat). A
- * type not run at CHEATS_VI (88/89, F0/F1) is CT_IGNORED, kept in its place
- * so a conditional before it skips it as written. */
+ * type cheats_restore never writes (88/89, F0/F1) or an unknown first byte is
+ * CT_IGNORED, kept in its place so a conditional before it skips it as
+ * written. */
 static int add_restore(cheat_list *l, cheat *c, uint32_t word, uint16_t value)
 {
 	if (grow((void **)&l->codes, &l->ccap, l->ncodes + 1, sizeof(cheat_code)))
@@ -313,10 +314,11 @@ int cheats_db_game(cheat_list *l, const char *db, uint32_t crc1, uint32_t crc2, 
 			copy_cut(c->note, sizeof(c->note), p + 3, (size_t)(e - p - 3));
 		} else if (c && e - p == 2 && !strncmp(p, "ws", 2)) {
 			c->wide = 1;
-		} else if (c && e - p >= 16 && !strncmp(p, "rs ", 3)) {
-			/* a restore code: a value that is not 4 hex digits (???? too) is skipped, as a code line's is */
+		} else if (c && e - p >= 3 && !strncmp(p, "rs ", 3)) {
+			/* a restore code, "rs AAAAAAAA VVVV" exactly: any other (a value not 4 hex
+			 * digits, ???? or 3FAAB too) is skipped, as a code line with a bad value is */
 			uint32_t v;
-			if (p[11] != ' ' || hexn(p + 3, 8, &w) || hexn(p + 12, 4, &v))
+			if (e - p != 16 || p[11] != ' ' || hexn(p + 3, 8, &w) || hexn(p + 12, 4, &v))
 				continue;
 			if (add_restore(l, c, w, (uint16_t)v))
 				return out_of_memory(l, c, n0);

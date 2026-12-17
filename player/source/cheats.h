@@ -13,9 +13,9 @@
  * - Two Our64 lines in a cheat, read in either list (mupencheat.txt has none):
  *   "  ws" marks the game's widescreen cheat (wide); "  rs AAAAAAAA VVVV" is a
  *   restore code: the game's own value, run once by cheats_restore, never by
- *   cheats_run, not counted in ncodes and never shown. An rs line's value must
- *   be 4 hex digits (one that is not, "????" too, is skipped, as a code line's
- *   is); an rs of a type not run at CHEATS_VI (88/89, F0/F1) or of an unknown
+ *   cheats_run, not counted in ncodes and never shown. An rs line is exactly
+ *   that (one that is not, a "????" or 5-digit value too, is skipped, as a
+ *   code line with a bad value is); an rs of a type not run at CHEATS_VI (88/89, F0/F1) or of an unknown
  *   first byte is CT_IGNORED, kept in its place. ws and rs lines before any
  *   cn are skipped, as a cd is. The player's file has no such lines: "ws"
  *   there names a cheat.
