@@ -446,7 +446,7 @@ static void the_line_takes_the_first_that_applies(void)
 	CHECK(line(out, NULL) == CUL_PATH);
 	g_c[TYPO].note[0] = 0;
 	CHECK(line(out, NULL) == CUL_PATH);
-	/* nothing on a row without a note that is not the last */
+	/* nothing on a row that is not the last */
 	open_at(1, LAPS);
 	CHECK(line(out, NULL) == CUL_NONE && !out[0]);
 }
@@ -2292,6 +2292,13 @@ static void find_panel_holds_the_count_then_the_line(void)
 	CHECK(!strcmp(out, "Couldn't save to the SD card (full, locked or removed?). OUR-0207"));
 	/* NULL outs */
 	CHECK(find_ui_panel(&g_fu, NULL, 0, NULL, 0) == FUL_RED);
+	/* the Discard confirm: Make a code's panel, no count */
+	g_fu.krow = MR_VALUE;
+	CHECK(fev(PEV_OK) == FUA_TYPE && find_ui_typed(&g_fu, "50") == FUA_NONE);
+	fev(PEV_BACK);
+	CHECK(g_fu.screen == FS_DISCARD);
+	find_ui_panel(&g_fu, count, sizeof count, out, sizeof out);
+	CHECK(!*count);
 }
 
 int main(void)

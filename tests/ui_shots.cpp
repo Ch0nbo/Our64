@@ -876,7 +876,7 @@ void shots_cheats()
 	shot("cheats-long-title", v);
 	snprintf(cv.game, sizeof(cv.game), "Super Mario 64");
 
-	// Each line under the list. A row is moved to by its index, as a player's presses would.
+	// Each panel line. A row is moved to by its index, as a player's presses would.
 	auto select = [&](int row) {
 		for (int i = 0; i < cheats_ui_rows(&cv.cheats) && cv.cheats.row != row; i++)
 			cheats_ui_event(&cv.cheats, PEV_DOWN, -1);

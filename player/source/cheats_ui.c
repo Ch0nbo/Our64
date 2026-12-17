@@ -630,17 +630,24 @@ int cheats_ui_hit(const cheats_ui *c, int x, int y)
 	return -1;
 }
 
+/* A confirm's legend after the n keys already in keys: exit_ask_legend's
+ * without its D-pad entry (Zach), on Cheats' and Find a code's confirms alike. */
+static int ask_legend(int type, pause_key *keys, int n, int max)
+{
+	pause_key ask[4];
+	const int m = exit_ask_legend(type, ask, 4);
+	for (int i = 0; i < m; i++)
+		if (ask[i].glyph != GLYPH_DPAD)
+			keys_add(keys, &n, max, ask[i].glyph, ask[i].label, ask[i].dim);
+	return n;
+}
+
 int cheats_ui_legend(const cheats_ui *c, int type, pause_key *keys, int max)
 {
 	int n = 0;
 	keys_add(keys, &n, max, GLYPH_HOME, "Wii U Menu", 0);
 	if (c->screen == CUS_ASK) { /* HOME acts there, so it is named, as in pause's confirm; no D-pad entry (Zach) */
-		pause_key ask[4];
-		const int m = exit_ask_legend(type, ask, 4);
-		for (int i = 0; i < m; i++)
-			if (ask[i].glyph != GLYPH_DPAD)
-				keys_add(keys, &n, max, ask[i].glyph, ask[i].label, ask[i].dim);
-		return n;
+		return ask_legend(type, keys, n, max);
 	}
 	const int wii = type == INPUT_WIIMOTE || type == INPUT_NUNCHUK;
 	const int ok = type == INPUT_WIIMOTE ? GLYPH_2 : GLYPH_A, back = type == INPUT_WIIMOTE ? GLYPH_1 : GLYPH_B;
@@ -1402,12 +1409,7 @@ int find_ui_legend(const find_ui *f, int type, pause_key *keys, int max)
 	int n = 0;
 	keys_add(keys, &n, max, GLYPH_HOME, "Wii U Menu", 0);
 	if (f->screen == FS_ASK || f->screen == FS_DISCARD) { /* as the Delete confirm's: no D-pad entry (Zach) */
-		pause_key ask[4];
-		const int m = exit_ask_legend(type, ask, 4);
-		for (int i = 0; i < m; i++)
-			if (ask[i].glyph != GLYPH_DPAD)
-				keys_add(keys, &n, max, ask[i].glyph, ask[i].label, ask[i].dim);
-		return n;
+		return ask_legend(type, keys, n, max);
 	}
 	const int ok = type == INPUT_WIIMOTE ? GLYPH_2 : GLYPH_A, back = type == INPUT_WIIMOTE ? GLYPH_1 : GLYPH_B;
 	keys_add(keys, &n, max, back, "Back", 0); /* no D-pad entry on any page (Zach) */

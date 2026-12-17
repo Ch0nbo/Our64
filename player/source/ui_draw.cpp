@@ -2809,6 +2809,39 @@ void cheats_scrollbar(const int r[4], int top, int shown, int count)
 	box(r[0], y, r[2], h, rgb(T.bar.muted), r[2] / 2.0f);
 }
 
+// The panel's card at the right (cheats_ui_panel_rect), its place in pr.
+static void panel_card(int pr[4])
+{
+	cheats_ui_panel_rect(pr);
+	box(pr[0], pr[1], pr[2], pr[3], rgb(T.bar.fill), 10);
+}
+
+// The panel's heading (the Cheats panel's title, Find a code's count): 19 px
+// bold, wrapped as the bold glyphs measure into at most max lines of w, cut
+// with "..." past them; panel_heading draws them from y, PANEL_HEADING_STEP
+// apart, and returns the y under them.
+static const int PANEL_HEADING_PX = 19, PANEL_HEADING_STEP = 23;
+static int panel_heading_wrap(const char * s, int w, std::string * lines, int max)
+{
+	if (fontSystem != nullptr)
+		fontSystem->setBold(true);
+	const int n = wrap_cut(s, PANEL_HEADING_PX, w, lines, max);
+	if (fontSystem != nullptr)
+		fontSystem->setBold(false);
+	return n;
+}
+
+static float panel_heading(float x, float y, const std::string * lines, int n, PixelColor c)
+{
+	if (fontSystem != nullptr)
+		fontSystem->setBold(true);
+	for (int i = 0; i < n; i++, y += PANEL_HEADING_STEP)
+		text(x, y, lines[i].c_str(), PANEL_HEADING_PX, c);
+	if (fontSystem != nullptr)
+		fontSystem->setBold(false);
+	return y;
+}
+
 // The panel's line, lines from y, step apart: muted, or a failure on its
 // badge (the theme's failure color, or its warning badge where that is the
 // panel's own, Comrade's dark red). Returns the y under them.
@@ -2834,11 +2867,10 @@ static float panel_lines(float x, float y, const std::vector<std::string> & ll, 
 // radio rows at the bottom (the filled ring on the one in use, the focused
 // one selected while the selection is in them). The note takes the room the
 // others leave, cut at a word with "..." when it has too little.
-void cheats_panel(const cheats_ui & c)
+static void cheats_panel(const cheats_ui & c)
 {
 	int pr[4];
-	cheats_ui_panel_rect(pr);
-	box(pr[0], pr[1], pr[2], pr[3], rgb(T.bar.fill), 10);
+	panel_card(pr);
 	char title[CHEATS_NAME_MAX], note[CHEATS_NOTE_MAX], line[CHEATS_LINE_MAX];
 	int kind = CUL_NONE, wrap_at = 0;
 	cheats_ui_panel(&c, title, sizeof(title), note, sizeof(note), line, sizeof(line), &kind, &wrap_at);
@@ -2850,18 +2882,14 @@ void cheats_panel(const cheats_ui & c)
 		cheats_ui_choice_rect(0, shown, cr);
 		bottom = cr[1] - 12; // 8 apart, and the focused choice's frame
 	}
-	const int title_step = 23, gap = 8, note_step = 20;
+	const int title_step = PANEL_HEADING_STEP, gap = 8, note_step = 20;
 	std::string tl[3];
 	std::vector<std::string> ll;
 	int tn = 0, lpx = 15, lstep = 20;
 	// a note always gets a line: when the title and the line leave less, the
 	// title gives up a line ("..."), down to one
 	for (int tmax = 3; tmax >= 1; tmax--) {
-		if (fontSystem != nullptr) // the title in bold: wrapped as the bold glyphs measure
-			fontSystem->setBold(true);
-		tn = wrap_cut(title, 19, w, tl, tmax);
-		if (fontSystem != nullptr)
-			fontSystem->setBold(false);
+		tn = panel_heading_wrap(title, w, tl, tmax);
 		// the line: whole, at 15 px, else smaller down to 13; with the title
 		// down to one line, smaller also to leave a note its line
 		const bool note_line = *note && tn <= 1;
@@ -2905,13 +2933,7 @@ void cheats_panel(const cheats_ui & c)
 		if (pr[1] + 14 + used > bottom && g_checks != nullptr)
 			g_checks->too_long(line, lpx, int(ll.size()), (bottom - pr[1] - 14 - tn * title_step - gap) / lstep);
 	}
-	float y = pr[1] + 14;
-	if (fontSystem != nullptr)
-		fontSystem->setBold(true);
-	for (int i = 0; i < tn; i++, y += title_step)
-		text(x, y, tl[i].c_str(), 19, rgb(T.bar.ink));
-	if (fontSystem != nullptr)
-		fontSystem->setBold(false);
+	float y = panel_heading(x, pr[1] + 14, tl, tn, rgb(T.bar.ink));
 	const int note_room = bottom - int(y) - (tn ? gap : 0) - (ll.empty() ? 0 : gap + int(ll.size()) * lstep);
 	if (*note && note_room >= note_step) {
 		std::vector<std::string> nl(size_t(note_room / note_step));
@@ -2998,25 +3020,19 @@ void draw_cheats_list(const cheats_view & cv)
 // Find a code's pages' panel: the count (19 px bold, as the Cheats panel's
 // title: the count, the every line or the no-match hint; dimmed while it
 // blinks, R60), then the row's line (15 px, red on its badge for FUL_RED).
-// No title: nothing but what sat under the headline and under the list.
-void find_panel(const find_ui & f, bool count_dim)
+// No title: the count and the line only.
+static void find_panel(const find_ui & f, bool count_dim)
 {
 	int pr[4];
-	cheats_ui_panel_rect(pr);
-	box(pr[0], pr[1], pr[2], pr[3], rgb(T.bar.fill), 10);
+	panel_card(pr);
 	char count[FIND_COUNT_MAX], line[FIND_LINE_MAX];
 	const int kind = find_ui_panel(&f, count, sizeof(count), line, sizeof(line));
-	const int x = pr[0] + 16, w = pr[2] - 32, step = 23, gap = 8, lpx = 15, lstep = 20;
+	const int x = pr[0] + 16, w = pr[2] - 32, gap = 8, lpx = 15, lstep = 20;
 	float y = pr[1] + 14;
 	if (*count) {
 		std::string cl[4];
-		if (fontSystem != nullptr) // wrapped as the bold glyphs measure
-			fontSystem->setBold(true);
-		const int n = wrap_cut(count, 19, w, cl, 4);
-		for (int i = 0; i < n; i++, y += step)
-			text(x, y, cl[i].c_str(), 19, count_dim ? rgb(theme_off(&T.bar)) : rgb(T.bar.ink));
-		if (fontSystem != nullptr)
-			fontSystem->setBold(false);
+		const int n = panel_heading_wrap(count, w, cl, 4);
+		y = panel_heading(x, y, cl, n, count_dim ? rgb(theme_off(&T.bar)) : rgb(T.bar.ink));
 	}
 	if (*line) {
 		std::string lines[6];

@@ -42,9 +42,9 @@
  * the red SD card line; "Can't read line N of your file"; "Set a GameShark
  * button: ..." or "Takes effect after Reset game"; "What it changed
  * stays ..." or "Added to your codes"; on the last row the path of the
- * player's file. The note is the panel's own, never the line. The red line and the lines an action made
- * belong to the row they were made on: they go when the selection moves, and
- * at the next A. A saved variant not among the panel's choices (a stale config/
+ * player's file. The note is the panel's own, never the line. The red line
+ * and the lines an action made belong to the row they were made on: they go
+ * when the selection moves, and at the next A. A saved variant not among the panel's choices (a stale config/
  * entry, or a choice named Off, left out) reads by its name in the list and
  * has no ring in the panel. A plain-"On" cheat (cheats_ui_plain_var) reads On
  * only when on with its On variant, else Off, and switches with A: it has no
