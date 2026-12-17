@@ -565,6 +565,38 @@ static void the_widescreen_cheat_off_mid_game(void)
 	ev(PEV_OK);
 	apply(CUF_OK);
 	CHECK(line(out, NULL) == CUL_NONE);
+	/* from Our ROMs for a game that will resume: its autosave holds the patched code */
+	open_at(0, LIVES);
+	g_u.resumes = 1;
+	g_c[LIVES].wide = 1;
+	g_s[LIVES].on = 1;
+	ev(PEV_OK);
+	apply(CUF_OK);
+	CHECK(!g_s[LIVES].on && line(out, NULL) == CUL_RESET);
+	open_at(0, LIVES); /* with restore codes the resume runs them: no line */
+	g_u.resumes = 1;
+	g_c[LIVES].wide = 1;
+	g_c[LIVES].nrcodes = 2;
+	g_s[LIVES].on = 1;
+	ev(PEV_OK);
+	apply(CUF_OK);
+	CHECK(line(out, NULL) == CUL_NONE);
+	open_at(0, LIVES); /* a plain cheat turned off from Our ROMs, resuming: no line, as before */
+	g_u.resumes = 1;
+	g_s[LIVES].on = 1;
+	ev(PEV_OK);
+	apply(CUF_OK);
+	CHECK(line(out, NULL) == CUL_NONE);
+}
+
+/* The widescreen cheat turned from on to off: only Reset game undoes it when
+ * it has no restore codes and the game runs or will resume. */
+static void the_widescreen_cheat_off_needs_reset_without_restore_codes(void)
+{
+	CHECK(cheats_wide_off_reset(1, 0, 0, 1, 0) && cheats_wide_off_reset(1, 0, 0, 0, 1) && cheats_wide_off_reset(1, 0, 0, 1, 1));
+	CHECK(!cheats_wide_off_reset(1, 0, 0, 0, 0)); /* from Our ROMs, a fresh start */
+	CHECK(!cheats_wide_off_reset(1, 0, 3, 1, 0) && !cheats_wide_off_reset(1, 0, 3, 0, 1)); /* restore codes */
+	CHECK(!cheats_wide_off_reset(0, 0, 0, 1, 1) && !cheats_wide_off_reset(1, 1, 0, 1, 1) && !cheats_wide_off_reset(0, 1, 0, 1, 1));
 }
 
 static void added_to_your_codes(void)
@@ -2351,6 +2383,7 @@ int main(void)
 	RUN(a_game_start_code_takes_effect_after_reset);
 	RUN(turned_off_mid_game_says_what_stays);
 	RUN(the_widescreen_cheat_off_mid_game);
+	RUN(the_widescreen_cheat_off_needs_reset_without_restore_codes);
 	RUN(added_to_your_codes);
 	RUN(the_last_row_says_where_your_codes_go);
 	RUN(an_empty_list_says_where_your_codes_go);

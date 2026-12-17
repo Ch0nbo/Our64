@@ -76,7 +76,8 @@ void cheats_wiiu_counts(int *listed, int *on); /* This Game's Settings' options_
  * 0 done; -1 the file could not be written, or it can't hold the cheat's
  * name, which is logged (CUF_CONFIG, OUR-0203: nothing changed); -2 no room
  * for it (CUF_FULL: 512 entries, or a ROM file name that can't be a line's
- * name; nothing changed). Logs "CHEATS: N listed, M on". */
+ * name; nothing changed). Logs "CHEATS: N listed, M on"; the widescreen
+ * cheat logs "CHEATS: widescreen on|off (shape N)" instead. */
 int  cheats_wiiu_set(int i, int on, int var);
 /* The widescreen cheat's row in the list held (cheats_wide), -1 none: This
  * Game's Settings > Picture offers Shape's "16:9 widescreen cheat" with one,
@@ -87,11 +88,14 @@ int  cheats_wiiu_wide(void);
  * the widescreen cheat on exactly when it is GAMEOPT_SHAPE_CHEAT;
  * config/game-options.txt written at once. In a running game the picture
  * follows at once and an Off arms the restore. Logs "CHEATS: widescreen
- * on|off (shape N)" when it changes. 0 done; 1 done, but it was turned off in
- * a running game and has no restore codes: "Takes effect after Reset game";
- * -1 not written (OUR-0203: nothing changed); -2 the list has no widescreen
- * cheat. */
-int  cheats_wiiu_shape(int to);
+ * on|off (shape N)" when it changes. resumes: from Our ROMs, the game will
+ * resume from its autosave. 0 done; 1 done, but only Reset game undoes it
+ * (cheats_wide_off_reset: turned off, no restore codes, in a running game or
+ * one that resumes): "Takes effect after Reset game"; -1 not written
+ * (OUR-0203: nothing changed); -2 the list has no widescreen cheat. The
+ * restore at the VI logs "CHEATS: restore run (N codes, M written)": M the
+ * write codes that changed RAM. */
+int  cheats_wiiu_shape(int to, int resumes);
 /* A code of the player's: name and one code line (cheats_code_line) added at
  * the end of their file (the cheats folder made on first write), the list
  * read again; *row (row may be NULL): the list's last row, the new cheat's,

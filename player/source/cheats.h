@@ -132,8 +132,14 @@ int  cheats_wide(const cheat_list *l);
 /* Runs cheat i's restore codes ("rs") once, by cheats_run's rules at
  * CHEATS_VI (conditionals; a byte written and reported through changed only
  * when it changes), the cheat on or off. Nothing for an i not in l, a cheat
- * with none, or a size cheats_run refuses. */
-void cheats_restore(const cheat_list *l, int i, const cheat_mem *m);
+ * with none, or a size cheats_run refuses. Returns the write codes that
+ * changed RAM (0: the game's own were there already, or nothing ran). */
+int  cheats_restore(const cheat_list *l, int i, const cheat_mem *m);
+/* The widescreen cheat turned from was_on to on: 1 when only Reset game
+ * undoes it ("Takes effect after Reset game"): turned off, no restore codes
+ * (nrcodes), and the game running or one that will resume from its autosave
+ * (resumes), whose RAM holds the patched code. */
+int  cheats_wide_off_reset(int was_on, int on, int nrcodes, int running, int resumes);
 
 #ifdef __cplusplus
 }

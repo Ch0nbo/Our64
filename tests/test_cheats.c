@@ -839,24 +839,22 @@ int main(void)
 		memset(ram, 0, sizeof ram);
 		ram[0x2000] = 0x3F, ram[0x2001] = 0xE3, ram[0x2010] = 0x40, ram[0x2011] = 0x63, ram[0x3001] = 0x01;
 		nchg = 0;
-		cheats_restore(&w, 1, &M);
+		assert(cheats_restore(&w, 1, &M) == 1); /* the write codes that changed RAM */
 		assert(rd16(0x2000) == 0x3FAA && rd16(0x2010) == 0x4063 && nchg == 1 && chg[0] == 0x2001);
 		assert(!ram[0x2020] && !ram[0x2021] && !ram[0x202A] && !ram[0x202B] && !ram[0x2030] && !ram[0x2031]);
 		ram[0x3001] = 0x02; /* D1 true: the next code runs */
 		nchg = 0;
-		cheats_restore(&w, 1, &M);
+		assert(cheats_restore(&w, 1, &M) == 1);
 		assert(rd16(0x2000) == 0x3FAA && rd16(0x2010) == 0x402A && nchg == 1 && chg[0] == 0x2011);
 		nchg = 0;
-		cheats_restore(&w, 1, &M); /* nothing left to change */
+		assert(cheats_restore(&w, 1, &M) == 0); /* nothing left to change */
 		assert(nchg == 0);
 		/* a cheat with no restore codes, no such cheat, or a size not a power of two: nothing */
 		ram[0x1000] = 0x55;
-		cheats_restore(&w, 0, &M);
-		cheats_restore(&w, -1, &M);
-		cheats_restore(&w, 3, &M);
+		assert(cheats_restore(&w, 0, &M) == 0 && cheats_restore(&w, -1, &M) == 0 && cheats_restore(&w, 3, &M) == 0);
 		ram[0x2001] = 0xE3;
 		const cheat_mem m3 = { ram, 3 * 0x4000, on_changed, ram };
-		cheats_restore(&w, 1, &m3);
+		assert(cheats_restore(&w, 1, &m3) == 0);
 		assert(ram[0x1000] == 0x55 && ram[0x2001] == 0xE3 && nchg == 0);
 
 		/* cheats_run never runs restore codes, the cheat on or off */

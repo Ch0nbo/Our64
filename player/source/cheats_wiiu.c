@@ -419,8 +419,8 @@ void cheats_wiiu_vi(void)
 		g_restore = 0;
 		const int w = cheats_wide(&g_list);
 		if (w >= 0 && !g_state[w].on && g_list.c[w].nrcodes > 0) {
-			cheats_restore(&g_list, w, &m);
-			report_line("CHEATS: restore run (%d codes)", g_list.c[w].nrcodes);
+			const int written = cheats_restore(&g_list, w, &m);
+			report_line("CHEATS: restore run (%d codes, %d written)", g_list.c[w].nrcodes, written);
 		}
 	}
 	/* mupen64plus's gs_apply_cheats: the first VI boot codes, VIs 2-60 none */
@@ -437,7 +437,7 @@ void cheats_wiiu_vi(void)
 
 static int entry_var(const cheat *c, int on, int var) { return on && c->nvars ? var : -1; }
 
-int cheats_wiiu_shape(int to)
+int cheats_wiiu_shape(int to, int resumes)
 {
 	const int w = cheats_wide(&g_list);
 	if (w < 0)
@@ -466,7 +466,7 @@ int cheats_wiiu_shape(int to)
 		const int own = gameopt_shape_drawn(g_file, 1);
 		video_set_picture((own >= 0 ? own : setup_settings()->picture) == PICTURE_WIDE);
 	}
-	return was && !on && g_game && !g_list.c[w].nrcodes ? 1 : 0;
+	return cheats_wide_off_reset(was, on, g_list.c[w].nrcodes, g_game, resumes);
 }
 
 int cheats_wiiu_set(int i, int on, int var)
@@ -475,7 +475,7 @@ int cheats_wiiu_set(int i, int on, int var)
 		return -2;
 	const cheat *c = &g_list.c[i];
 	if (i == cheats_wide(&g_list)) /* its on/off is the game's Shape, never config/cheats.txt's */
-		return cheats_wiiu_shape(on ? GAMEOPT_SHAPE_CHEAT : GAMEOPT_SHAPE_KEPT) < 0 ? -1 : 0;
+		return cheats_wiiu_shape(on ? GAMEOPT_SHAPE_CHEAT : GAMEOPT_SHAPE_KEPT, 0) < 0 ? -1 : 0; /* the page's own line says Reset game */
 	const int was_on = g_state[i].on, was_var = g_state[i].var;
 	on = on != 0;
 	const int refused = cheatstate_set(g_file, c->name, on, entry_var(c, on, var));

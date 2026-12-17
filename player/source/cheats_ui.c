@@ -449,11 +449,11 @@ void cheats_ui_done(cheats_ui *c, int fail)
 		/* a game-start code runs at the next game start: mid-game, or a resume from Our ROMs, is not one */
 		if (ch->boot && (c->paused || c->resumes) && (!c->was_on || c->was_var != c->act.var))
 			c->said = CUL_RESET;
-	} else if (c->was_on && c->paused) {
+	} else if (c->was_on && (c->paused || (c->resumes && ch->wide))) {
 		/* its writes stop, what they did stays; the widescreen cheat's restore
-		 * codes put the game's own back at the next VI, and without them only
-		 * Reset game does (cheats_wiiu.h) */
-		c->said = !ch->wide ? CUL_STAYS : ch->nrcodes ? CUL_NONE : CUL_RESET;
+		 * codes put the game's own back at the next VI (or the resume's), and
+		 * without them only Reset game does (cheats_wiiu.h) */
+		c->said = !ch->wide ? CUL_STAYS : cheats_wide_off_reset(1, 0, ch->nrcodes, c->paused, c->resumes) ? CUL_RESET : CUL_NONE;
 	}
 }
 

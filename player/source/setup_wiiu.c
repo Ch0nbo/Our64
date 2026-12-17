@@ -1071,7 +1071,9 @@ static int run_pick_image(char *out, unsigned size)
  * display, Filter and Resolution. Stored at once; in a paused game they also
  * apply at once (Shape as the page closes: each change rebuilds frame
  * buffers), but Resolution: a change of what the game draws at asks to
- * restart it. 0 for Back, -2 for HOME, 1 to restart the game. */
+ * restart it. resumes: from Our ROMs, the game will resume from its autosave
+ * (the widescreen cheat turned off there may need Reset game). 0 for Back,
+ * -2 for HOME, 1 to restart the game. */
 static int gamepic_hit_now(int x, int y) { return gamepic_hit(&g_view.gamepic, x, y); }
 
 /* A Shape set to the widescreen cheat is the game's own only with the cheat in
@@ -1084,7 +1086,7 @@ static int picture_set_any(const char *file)
 	       gameopt_picture(file, GAMEOPT_SPEED) >= 0 || gameopt_picture(file, GAMEOPT_FILTER) >= 0;
 }
 
-static int run_gamepic(const char *file, int paused)
+static int run_gamepic(const char *file, int paused, int resumes)
 {
 	static const int key_of[PIC_ROWS - 1] = { GAMEOPT_MODE, GAMEOPT_SHAPE, GAMEOPT_SPEED, GAMEOPT_FILTER };
 	static const char *const row_words[PIC_ROWS - 1] = { "Screen mode", "Shape", "Speed display", "Filter" };
@@ -1146,7 +1148,7 @@ static int run_gamepic(const char *file, int paused)
 				if (row == PIC_SHAPE && g->wide_cheat) {
 					/* the widescreen cheat follows Shape (and Cheats follows it): its
 					 * column turns it on, another Shape off, with the restore */
-					const int r = cheats_wiiu_shape(value);
+					const int r = cheats_wiiu_shape(value, resumes);
 					if (r < 0) {
 						g->pick[row] = keep + 1;
 						write_failed();
@@ -1154,7 +1156,7 @@ static int run_gamepic(const char *file, int paused)
 					}
 					gamepic_applied(g);
 					report_line("OPTIONS: %s: %s %s", file, row_words[row], gamepic_column_name(row, value + 1));
-					if (r == 1) /* off, with no restore codes */
+					if (r == 1) /* off, with no restore codes, in a running game or one that resumes */
 						snprintf(g_view.line, sizeof(g_view.line), "Takes effect after Reset game");
 					else
 						snprintf(g_view.line, sizeof(g_view.line), "%s: %s%s", row_words[row], gamepic_column_name(row, value + 1),
@@ -1503,7 +1505,7 @@ int game_options_run(const char *file, const char *title, int glyphs, int paused
 				break;
 			}
 			case OACT_PICTURE: {
-				const int r = run_gamepic(file, paused);
+				const int r = run_gamepic(file, paused, cheats_resume);
 				options_cheats_counts(o); /* Shape's widescreen cheat is a cheat too */
 				if (r == -2)
 					result = 1;

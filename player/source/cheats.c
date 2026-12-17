@@ -563,13 +563,14 @@ void cheats_free(cheat_list *l)
 }
 
 /* one byte, written and reported only when it changes */
-static void put8(const cheat_mem *m, uint32_t a, uint8_t v)
+static int put8(const cheat_mem *m, uint32_t a, uint8_t v) /* 1 when it changed the byte */
 {
 	if (m->mem[a] == v)
-		return;
+		return 0;
 	m->mem[a] = v;
 	if (m->changed)
 		m->changed(a, m->ctx);
+	return 1;
 }
 
 /* a write code (W, BTN, BOOT) runs at this pass */
@@ -593,18 +594,16 @@ static int64_t place(const cheat_mem *m, uint32_t addr, int w16)
 	return addr;
 }
 
-/* a write code that runs at this pass (write_runs) at addr with value */
-static void write_code(const cheat_mem *m, int type, uint32_t addr, uint16_t value)
+/* a write code that runs at this pass (write_runs) at addr with value; 1 when it changed RAM */
+static int write_code(const cheat_mem *m, int type, uint32_t addr, uint16_t value)
 {
 	int w16 = type == CT_W16 || type == CT_BTN16 || type == CT_BOOT16;
 	int64_t a = place(m, addr, w16);
 	if (a < 0)
-		return;
-	if (w16) {
-		put8(m, (uint32_t)a, (uint8_t)(value >> 8));
-		put8(m, (uint32_t)a + 1, (uint8_t)value);
-	} else
-		put8(m, (uint32_t)a, (uint8_t)value);
+		return 0;
+	if (w16)
+		return put8(m, (uint32_t)a, (uint8_t)(value >> 8)) | put8(m, (uint32_t)a + 1, (uint8_t)value);
+	return put8(m, (uint32_t)a, (uint8_t)value);
 }
 
 /* a conditional's test; false when its address does not fit below size */
@@ -637,10 +636,12 @@ static int code_span(const cheat_code *k, const cheat_code *end)
 	return k->type == CT_REPEAT && k + 1 < end ? 2 : 1;
 }
 
-/* codes k to end of cheat c (its own or its restore codes), at variant var */
-static void run_codes(const cheat_list *l, const cheat *c, const cheat_code *k, const cheat_code *end,
+/* codes k to end of cheat c (its own or its restore codes), at variant var;
+ * the write codes (each repeated one too) that changed RAM */
+static int run_codes(const cheat_list *l, const cheat *c, const cheat_code *k, const cheat_code *end,
                       int var, const cheat_mem *m, int when, int gs_held)
 {
+	int changed = 0;
 	while (k < end) {
 		uint16_t v;
 		switch (k->type) {
@@ -664,17 +665,18 @@ static void run_codes(const cheat_list *l, const cheat *c, const cheat_code *k, 
 				uint16_t inc = k->value;
 				if (write_runs(n->type, when, gs_held) && code_value(l, c, n, var, &v))
 					for (uint32_t i = 0; i < count; i++)
-						write_code(m, n->type, n->addr + i * step, (uint16_t)(v + i * inc));
+						changed += write_code(m, n->type, n->addr + i * step, (uint16_t)(v + i * inc));
 				k += 2;
 			}
 			break;
 		default:
 			if (write_runs(k->type, when, gs_held) && code_value(l, c, k, var, &v))
-				write_code(m, k->type, k->addr, v);
+				changed += write_code(m, k->type, k->addr, v);
 			k++;
 			break;
 		}
 	}
+	return changed;
 }
 
 void cheats_run(const cheat_list *l, const cheat_state *s, const cheat_mem *m, int when, int gs_held)
@@ -698,11 +700,16 @@ int cheats_wide(const cheat_list *l)
 	return -1;
 }
 
-void cheats_restore(const cheat_list *l, int i, const cheat_mem *m)
+int cheats_restore(const cheat_list *l, int i, const cheat_mem *m)
 {
 	if (i < 0 || i >= l->n || !m->size || (m->size & (m->size - 1)))
-		return;
+		return 0;
 	const cheat *c = &l->c[i];
 	const cheat_code *k = &l->codes[c->rcode0];
-	run_codes(l, c, k, k + c->nrcodes, 0, m, CHEATS_VI, 0);
+	return run_codes(l, c, k, k + c->nrcodes, 0, m, CHEATS_VI, 0);
+}
+
+int cheats_wide_off_reset(int was_on, int on, int nrcodes, int running, int resumes)
+{
+	return was_on && !on && nrcodes <= 0 && (running || resumes);
 }
