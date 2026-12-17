@@ -1070,7 +1070,7 @@ static int run_pick_image(char *out, unsigned size)
  * apply at once (Shape as the page closes: each change rebuilds frame
  * buffers), but Resolution: a change of what the game draws at asks to
  * restart it. 0 for Back, -2 for HOME, 1 to restart the game. */
-static int gamepic_hit_now(int x, int y) { return gamepic_hit(x, y); }
+static int gamepic_hit_now(int x, int y) { return gamepic_hit(&g_view.gamepic, x, y); }
 
 static int picture_set_any(const char *file)
 {
@@ -1087,7 +1087,7 @@ static int run_gamepic(const char *file, int paused)
 	memset(&f, 0, sizeof(f));
 	input_menu_state(&f.m);
 	gamepic_open(g, gameopt_picture(file, GAMEOPT_MODE), gameopt_picture(file, GAMEOPT_SHAPE),
-	             gameopt_picture(file, GAMEOPT_SPEED), gameopt_picture(file, GAMEOPT_FILTER), gameopt_lines(file), f.m.type[0] >= 0);
+	             gameopt_picture(file, GAMEOPT_SPEED), gameopt_picture(file, GAMEOPT_FILTER), gameopt_lines(file), f.m.type[0] >= 0, 0);
 	const int shape_at_open = g->set[PIC_SHAPE];
 	g_view.screen = SETUP_GAMEPIC;
 	g_view.line[0] = 0;

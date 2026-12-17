@@ -84,5 +84,30 @@ int main(void){
 	gameopt_parse("Conker.Z64\t720p\n"); assert(gameopt_renamed("Conker.z64","Conker.zip")==1 && gameopt_lines("Conker.zip")==720);
 	gameopt_parse("Conker.z64\t720p\nconker.ZIP\tnative\n"); assert(gameopt_renamed("Conker.z64","Conker.zip")==0 && gameopt_lines("Conker.z64")==720);
 	gameopt_parse("conker.z64\t720p\n"); assert(gameopt_renamed("conker.z64","Conker.z64")==1 && gameopt_lines("Conker.z64")==720);
+	/* the widescreen cheat's Shape (2026-12-17): shape=2, and the Shape kept from before it (shapekept=-1 Default, 0, 1) */
+	gameopt_parse("Wide.z64\tshape=2\tshapekept=1\nKeptDef.z64\tshapekept=-1\nOld.z64\tshape=3\n");
+	assert(GAMEOPT_SHAPE_CHEAT==2 && gameopt_picture("Wide.z64",GAMEOPT_SHAPE)==GAMEOPT_SHAPE_CHEAT && gameopt_shape_kept("Wide.z64")==1);
+	assert(gameopt_shape_kept("KeptDef.z64")==-1 && gameopt_picture("KeptDef.z64",GAMEOPT_SHAPE)==-1); /* a kept Shape alone keeps the line */
+	assert(gameopt_picture("Old.z64",GAMEOPT_SHAPE)==-1 && gameopt_shape_kept("Old.z64")==-2);
+	assert(gameopt_shape_kept("nope")==-2 && gameopt_shape_kept(NULL)==-2);
+	n=gameopt_text(t,sizeof t);
+	assert(!strcmp(t,"Wide.z64\tshape=2\tshapekept=1\nKeptDef.z64\tshapekept=-1\n"));
+	assert(gameopt_set_picture("Mk.z64",GAMEOPT_SHAPE,GAMEOPT_SHAPE_CHEAT)==0 && gameopt_set_shape_kept("Mk.z64",0)==0);
+	assert(gameopt_picture("Mk.z64",GAMEOPT_SHAPE)==2 && gameopt_shape_kept("Mk.z64")==0);
+	assert(gameopt_set_picture("Mk.z64",GAMEOPT_SHAPE,3)==0 && gameopt_picture("Mk.z64",GAMEOPT_SHAPE)==-1); /* past the cheat: cleared */
+	assert(gameopt_set_picture("Mk.z64",GAMEOPT_SHAPE,2)==0);
+	n=gameopt_text(t,sizeof t); assert(strstr(t,"Mk.z64\tshape=2\tshapekept=0\n"));
+	/* -2 clears it (anything else outside -1..1 too); a line with nothing left goes */
+	assert(gameopt_set_shape_kept("KeptDef.z64",-2)==0 && gameopt_shape_kept("KeptDef.z64")==-2);
+	assert(gameopt_set_shape_kept("Mk.z64",2)==0 && gameopt_shape_kept("Mk.z64")==-2);
+	assert(gameopt_set_shape_kept("Never.z64",-2)==0);
+	n=gameopt_text(t,sizeof t); assert(!strcmp(t,"Wide.z64\tshape=2\tshapekept=1\nMk.z64\tshape=2\n"));
+	assert(gameopt_set_shape_kept("a\tb.z64",1)==-1);
+	gameopt_parse("Bad1.z64\tshapekept=2\nBad2.z64\tshapekept=x\nBad3.z64\tshapekept=-2\nBad4.z64\tshapekept=-12\nBad5.z64\tshapekept=\n");
+	assert(gameopt_text(NULL,0)==0 && gameopt_shape_kept("Bad1.z64")==-2 && gameopt_shape_kept("Bad4.z64")==-2);
+	/* a rename carries it, with the Shape */
+	gameopt_parse("Wide.z64\tshape=2\tshapekept=-1\n");
+	assert(gameopt_renamed("Wide.z64","Wide.zip")==1 && gameopt_shape_kept("Wide.zip")==-1 && gameopt_picture("Wide.zip",GAMEOPT_SHAPE)==2);
+	assert(gameopt_shape_kept("Wide.z64")==-2);
 	(void)n;
 	puts("gameopt ok"); return 0; }

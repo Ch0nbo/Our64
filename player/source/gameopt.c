@@ -6,10 +6,12 @@
 #include <strings.h>
 
 #define GAMEOPT_MAX 512
-static struct { char file[128]; int lines; int pic[GAMEOPT_PICTURE_KEYS]; char fixes[8]; } g_opt[GAMEOPT_MAX];
+static struct { char file[128]; int lines; int pic[GAMEOPT_PICTURE_KEYS]; int kept; char fixes[8]; } g_opt[GAMEOPT_MAX];
 static int g_n;
 static const char *const g_key[GAMEOPT_PICTURE_KEYS] = { "mode=", "shape=", "speed=", "filter=" };
-static const int g_key_max[GAMEOPT_PICTURE_KEYS] = { 2, 1, 1, 3 };
+static const int g_key_max[GAMEOPT_PICTURE_KEYS] = { 2, GAMEOPT_SHAPE_CHEAT, 1, 3 };
+#define KEPT_NONE (-2)
+static int kept_ok(int v) { return v >= -1 && v <= 1; }
 
 /* A game code: 4 letters or digits ("NZLE"), or "none" (fixes.h's FIXES_NONE). */
 static int fixes_code_ok(const char *code)
@@ -37,7 +39,7 @@ int gameopt_norm_lines(int lines) { return lines == 720 || lines == GAMEOPT_NATI
 
 static int is_default(int i)
 {
-	if (g_opt[i].lines != GAMEOPT_DEFAULT || g_opt[i].fixes[0])
+	if (g_opt[i].lines != GAMEOPT_DEFAULT || g_opt[i].fixes[0] || g_opt[i].kept != KEPT_NONE)
 		return 0;
 	for (int k = 0; k < GAMEOPT_PICTURE_KEYS; k++)
 		if (g_opt[i].pic[k] >= 0)
@@ -52,6 +54,7 @@ static int add(const char *file)
 	snprintf(g_opt[g_n].file, sizeof(g_opt[g_n].file), "%s", file);
 	g_opt[g_n].lines = GAMEOPT_DEFAULT;
 	g_opt[g_n].fixes[0] = 0;
+	g_opt[g_n].kept = KEPT_NONE;
 	for (int k = 0; k < GAMEOPT_PICTURE_KEYS; k++)
 		g_opt[g_n].pic[k] = -1;
 	return g_n++;
@@ -87,6 +90,8 @@ void gameopt_parse(const char *text)
 				g_opt[i].lines = 480;
 			else if (!strcmp(w, "native"))
 				g_opt[i].lines = GAMEOPT_NATIVE;
+			if (!strcmp(w, "shapekept=-1") || !strcmp(w, "shapekept=0") || !strcmp(w, "shapekept=1"))
+				g_opt[i].kept = atoi(w + 10);
 			if (!strncmp(w, "fixes=", 6) && fixes_code_ok(w + 6))
 				snprintf(g_opt[i].fixes, sizeof(g_opt[i].fixes), "%s", w + 6);
 			for (int k = 0; k < GAMEOPT_PICTURE_KEYS; k++) {
@@ -132,6 +137,8 @@ int gameopt_text(char *out, unsigned size)
 		for (int k = 0; k < GAMEOPT_PICTURE_KEYS; k++)
 			if (g_opt[i].pic[k] >= 0)
 				n += snprintf(line + n, sizeof(line) - (size_t)n, "\t%s%d", g_key[k], g_opt[i].pic[k]);
+		if (g_opt[i].kept != KEPT_NONE)
+			n += snprintf(line + n, sizeof(line) - (size_t)n, "\tshapekept=%d", g_opt[i].kept);
 		if (g_opt[i].fixes[0])
 			n += snprintf(line + n, sizeof(line) - (size_t)n, "\tfixes=%s", g_opt[i].fixes);
 		n += snprintf(line + n, sizeof(line) - (size_t)n, "\n");
@@ -187,6 +194,27 @@ int gameopt_set_picture(const char *file, int key, int value)
 			return -1;
 	}
 	g_opt[i].pic[key] = value < 0 || value > g_key_max[key] ? -1 : value;
+	return 0;
+}
+
+int gameopt_shape_kept(const char *file)
+{
+	const int i = file ? find(file) : -1;
+	return i >= 0 ? g_opt[i].kept : KEPT_NONE;
+}
+
+int gameopt_set_shape_kept(const char *file, int value)
+{
+	if (!kept_ok(value))
+		value = KEPT_NONE;
+	int i = find(file);
+	if (i < 0) {
+		if (value == KEPT_NONE)
+			return 0;
+		if ((i = add(file)) < 0)
+			return -1;
+	}
+	g_opt[i].kept = value;
 	return 0;
 }
 

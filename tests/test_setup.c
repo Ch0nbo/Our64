@@ -1402,9 +1402,9 @@ static void options_six_rows_fit_above_the_legend(void)
 static void gamepic_resolution_row(void)
 {
 	gamepic_ui g;
-	gamepic_open(&g, -1, -1, -1, -1, GAMEOPT_DEFAULT, 1);
+	gamepic_open(&g, -1, -1, -1, -1, GAMEOPT_DEFAULT, 1, 0);
 	CHECK(GAMEPIC_ROWS == 5 && g.set[PIC_RES] == -1 && gamepic_lines(&g) == GAMEOPT_DEFAULT);
-	CHECK(gamepic_columns(PIC_RES) == 4 && !strcmp(gamepic_column_name(PIC_RES, 0), "Default") &&
+	CHECK(gamepic_columns(&g, PIC_RES) == 4 && !strcmp(gamepic_column_name(PIC_RES, 0), "Default") &&
 	      !strcmp(gamepic_column_name(PIC_RES, 1), "Native") && !strcmp(gamepic_column_name(PIC_RES, 3), "720p"));
 	for (int i = 0; i < 6; i++)
 		gamepic_event(&g, PEV_DOWN, -1);
@@ -1415,7 +1415,7 @@ static void gamepic_resolution_row(void)
 	CHECK(gamepic_pick_lines(&g) == 720 && gamepic_event(&g, PEV_OK, -1) == GPACT_SET);
 	gamepic_applied(&g);
 	CHECK(gamepic_lines(&g) == 720 && g.set[PIC_RES] == 2);
-	gamepic_open(&g, -1, -1, -1, -1, 480, 1);
+	gamepic_open(&g, -1, -1, -1, -1, 480, 1, 0);
 	CHECK(gamepic_lines(&g) == 480);
 	gamepic_event(&g, PEV_UP, -1);
 	for (int i = 0; i < 6; i++)
@@ -1423,16 +1423,54 @@ static void gamepic_resolution_row(void)
 	gamepic_event(&g, PEV_LEFT, -1);
 	gamepic_event(&g, PEV_LEFT, -1);
 	CHECK(gamepic_pick_lines(&g) == GAMEOPT_DEFAULT && gamepic_event(&g, PEV_OK, -1) == GPACT_SET); /* Default clears it */
-	gamepic_open(&g, -1, -1, -1, -1, GAMEOPT_NATIVE, 1);
+	gamepic_open(&g, -1, -1, -1, -1, GAMEOPT_NATIVE, 1, 0);
 	CHECK(gamepic_lines(&g) == GAMEOPT_NATIVE);
-	gamepic_open(&g, -1, -1, -1, -1, 999, 1);
+	gamepic_open(&g, -1, -1, -1, -1, 999, 1, 0);
 	CHECK(gamepic_lines(&g) == GAMEOPT_DEFAULT);
 	/* the four columns fit in the row; a tap on 720p selects it */
 	int r[4], row[4];
 	gamepic_value_rect(PIC_RES, 3, r);
 	picture_row_rect(PIC_RES, row);
 	CHECK(r[0] + r[2] <= row[0] + row[2] && r[1] > row[1] && r[1] + r[3] < row[1] + row[3]);
-	CHECK(gamepic_hit(r[0] + 5, r[1] + 5) == PIC_RES * 8 + 4);
+	CHECK(gamepic_hit(&g, r[0] + 5, r[1] + 5) == PIC_RES * 8 + 4);
+}
+
+/* Shape's 4th column, "16:9 widescreen cheat" (2026-12-17): only on a game with a widescreen cheat. */
+static void gamepic_wide_cheat_column(void)
+{
+	gamepic_ui g;
+	int r[4], row[4];
+	gamepic_open(&g, -1, -1, -1, -1, GAMEOPT_DEFAULT, 1, 0);
+	CHECK(gamepic_columns(&g, PIC_SHAPE) == 3 && gamepic_columns(&g, PIC_RES) == 4 && gamepic_columns(&g, PIC_SPEED) == 3);
+	gamepic_value_rect(PIC_SHAPE, 3, r);
+	CHECK(gamepic_hit(&g, r[0] + 5, r[1] + 5) == PIC_SHAPE * 8); /* no column there: the row */
+	gamepic_event(&g, PEV_DOWN, -1);
+	for (int i = 0; i < 4; i++)
+		gamepic_event(&g, PEV_RIGHT, -1);
+	CHECK(g.row == PIC_SHAPE && g.pick[PIC_SHAPE] == 2);
+	gamepic_open(&g, -1, GAMEOPT_SHAPE_CHEAT, -1, -1, GAMEOPT_DEFAULT, 1, 0); /* its list changed: read as Default */
+	CHECK(g.set[PIC_SHAPE] == -1 && g.pick[PIC_SHAPE] == 0);
+
+	gamepic_open(&g, -1, -1, -1, -1, GAMEOPT_DEFAULT, 1, 1);
+	CHECK(gamepic_columns(&g, PIC_SHAPE) == 4 && gamepic_columns(&g, PIC_SCREEN) == picture_values(PIC_SCREEN) + 1 &&
+	      gamepic_columns(&g, PIC_RES) == 4 && gamepic_columns(&g, PIC_SPEED) == 3);
+	CHECK(!strcmp(gamepic_column_name(PIC_SHAPE, 3), "16:9 widescreen cheat") && !strcmp(gamepic_column_name(PIC_SHAPE, 2), "16:9 stretched"));
+	picture_row_rect(PIC_SHAPE, row);
+	CHECK(r[0] + r[2] <= row[0] + row[2] && r[1] > row[1] && r[1] + r[3] < row[1] + row[3]);
+	CHECK(gamepic_hit(&g, r[0] + 5, r[1] + 5) == PIC_SHAPE * 8 + 4);
+	gamepic_event(&g, PEV_DOWN, -1);
+	for (int i = 0; i < 4; i++)
+		gamepic_event(&g, PEV_RIGHT, -1);
+	CHECK(g.row == PIC_SHAPE && g.pick[PIC_SHAPE] == 3 && gamepic_event(&g, PEV_OK, -1) == GPACT_SET);
+	gamepic_applied(&g);
+	CHECK(g.set[PIC_SHAPE] == GAMEOPT_SHAPE_CHEAT && gamepic_event(&g, PEV_OK, -1) == GPACT_NONE);
+	/* a tap on it and A: GPACT_SET with pick 3 */
+	gamepic_open(&g, -1, PICTURE_WIDE, -1, -1, GAMEOPT_DEFAULT, 1, 1);
+	const int t = gamepic_hit(&g, r[0] + 5, r[1] + 5);
+	CHECK(gamepic_event(&g, PEV_TOUCH_DOWN, t) == GPACT_NONE && gamepic_event(&g, PEV_TOUCH_UP, t) == GPACT_NONE);
+	CHECK(g.row == PIC_SHAPE && g.pick[PIC_SHAPE] == 3 && gamepic_event(&g, PEV_OK, -1) == GPACT_SET);
+	gamepic_open(&g, -1, GAMEOPT_SHAPE_CHEAT, -1, -1, GAMEOPT_DEFAULT, 1, 1); /* set: in use */
+	CHECK(g.set[PIC_SHAPE] == GAMEOPT_SHAPE_CHEAT && g.pick[PIC_SHAPE] == 3);
 }
 
 static void start_on_picks_all_recent_or_favorites(void)
@@ -1666,6 +1704,7 @@ int main(void)
 	RUN(options_cheats_row_opens_cheats);
 	RUN(options_six_rows_fit_above_the_legend);
 	RUN(gamepic_resolution_row);
+	RUN(gamepic_wide_cheat_column);
 	RUN(start_on_picks_all_recent_or_favorites);
 	RUN(browser_opens_drives_then_folders_and_uses_one);
 	RUN(browser_scrolls_long_lists);

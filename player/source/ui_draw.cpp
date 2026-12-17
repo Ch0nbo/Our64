@@ -1604,8 +1604,16 @@ void value_box(const int vr[4], const char * value, bool in_use, bool picked, bo
 	char label[48];
 	snprintf(label, sizeof(label), "%s%s", in_use ? "✓ " : "", value);
 	const our_surface & on = in_use ? T.panel : T.bar;
-	text(vr[0] + vr[2] / 2, vr[1] + (vr[3] - 20) / 2 - 1, label, fit(label, 20, 14, vr[2] - 24), dead ? rgb(theme_off(&on)) : rgb(on.ink),
-	     GUI_TEXT_JUSTIFY_CENTER);
+	const PixelColor ink = dead ? rgb(theme_off(&on)) : rgb(on.ink);
+	if (text_width(label, 14) > vr[2] - 24 && strchr(label, ' ') != nullptr) { // too long for one line: two
+		std::string lines[2];
+		int px = 14;
+		const int k = wrap_fit(label, px, 12, vr[2] - 24, lines, 2), step = px + 1;
+		for (int i = 0; i < k; i++)
+			text(vr[0] + vr[2] / 2, vr[1] + (vr[3] - (k * step - 1)) / 2 - 1 + i * step, lines[i].c_str(), px, ink, GUI_TEXT_JUSTIFY_CENTER);
+		return;
+	}
+	text(vr[0] + vr[2] / 2, vr[1] + (vr[3] - 20) / 2 - 1, label, fit(label, 20, 14, vr[2] - 24), ink, GUI_TEXT_JUSTIFY_CENTER);
 }
 
 void value_rows(int rows, int sel, const char * (*name)(int), int (*values)(int), const char * (*value)(int, int),
@@ -2567,6 +2575,7 @@ void draw_options(const setup_view & sv)
 // first in each; the game's name under the header (Zach, 2026-11-11).
 const gamepic_ui * g_rows_gamepic; // for gamepic_greyed
 bool gamepic_greyed(int row, int i) { return gamepic_off(g_rows_gamepic, row, i) != 0; }
+int gamepic_columns_drawn(int row) { return gamepic_columns(g_rows_gamepic, row); }
 
 void draw_gamepic(const setup_view & sv)
 {
@@ -2577,7 +2586,7 @@ void draw_gamepic(const setup_view & sv)
 	for (int row = 0; row < GAMEPIC_ROWS; row++)
 		in_use[row] = g.set[row] + 1;
 	g_rows_gamepic = &g;
-	value_rows(GAMEPIC_ROWS, g.row, picture_row_name, gamepic_columns, gamepic_column_name, g.pick, in_use, page, gamepic_greyed, picture_cycler,
+	value_rows(GAMEPIC_ROWS, g.row, picture_row_name, gamepic_columns_drawn, gamepic_column_name, g.pick, in_use, page, gamepic_greyed, picture_cycler,
 	           gamepic_value_rect, picture_row_rect);
 	row_about(GAMEPIC_ROWS, "Default uses Settings > Picture", picture_row_rect);
 	pause_key keys[6];

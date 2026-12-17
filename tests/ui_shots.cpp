@@ -1364,12 +1364,12 @@ void shots_setup()
 		sv.options.row = OPT_FIXES;
 		shot("options-paused-fixes", v);
 		sv.screen = SETUP_GAMEPIC; // This Game's Settings > Picture: Default first in each row
-		gamepic_open(&sv.gamepic, -1, PICTURE_WIDE, -1, SHADER_CRT, GAMEOPT_DEFAULT, 1);
+		gamepic_open(&sv.gamepic, -1, PICTURE_WIDE, -1, SHADER_CRT, GAMEOPT_DEFAULT, 1, 0);
 		shot("options-picture", v);
 		sv.gamepic.row = PIC_SCREEN;
 		sv.gamepic.pick[PIC_SCREEN] = 2;
 		shot("options-picture-pick", v);
-		gamepic_open(&sv.gamepic, -1, PICTURE_WIDE, -1, SHADER_CRT, GAMEOPT_NATIVE, 1);
+		gamepic_open(&sv.gamepic, -1, PICTURE_WIDE, -1, SHADER_CRT, GAMEOPT_NATIVE, 1, 0);
 		sv.gamepic.row = PIC_RES; // its own Resolution: Default, Native, 480p, 720p
 		sv.gamepic.pick[PIC_RES] = 3;
 		shot("options-picture-resolution", v);

@@ -289,25 +289,29 @@ int  options_legend(const options_ui *o, int type, pause_key *keys, int max);
  * what every game has until the player picks something else here; picking
  * Default again clears it. set[]: the game's own value per row, -1 Default.
  * pick[]: the column left/right is on (0 Default, then the values); A applies
- * it (GPACT_SET: row and pick, then gamepic_applied). */
+ * it (GPACT_SET: row and pick, then gamepic_applied). A game with a
+ * widescreen cheat (wide_cheat, 2026-12-17) has a 4th Shape column, "16:9
+ * widescreen cheat" (GAMEOPT_SHAPE_CHEAT); on a game without one, a Shape
+ * set to it reads as Default. */
 typedef struct {
 	int row;
 	int set[PIC_ROWS];
 	int pick[PIC_ROWS];
 	int gamepad;      /* a GamePad is connected: GamePad only can be picked */
+	int wide_cheat;   /* the game has a widescreen cheat: Shape's 4th column */
 	int touched;
 } gamepic_ui;
 enum { GPACT_NONE, GPACT_BACK, GPACT_HOME, GPACT_SET };
-void gamepic_open(gamepic_ui *g, int mode, int shape, int speed, int filter, int lines, int gamepad); /* each -1 for Default; lines GAMEOPT_DEFAULT */
+void gamepic_open(gamepic_ui *g, int mode, int shape, int speed, int filter, int lines, int gamepad, int wide_cheat); /* each -1 for Default; lines GAMEOPT_DEFAULT */
 int  gamepic_event(gamepic_ui *g, int event, int target);
 void gamepic_applied(gamepic_ui *g);
-int  gamepic_columns(int row);                       /* Default and the row's values */
-const char *gamepic_column_name(int row, int i);     /* "Default", "TV only", ... */
+int  gamepic_columns(const gamepic_ui *g, int row);  /* Default and the row's values (Shape's widescreen cheat with wide_cheat) */
+const char *gamepic_column_name(int row, int i);     /* "Default", "TV only", ..., "16:9 widescreen cheat" */
 int  gamepic_off(const gamepic_ui *g, int row, int i);
 void gamepic_value_rect(int row, int i, int r[4]);   /* four fit beside the row's name */
 int  gamepic_lines(const gamepic_ui *g);             /* Resolution's set value as lines: GAMEOPT_DEFAULT, 480, 720, GAMEOPT_NATIVE */
 int  gamepic_pick_lines(const gamepic_ui *g);        /* the same for the column picked */
-int  gamepic_hit(int x, int y);                      /* as picture_hit */
+int  gamepic_hit(const gamepic_ui *g, int x, int y); /* as picture_hit */
 int  gamepic_legend(const gamepic_ui *g, int type, pause_key *keys, int max);
 
 /* A page of choices, the one in use marked (Resolution, Cover, Fixes): A

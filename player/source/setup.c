@@ -1193,23 +1193,27 @@ int options_legend(const options_ui *o, int type, pause_key *keys, int max)
 
 /* ---- This Game's Settings > Picture ---- */
 
-int gamepic_columns(int row) { return picture_values(row) + 1; }
+int gamepic_columns(const gamepic_ui *g, int row) { return picture_values(row) + 1 + (row == PIC_SHAPE && g->wide_cheat); }
 
-const char *gamepic_column_name(int row, int i) { return i == 0 ? "Default" : picture_value_name(row, i - 1); }
+const char *gamepic_column_name(int row, int i)
+{
+	return i == 0 ? "Default" : row == PIC_SHAPE && i == GAMEOPT_SHAPE_CHEAT + 1 ? "16:9 widescreen cheat" : picture_value_name(row, i - 1);
+}
 
 int gamepic_off(const gamepic_ui *g, int row, int i) { return i > 0 && row == PIC_SCREEN && !g->gamepad && mode_uses_gamepad(i - 1); }
 
-void gamepic_open(gamepic_ui *g, int mode, int shape, int speed, int filter, int lines, int gamepad)
+void gamepic_open(gamepic_ui *g, int mode, int shape, int speed, int filter, int lines, int gamepad, int wide_cheat)
 {
 	memset(g, 0, sizeof(*g));
+	g->wide_cheat = wide_cheat;
 	g->set[PIC_SCREEN] = mode;
 	g->set[PIC_SHAPE] = shape;
 	g->set[PIC_SPEED] = speed;
 	g->set[PIC_SHADER] = filter;
 	g->set[PIC_RES] = lines == 480 || lines == 720 || lines == GAMEOPT_NATIVE ? res_pick(lines) : -1;
 	for (int row = 0; row < GAMEPIC_ROWS; row++) {
-		if (g->set[row] < 0 || g->set[row] >= picture_values(row))
-			g->set[row] = -1;
+		if (g->set[row] < 0 || g->set[row] >= gamepic_columns(g, row) - 1)
+			g->set[row] = -1; /* Shape's widescreen cheat on a game without one too */
 		g->pick[row] = g->set[row] + 1;
 	}
 	g->gamepad = gamepad;
@@ -1237,7 +1241,7 @@ int gamepic_event(gamepic_ui *g, int event, int target)
 		int e = tap(&g->touched, event, target, arrow || now);
 		if (e == -2) {
 			gamepic_select(g, row);
-			if (value >= 0 && value < gamepic_columns(row) && !gamepic_off(g, row, value))
+			if (value >= 0 && value < gamepic_columns(g, row) && !gamepic_off(g, row, value))
 				g->pick[row] = value;
 			return GPACT_NONE;
 		}
@@ -1259,7 +1263,7 @@ int gamepic_event(gamepic_ui *g, int event, int target)
 	}
 	case PEV_LEFT:
 	case PEV_RIGHT: {
-		const int step = event == PEV_LEFT ? -1 : 1, n = gamepic_columns(g->row);
+		const int step = event == PEV_LEFT ? -1 : 1, n = gamepic_columns(g, g->row);
 		for (int i = g->pick[g->row] + step; i >= 0 && i < n; i += step)
 			if (!gamepic_off(g, g->row, i)) {
 				g->pick[g->row] = i;
@@ -1288,7 +1292,7 @@ static int gamepic_column_lines(int column) { return column <= 0 ? GAMEOPT_DEFAU
 int gamepic_lines(const gamepic_ui *g) { return gamepic_column_lines(g->set[PIC_RES] + 1); }
 int gamepic_pick_lines(const gamepic_ui *g) { return gamepic_column_lines(g->pick[PIC_RES]); }
 
-int gamepic_hit(int x, int y)
+int gamepic_hit(const gamepic_ui *g, int x, int y)
 {
 	int r[4];
 	for (int row = 0; row < GAMEPIC_ROWS; row++) {
@@ -1297,7 +1301,7 @@ int gamepic_hit(int x, int y)
 			if (inside(x, y, r))
 				return row * 8 + (right ? PIC_ARROW_RIGHT : PIC_ARROW_LEFT);
 		}
-		for (int i = 0; i < gamepic_columns(row) && !picture_cycler(row); i++) {
+		for (int i = 0; i < gamepic_columns(g, row) && !picture_cycler(row); i++) {
 			gamepic_value_rect(row, i, r);
 			if (inside(x, y, r))
 				return row * 8 + i + 1;
