@@ -1139,15 +1139,20 @@ const char *options_row_about(const options_ui *o)
 }
 
 /* From Our ROMs (with Cheats, Rename and Delete): six in the room of four,
- * closer than Our Settings' five, so the about line stays above the legend;
- * the gap of 5 keeps a selected row's frame off the next. From the pause
- * menu: four, Settings' own. */
+ * closer than Our Settings' five, so the about line stays above the legend.
+ * The gap of 5 is a selected row's frame (it grows 5 px): the frame meets the
+ * next row without overlapping it. Unlike Our Settings' gaps, which take no
+ * tap, this screen's gap belongs to the row above (options_tap_rect), on
+ * purpose: no dead strip between rows this close. From the pause menu: four,
+ * Settings' own rows and gaps. */
 #define OPT6_Y 128
 #define OPT6_STEP 42
 #define OPT6_H 37
+static int options_six(const options_ui *o) { return options_rows(o) > 4; }
+
 void options_row_rect(const options_ui *o, int row, int r[4])
 {
-	if (options_rows(o) > 4) {
+	if (options_six(o)) {
 		r[0] = SROW_X;
 		r[1] = OPT6_Y + row * OPT6_STEP;
 		r[2] = SROW_W;
@@ -1157,13 +1162,19 @@ void options_row_rect(const options_ui *o, int row, int r[4])
 	}
 }
 
+/* Where a tap picks the row: the drawn row, and with six rows the gap under it. */
+static void options_tap_rect(const options_ui *o, int row, int r[4])
+{
+	options_row_rect(o, row, r);
+	if (options_six(o))
+		r[3] = OPT6_STEP;
+}
+
 int options_hit(const options_ui *o, int x, int y)
 {
 	int r[4];
 	for (int row = 0; row < options_rows(o); row++) {
-		options_row_rect(o, row, r);
-		if (options_rows(o) > 4) /* six rows: the gap under a row is its own, no dead strip between */
-			r[3] = OPT6_STEP;
+		options_tap_rect(o, row, r);
 		if (inside(x, y, r))
 			return row;
 	}

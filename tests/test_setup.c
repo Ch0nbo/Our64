@@ -1343,8 +1343,7 @@ static void options_cheats_row_opens_cheats(void)
 			int n = options_legend(&o, 0, keys, 6);
 			CHECK(n == 4 && !strcmp(keys[3].label, "OK") && !keys[3].dim);
 			CHECK(options_event(&o, PEV_OK, -1) == OACT_CHEATS);
-			const char *about = options_row_about(&o);
-			CHECK(about[0] && strcmp(about, "Settings > Picture for this game alone"));
+			CHECK(!strcmp(options_row_about(&o), "GameShark codes for this game"));
 		}
 	options_open(&o, 0, COVER_NONE, 1, 0, 0); /* a tap selects it, a tap on it opens it */
 	CHECK(options_event(&o, PEV_TOUCH_DOWN, OPT_CHEATS) == OACT_NONE && options_event(&o, PEV_TOUCH_UP, OPT_CHEATS) == OACT_NONE);
@@ -1361,7 +1360,7 @@ static void options_cheats_row_opens_cheats(void)
 static void options_six_rows_fit_above_the_legend(void)
 {
 	options_ui o;
-	int r[4], prev[4], under[4], first[4];
+	int r[4], prev[4], next[4], under[4], first[4];
 	options_open(&o, 0, COVER_NONE, 1, 0, 0);
 	options_row_rect(&o, 0, first);
 	CHECK(first[1] >= 120); /* under the game's name */
@@ -1375,10 +1374,10 @@ static void options_six_rows_fit_above_the_legend(void)
 	CHECK(under[1] >= r[1] + r[3] + 5 && under[1] + 4 + 20 <= 412);
 	for (int row = 0; row + 1 < options_rows(&o); row++) { /* a tap in the gap under a row is that row's */
 		options_row_rect(&o, row, r);
-		for (int y = r[1] + r[3]; y < r[1] + 42; y++)
+		options_row_rect(&o, row + 1, next);
+		for (int y = r[1] + r[3]; y < next[1]; y++)
 			CHECK(options_hit(&o, r[0] + 10, y) == row);
-		options_row_rect(&o, row + 1, prev);
-		CHECK(options_hit(&o, r[0] + 10, prev[1]) == row + 1);
+		CHECK(options_hit(&o, r[0] + 10, next[1]) == row + 1);
 	}
 	options_open(&o, 0, COVER_NONE, 0, 0, 1); /* four from the pause menu: Settings' own rows */
 	options_row_rect(&o, 0, r);
