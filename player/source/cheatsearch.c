@@ -230,3 +230,8 @@ uint32_t csearch_limit(const csearch *s)
 {
 	return limit(s->wide);
 }
+
+int csearch_every(const csearch *s)
+{
+	return s->started && !s->known && !s->can_undo && s->count == (s->wide ? s->size / 2 : s->size);
+}

@@ -443,6 +443,30 @@ static int one_line(const char *s, size_t *len)
 	return !s[*len];
 }
 
+/* The name, trimmed as the parser reads it, comes back as a name line: 1,
+ * with where it starts and its length; 0 not. */
+static int name_span(const char *name, const char **start, size_t *len)
+{
+	size_t nl;
+	uint32_t w, v;
+	int t;
+	if (!name || !one_line(name, &nl))
+		return 0;
+	while (nl > 0 && (name[nl - 1] == ' ' || name[nl - 1] == '\t'))
+		nl--;
+	if (user_line(name, name + nl, start, &w, &v, &t) != UL_NAME)
+		return 0;
+	*len = nl - (size_t)(*start - name);
+	return *len < sizeof(((cheat *)0)->name);
+}
+
+int cheats_name_ok(const char *name)
+{
+	const char *p;
+	size_t nl;
+	return name_span(name, &p, &nl);
+}
+
 int cheats_user_append(const char *text, const char *name, const char *code_line, char *out, unsigned size)
 {
 	size_t nl, cl, o = 0;
@@ -453,16 +477,8 @@ int cheats_user_append(const char *text, const char *name, const char *code_line
 		text = "";
 	if (size)
 		out[0] = 0;
-	/* the name, trimmed as the parser reads it, must come back as a name line;
-	 * the code line as one code */
-	if (!name || !code_line || !one_line(name, &nl) || !one_line(code_line, &cl))
-		return -2;
-	while (nl > 0 && (name[nl - 1] == ' ' || name[nl - 1] == '\t'))
-		nl--;
-	if (user_line(name, name + nl, &p, &w, &v, &t) != UL_NAME)
-		return -2;
-	nl -= (size_t)(p - name);
-	if (nl >= sizeof(((cheat *)0)->name))
+	/* the name must come back as a name line; the code line as one code */
+	if (!code_line || !name_span(name, &p, &nl) || !one_line(code_line, &cl))
 		return -2;
 	const char *ce = code_line + cl;
 	while (ce > code_line && (ce[-1] == ' ' || ce[-1] == '\t'))

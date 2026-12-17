@@ -1258,6 +1258,9 @@ static void a_number_over_the_limit_is_refused_and_typed_again(void)
 	fev(PEV_OK);
 	CHECK(find_ui_typed(&g_fu, "256") == FUA_TYPE && g_fu.typing == FT_START);
 	CHECK(fline(out) == FUL_REFUSED && !strcmp(out, "Small numbers: 0-255"));
+	char pre[CHEATS_NAME_MAX];
+	find_ui_prefill(&g_fu, pre, sizeof pre);
+	CHECK(!strcmp(pre, "256")); /* R11: the keyboard opens again on the text typed */
 	CHECK(find_ui_typed(&g_fu, "abc") == FUA_TYPE && fline(out) == FUL_REFUSED);
 	CHECK(find_ui_typed(&g_fu, "255") == FUA_START && g_fu.act.value == 255 && fline(out) == FUL_NONE);
 	fopen_before(1);
@@ -1266,6 +1269,10 @@ static void a_number_over_the_limit_is_refused_and_typed_again(void)
 	CHECK(find_ui_typed(&g_fu, "65536") == FUA_TYPE);
 	CHECK(fline(out) == FUL_REFUSED && !strcmp(out, "Large numbers: 0-65535"));
 	CHECK(find_ui_typed(&g_fu, NULL) == FUA_NONE && fline(out) == FUL_NONE);
+	fev(PEV_OK); /* Cancel forgot the text */
+	find_ui_prefill(&g_fu, pre, sizeof pre);
+	CHECK(!pre[0]);
+	find_ui_typed(&g_fu, NULL);
 	/* during a search the limit is the search's, whatever Size reads */
 	fopen_during(FR_NOW, 10, 1); /* a Small search */
 	g_fu.size = 1;
@@ -1351,6 +1358,41 @@ static void fmake(void)
 	fev(PEV_OK);
 }
 
+/* A status while a match's items are open keeps the match by address. */
+static void a_status_keeps_the_match_by_address(void)
+{
+	fmatches();
+	fev(PEV_DOWN);
+	fev(PEV_OK);
+	CHECK(g_fu.screen == FS_ITEMS && g_fu.mrow == 1);
+	g_fm[0] = (find_match){ 0x123456u, 14, 12 }; /* the first place went: the match is now row 0 */
+	g_fm[1] = (find_match){ 0x200000u, 1, 1 };
+	g_fs.count = 2;
+	g_fs.nmatch = 2;
+	find_ui_status(&g_fu, &g_fs);
+	CHECK(g_fu.screen == FS_ITEMS && g_fu.mrow == 0 && g_fu.match[g_fu.mrow].addr == 0x123456u);
+	g_fm[0] = (find_match){ 0x100000u, 1, 1 }; /* it went: items closed, Matches */
+	find_ui_status(&g_fu, &g_fs);
+	CHECK(g_fu.screen == FS_MATCHES && g_fu.mrow == 0);
+}
+
+/* B from Make a code with no matches left: Find a code on Show matches. */
+static void make_a_code_back_with_no_matches_goes_to_find(void)
+{
+	fmake();
+	fsearch(0, 1, 60, 1, CSH_LARGE); /* no list now */
+	CHECK(g_fu.screen == FS_MAKE);
+	CHECK(fev(PEV_BACK) == FUA_NONE && g_fu.screen == FS_FIND && g_fu.row == FR_SHOW);
+	fmake(); /* the same after Discard */
+	fev(PEV_DOWN);
+	fev(PEV_DOWN);
+	fev(PEV_OK);
+	fsearch(0, 1, 60, 1, CSH_LARGE);
+	fev(PEV_BACK);
+	fev(PEV_RIGHT);
+	CHECK(fev(PEV_OK) == FUA_NONE && g_fu.screen == FS_FIND && g_fu.row == FR_SHOW);
+}
+
 static void make_a_code_opens_on_value_with_defaults(void)
 {
 	char name[CHEATS_NAME_MAX], value[FIND_VALUE_MAX];
@@ -1399,7 +1441,13 @@ static void make_a_code_value_and_name_by_keyboard(void)
 	find_ui_prefill(&g_fu, pre, sizeof pre);
 	CHECK(!strcmp(pre, "12"));
 	CHECK(find_ui_typed(&g_fu, "256") == FUA_TYPE && fline(out) == FUL_REFUSED && !strcmp(out, "Small numbers: 0-255"));
+	find_ui_prefill(&g_fu, pre, sizeof pre);
+	CHECK(!strcmp(pre, "256"));
 	CHECK(find_ui_typed(&g_fu, "99") == FUA_NONE && g_fu.typing == FT_NONE && g_fu.value == 99);
+	fev(PEV_OK); /* a success forgot the refused text: the value now */
+	find_ui_prefill(&g_fu, pre, sizeof pre);
+	CHECK(!strcmp(pre, "99"));
+	find_ui_typed(&g_fu, NULL);
 	fev(PEV_OK);
 	CHECK(find_ui_typed(&g_fu, "") == FUA_NONE && g_fu.value == 99); /* empty: as it was */
 	fev(PEV_DOWN);
@@ -1411,6 +1459,8 @@ static void make_a_code_value_and_name_by_keyboard(void)
 	CHECK(!strcmp(value, "New code 1"));
 	fev(PEV_OK);
 	CHECK(find_ui_typed(&g_fu, "// lives") == FUA_TYPE && fline(out) == FUL_REFUSED && !strcmp(out, "Can't use that name"));
+	find_ui_prefill(&g_fu, pre, sizeof pre);
+	CHECK(!strcmp(pre, "// lives"));
 	CHECK(find_ui_typed(&g_fu, "80123456 0001") == FUA_TYPE);
 	CHECK(find_ui_typed(&g_fu, NULL) == FUA_NONE && fline(out) == FUL_NONE);
 	fev(PEV_OK);
@@ -1596,6 +1646,8 @@ int main(void)
 	RUN(matches_rows_read_now_and_was_with_the_address);
 	RUN(a_on_a_match_offers_set_it_now_and_make_a_code);
 	RUN(set_it_now_writes_and_says_resume);
+	RUN(a_status_keeps_the_match_by_address);
+	RUN(make_a_code_back_with_no_matches_goes_to_find);
 	RUN(make_a_code_opens_on_value_with_defaults);
 	RUN(make_a_code_value_and_name_by_keyboard);
 	RUN(save_code_returns_the_code_line_once);

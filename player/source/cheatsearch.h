@@ -73,5 +73,9 @@ int  csearch_list(const csearch *s, const uint8_t *mem, uint32_t *addr, uint32_t
 void csearch_set(csearch *s, uint8_t *mem, uint32_t addr, uint32_t value); /* writes; the next step compares with value */
 int  csearch_hint(const csearch *s);                   /* CSH_ when count is 0 */
 uint32_t csearch_limit(const csearch *s);              /* 255 or 65535 */
+/* 1: every place still matches: a search started without a value, with no
+ * step since (or Undo back to the start). Find a code says so in place of
+ * the count (find_search.every, cheats_ui.h); 0 before csearch_start. */
+int  csearch_every(const csearch *s);
 
 #endif

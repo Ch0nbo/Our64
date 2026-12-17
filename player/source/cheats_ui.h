@@ -222,7 +222,7 @@ int  variant_ring(const variant_ui *v, int row);         /* 1: the filled ring *
  * search (f->used, R66): the last row A acted on (a step, It is now...,
  * Undo, Show matches, Start over), never Resume or B, so after Resume the
  * page reopens on the round's step, in view; a start sets It is now.... Pass
- * f->used as find_ui_from.row, not f->row. Before a search the page opens on
+ * f->used as find_ui_from.used. Before a search the page opens on
  * Size. The Start over question names the count, except at 0 and while
  * every place matches ("Start over?").
  *
@@ -262,7 +262,7 @@ int  variant_ring(const variant_ui *v, int row);         /* 1: the filled ring *
 #define FIND_COUNT_MAX 80       /* find_ui_count's out: the R64 line is 66 bytes */
 #define FIND_LINE_MAX 112       /* find_ui_line's out: the OUR-0207 line is 66 bytes */
 #define FIND_ASK_MAX 64         /* "Start over? The 4,294,967,295 matches are dropped" */
-#define FIND_NUMBER_MAX 12      /* find_ui_prefill's out for a number: "65535" */
+#define FIND_NUMBER_MAX 12      /* a number's prefill ("65535"); a Name's needs CHEATS_NAME_MAX */
 #define FIND_TEXT_MAX 24        /* a match's row text, "65535 (was 65535)", and its address, "80123456" */
 #define FIND_VALUE_MAX CHEATS_NAME_MAX /* a row's value: Make a code's Name, up to 95 bytes */
 #define FIND_SMALL_LINE "Small numbers: 0-255"
@@ -287,11 +287,12 @@ enum { FUA_NONE, FUA_BACK, FUA_HOME, FUA_RESUME, FUA_TYPE, FUA_START, FUA_STEP, 
 /* find_ui_line's kinds. RED is drawn red. */
 enum { FUL_NONE, FUL_RED, FUL_REFUSED, FUL_MEMORY, FUL_NARROW, FUL_SET, FUL_MATCH };
 
-typedef struct { uint32_t addr, now, was; } find_match; /* csearch_list's: addr in RDRAM, now, was */
+/* One match: {addr, now, was}, addr in RDRAM. csearch_list gives three
+ * arrays; the glue copies them into these. */
+typedef struct { uint32_t addr, now, was; } find_match;
 /* The search as the caller has it (csearch's fields). every: no step yet in a
  * search started without a value, so every place still matches: the caller
- * passes !s->known && !s->can_undo && s->count == (s->wide ? s->size / 2 :
- * s->size) (also true after Undo back to the start, where it is so). match:
+ * passes csearch_every(s) (also true after Undo back to the start). match:
  * the list when 1 <= count <= FIND_MATCHES_MAX (nmatch rows, by address), else
  * nmatch 0; copied by the page. */
 typedef struct {
@@ -305,7 +306,7 @@ typedef struct {
 typedef struct {
 	const cheat_list *list;  /* the game's cheats: Make a code's next free "New code N" */
 	int size;                /* Size kept for the session: 0 Small numbers, 1 Large */
-	int row;                 /* the row last used during a search this session (f->used), -1 none */
+	int used;                /* the row last used during a search this session (f->used), -1 none */
 	const find_search *search; /* NULL: none */
 } find_ui_from;
 
@@ -342,14 +343,19 @@ typedef struct {
 	find_ui_act act;
 	int fail;                /* CUF_CODES or CUF_MEMORY: the line's, CUF_OK none */
 	const char *refusal;     /* the line of a refused text, NULL none */
+	char typed[CHEATS_NAME_MAX]; /* that text, which find_ui_prefill gives while the refusal stands */
 	int said;                /* FUL_SET after a set, FUL_NONE */
 	int refused;             /* A that does nothing (a dimmed row), counted */
 } find_ui;
 
 void find_ui_open(find_ui *f, const find_ui_from *from);
-/* The search changed (after FUA_START, STEP, UNDO, START_OVER, MATCHES, SET).
- * A start selects It is now..., an end Size (R68); after FUA_STEP the count
- * blinks. Matches keeps its selection (clamped). */
+/* The search changed. Call it after the FUA_ action that changed it
+ * (FUA_START, STEP, UNDO, START_OVER, MATCHES, SET), so each status answers
+ * one action (a status after FUA_STEP blinks the count). A start selects It
+ * is now..., an end Size (R68). The selected match stays selected by its
+ * address; when it went, a match's open items close (Matches, the nearest
+ * row), and when no list is left Matches goes back to Find a code on Show
+ * matches. */
 void find_ui_status(find_ui *f, const find_search *s);
 /* After FUA_START (CUF_MEMORY) or FUA_SAVE (CUF_OK, CUF_CODES). */
 void find_ui_done(find_ui *f, int fail);
@@ -358,7 +364,9 @@ int  find_ui_event(find_ui *f, int event, int target);
 /* The keyboard's text after FUA_TYPE (NULL: Cancel or B). */
 int  find_ui_typed(find_ui *f, const char *text);
 /* The text the keyboard opens with: "" to start or for It is now..., the
- * match's value now for Set it now (R73), Make a code's Value or Name. */
+ * match's value now for Set it now (R73), Make a code's Value or Name; after
+ * a refusal, the text refused (R11). out: CHEATS_NAME_MAX bytes hold any
+ * (a Name); FIND_NUMBER_MAX only a number. */
 void find_ui_prefill(const find_ui *f, char *out, unsigned size);
 /* Each drawn frame: 1 while the count is drawn blinked (dimmed), counting down. */
 int  find_ui_blink(find_ui *f);

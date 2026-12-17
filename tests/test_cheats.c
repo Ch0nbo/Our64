@@ -644,11 +644,15 @@ int main(void)
 	for (i = 0; i < (int)(sizeof unnamable / sizeof *unnamable); i++) {
 		strcpy(out, "x");
 		assert(cheats_user_append("A\n", unnamable[i], "80000000 0001", out, sizeof out) == -2 && !out[0]);
+		assert(!cheats_name_ok(unnamable[i])); /* the same rules */
 	}
+	assert(cheats_name_ok("Facade") && cheats_name_ok("100000 Coins") && cheats_name_ok("  Moon jump\t "));
+	assert(!cheats_name_ok(NULL));
 	memset(longname, 'n', 96);
 	longname[96] = 0;
-	assert(cheats_user_append("", longname, "80000000 0001", out, sizeof out) == -2);
+	assert(cheats_user_append("", longname, "80000000 0001", out, sizeof out) == -2 && !cheats_name_ok(longname));
 	longname[95] = 0;
+	assert(cheats_name_ok(longname));
 	assert(cheats_user_append("", longname, "80000000 0001", out, sizeof out) == 0 && cheats_user_parse(&l, out) == 1 && !strcmp(l.c[0].name, longname));
 	cheats_free(&l);
 	/* a code line that is not one code: -2 */

@@ -277,6 +277,24 @@ int main(void)
 	csearch_step(&s, mem, CS_SAME, 0);
 	assert(s.count == SIZE / 2); /* the next step compares with 0x1234 */
 
+	/* every place matches: an unknown start until a step; back after Undo to the start */
+	fill();
+	memset(&z, 0, sizeof z);
+	assert(!csearch_every(&z)); /* no search */
+	csearch_start(&s, mem, 0, 0, 0);
+	assert(csearch_every(&s));
+	csearch_start(&s, mem, 1, 0, 0);
+	assert(csearch_every(&s) && s.count == SIZE / 2);
+	csearch_step(&s, mem, CS_SAME, 0); /* removes nothing, but a step was taken */
+	assert(s.count == SIZE / 2 && !csearch_every(&s));
+	assert(csearch_undo(&s) == 1 && csearch_every(&s));
+	mem[2]++;
+	csearch_step(&s, mem, CS_SAME, 0);
+	csearch_step(&s, mem, CS_SAME, 0);
+	assert(csearch_undo(&s) == 1 && s.count < SIZE / 2 && !csearch_every(&s));
+	csearch_start(&s, mem, 0, 1, mem[0]); /* a known start */
+	assert(!csearch_every(&s));
+
 	/* hints and limits */
 	fill();
 	csearch_start(&s, mem, 0, 1, 200);

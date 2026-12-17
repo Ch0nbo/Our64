@@ -554,6 +554,7 @@ static const char *const find_make[MR_ROWS] = { "Value", "Name", "Runs", "Save c
 static void find_forget(find_ui *f)
 {
 	f->refusal = NULL;
+	f->typed[0] = 0;
 	f->fail = CUF_OK;
 	f->said = FUL_NONE;
 }
@@ -600,6 +601,20 @@ static int find_dimmed(const find_ui *f, int row)
 	return 0;
 }
 
+/* Back to Matches with the match selected, or to Find a code on Show matches
+ * when no list is left to show. */
+static void find_to_matches(find_ui *f)
+{
+	if (f->nmatch) {
+		find_screen(f, FS_MATCHES);
+		return;
+	}
+	find_screen(f, FS_FIND);
+	f->typing = FT_NONE;
+	f->row = FR_SHOW;
+	scroll(f->row, find_rows_of(f, FS_FIND), &f->top);
+}
+
 static void find_take(find_ui *f, const find_search *s)
 {
 	f->started = s && s->started;
@@ -628,7 +643,7 @@ void find_ui_open(find_ui *f, const find_ui_from *from)
 	find_take(f, from->search);
 	/* R66: during a search the row last used; before one, Size */
 	const int rows = find_rows_of(f, FS_FIND);
-	f->row = f->started && from->row >= 0 && from->row < rows ? from->row : 0;
+	f->row = f->started && from->used >= 0 && from->used < rows ? from->used : 0;
 	f->used = f->row;
 	centre(f->row, rows, &f->top);
 }
@@ -636,6 +651,8 @@ void find_ui_open(find_ui *f, const find_ui_from *from)
 void find_ui_status(find_ui *f, const find_search *s)
 {
 	const int was = f->started, kind = f->act_kind;
+	const int had = f->mrow < f->nmatch;
+	const uint32_t addr = had ? f->match[f->mrow].addr : 0;
 	find_take(f, s);
 	f->act_kind = FUA_NONE;
 	if (kind == FUA_STEP) /* R60: every step blinks the count, the same number too */
@@ -646,15 +663,19 @@ void find_ui_status(find_ui *f, const find_search *s)
 		f->row = f->top = f->used = 0;
 		return;
 	}
-	if (f->nmatch == 0 && (f->screen == FS_MATCHES || f->screen == FS_ITEMS)) {
-		find_screen(f, FS_FIND); /* nothing left to show: back on Show matches */
-		f->typing = FT_NONE;
-		f->row = FR_SHOW;
-		scroll(f->row, FR_DURING, &f->top);
-	}
-	if (f->mrow >= f->nmatch)
+	/* the selected match stays selected by its address */
+	int found = -1;
+	for (int i = 0; had && i < f->nmatch && found < 0; i++)
+		if (f->match[i].addr == addr)
+			found = i;
+	if (found >= 0)
+		f->mrow = found;
+	else if (f->mrow >= f->nmatch)
 		f->mrow = f->nmatch ? f->nmatch - 1 : 0;
 	scroll(f->mrow, f->nmatch, &f->mtop);
+	/* its items are for a place that went, or nothing is left to show */
+	if ((f->screen == FS_ITEMS && found < 0) || (f->screen == FS_MATCHES && !f->nmatch))
+		find_to_matches(f);
 }
 
 void find_ui_done(find_ui *f, int fail)
@@ -814,7 +835,7 @@ static int find_back(find_ui *f)
 			find_screen(f, FS_DISCARD);
 			f->focus = 0;
 		} else {
-			find_screen(f, FS_MATCHES);
+			find_to_matches(f);
 		}
 		break;
 	}
@@ -837,7 +858,7 @@ int find_ui_event(find_ui *f, int event, int target)
 			return FUA_NONE;
 		if (page == FS_FIND)
 			return find_act(f, FUA_START_OVER);
-		find_screen(f, FS_MATCHES); /* Discard: the match still selected */
+		find_to_matches(f); /* Discard: the match still selected */
 		return FUA_NONE;
 	}
 	if (event == PEV_HOME) {
@@ -875,15 +896,23 @@ int find_ui_event(find_ui *f, int event, int target)
 	return FUA_NONE;
 }
 
+/* text without the spaces and tabs at its ends: [*b, *e) */
+static void find_trim(const char *text, const char **b, const char **e)
+{
+	*b = text;
+	*e = text + strlen(text);
+	while (**b == ' ' || **b == '\t')
+		(*b)++;
+	while (*e > *b && ((*e)[-1] == ' ' || (*e)[-1] == '\t'))
+		(*e)--;
+}
+
 int find_ui_number(const char *text, uint32_t limit, uint32_t *value)
 {
 	if (!text)
 		return 0;
-	const char *b = text, *e = text + strlen(text);
-	while (*b == ' ' || *b == '\t')
-		b++;
-	while (e > b && (e[-1] == ' ' || e[-1] == '\t'))
-		e--;
+	const char *b, *e;
+	find_trim(text, &b, &e);
 	if (b == e)
 		return 0;
 	uint64_t v = 0;
@@ -898,12 +927,19 @@ int find_ui_number(const char *text, uint32_t limit, uint32_t *value)
 	return 1;
 }
 
-/* A name cheats_user_append takes (the same rules: read back as this cheat's
- * name line); name is trimmed. */
-static int find_name_ok(const char *name)
+/* A refused text: the line says why and the keyboard opens again on it (R11). */
+static int find_refuse(find_ui *f, const char *why, const char *text)
 {
-	char out[CHEATS_NAME_MAX + 64];
-	return cheats_user_append("", name, "80000000 0000", out, sizeof(out)) == 0;
+	f->refusal = why;
+	size_t n = strlen(text);
+	if (n >= sizeof(f->typed)) { /* cut whole characters */
+		n = sizeof(f->typed) - 1;
+		while (n > 0 && ((unsigned char)text[n] & 0xC0) == 0x80)
+			n--;
+	}
+	memcpy(f->typed, text, n);
+	f->typed[n] = 0;
+	return FUA_TYPE;
 }
 
 int find_ui_typed(find_ui *f, const char *text)
@@ -912,42 +948,31 @@ int find_ui_typed(find_ui *f, const char *text)
 	if (what == FT_NONE)
 		return FUA_NONE;
 	f->refusal = NULL;
+	f->typed[0] = 0;
 	if (!text) { /* R12: Cancel or B, nothing changed */
 		f->typing = FT_NONE;
 		return FUA_NONE;
 	}
 	if (what == FT_NAME) {
-		const char *b = text, *e = text + strlen(text);
-		while (*b == ' ' || *b == '\t')
-			b++;
-		while (e > b && (e[-1] == ' ' || e[-1] == '\t'))
-			e--;
+		const char *b, *e;
+		find_trim(text, &b, &e);
 		if (b == e) { /* R78: the name shown stays */
 			f->typing = FT_NONE;
 			return FUA_NONE;
 		}
-		char name[CHEATS_NAME_MAX];
-		if ((size_t)(e - b) >= sizeof(name)) {
-			f->refusal = FIND_NAME_REFUSED;
-			return FUA_TYPE;
-		}
-		memcpy(name, b, (size_t)(e - b));
-		name[e - b] = 0;
-		if (!find_name_ok(name)) {
-			f->refusal = FIND_NAME_REFUSED;
-			return FUA_TYPE;
-		}
-		memcpy(f->name, name, sizeof(f->name));
+		/* the same rules as the file's (cheats_user_append): a name that reads back as itself */
+		if ((size_t)(e - b) >= sizeof(f->name) || !cheats_name_ok(text))
+			return find_refuse(f, FIND_NAME_REFUSED, text);
+		memcpy(f->name, b, (size_t)(e - b));
+		f->name[e - b] = 0;
 		f->typing = FT_NONE;
 		return FUA_NONE;
 	}
 	const uint32_t limit = find_limit(f);
 	uint32_t v = 0;
 	const int r = find_ui_number(text, limit, &v);
-	if (r < 0) { /* R11: the keyboard stays open on the text */
-		f->refusal = limit > 255 ? FIND_LARGE_LINE : FIND_SMALL_LINE;
-		return FUA_TYPE;
-	}
+	if (r < 0) /* R11: the keyboard stays open on the text */
+		return find_refuse(f, limit > 255 ? FIND_LARGE_LINE : FIND_SMALL_LINE, text);
 	f->typing = FT_NONE;
 	if (r == 0)
 		return FUA_NONE;
@@ -975,6 +1000,10 @@ void find_ui_prefill(const find_ui *f, char *out, unsigned size)
 	if (!size)
 		return;
 	out[0] = 0;
+	if (f->refusal) { /* R11: the text refused, to correct */
+		snprintf(out, size, "%s", f->typed);
+		return;
+	}
 	switch (f->typing) {
 	case FT_SET:
 		if (f->mrow < f->nmatch)

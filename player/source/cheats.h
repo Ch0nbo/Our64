@@ -74,6 +74,9 @@ int  cheats_user_delete(const char *text, int nth, char *out, unsigned size);
  *   with "//" or "#", over 95 bytes, or read as a code or bad line), or
  *   code_line would not read back as one code. */
 int  cheats_user_append(const char *text, const char *name, const char *code_line, char *out, unsigned size);
+/* 1: cheats_user_append takes name (its rules above; spaces and tabs at the
+ * ends ignored); 0: it would refuse it, or name is NULL. */
+int  cheats_name_ok(const char *name);
 /* "New code N": the lowest N from 1 that no cheat of the player's (mine=1)
  * is named, exactly. */
 void cheats_user_next_name(const cheat_list *l, char *out, unsigned size);
