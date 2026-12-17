@@ -113,22 +113,56 @@ void text(float x, float y, const char * s, int px, PixelColor c, uint32_t justi
 		g_checks->text(x, y, s, px, fontSystem->getWidth(s), justify, c);
 }
 
+// The byte where the UTF-8 character before byte i starts.
+static size_t char_start(const std::string & s, size_t i)
+{
+	while (i > 0 && (s[--i] & 0xC0) == 0x80) {
+	}
+	return i;
+}
+
 // How much of a word too wide for one line goes on it: up to its last "/"
-// that fits (a folder path); 0 when no "/" fits (the word stays whole).
+// that fits (a folder path); else up to its last ",", "_" or "-" that fits
+// ("Quietus,Wraithverge,", an underscore file name); else as many whole
+// characters as fit, at least one, so no line is ever wider than max_w by
+// more than one character.
 static size_t word_part(const std::string & word, int px, int max_w)
 {
-	size_t slash = 0;
-	for (size_t i = 1; i < word.size(); i++)
-		if (word[i - 1] == '/') {
-			if (text_width(word.substr(0, i).c_str(), px) > max_w)
-				break;
+	size_t slash = 0, mark = 0;
+	for (size_t i = 1; i < word.size(); i++) {
+		const char c = word[i - 1];
+		if (c != '/' && c != ',' && c != '_' && c != '-')
+			continue;
+		if (text_width(word.substr(0, i).c_str(), px) > max_w)
+			break;
+		if (c == '/')
 			slash = i;
-		}
-	return slash;
+		else
+			mark = i;
+	}
+	if (slash)
+		return slash;
+	if (mark)
+		return mark;
+	size_t k = 0; // whole characters while they fit
+	for (size_t i = 1; i <= word.size(); i++) {
+		if (i < word.size() && (word[i] & 0xC0) == 0x80)
+			continue; // inside a character
+		if (text_width(word.substr(0, i).c_str(), px) > max_w)
+			break;
+		k = i;
+	}
+	if (k == 0) { // not even one character fits: one alone
+		k = 1;
+		while (k < word.size() && (word[k] & 0xC0) == 0x80)
+			k++;
+	}
+	return k < word.size() ? k : 0;
 }
 
 // Splits text into lines no wider than max_w, at spaces; a word wider than a
-// line (a long folder path) is split after a "/".
+// line is split (word_part: after a "/", else after ",", "_" or "-", else
+// between characters).
 // Returns the count.
 int wrap(const char * s, int px, int max_w, std::string * lines, int max_lines)
 {
@@ -1918,7 +1952,7 @@ static std::string clipped(const char * s, int px, int room)
 	if (text_width(t.c_str(), px) <= room)
 		return t;
 	while (!t.empty() && (text_width((t + "...").c_str(), px) > room || t.back() == ' ' || t.back() == ':'))
-		t.pop_back();
+		t.erase(char_start(t, t.size())); // a whole character, never part of one
 	return t + "...";
 }
 
@@ -2766,10 +2800,10 @@ static int wrap_cut(const char * s, int px, int w, std::string * lines, int max)
 		if (text_width((last + "...").c_str(), px) <= w)
 			break;
 		const size_t sp = last.rfind(' ');
-		if (sp == std::string::npos) { // one word too long: cut inside it
-			last = clipped(last.c_str(), px, w);
-			lines[max - 1] = last;
-			return max;
+		if (sp == std::string::npos) { // one word: whole characters off it until "..." fits too
+			while (!last.empty() && text_width((last + "...").c_str(), px) > w)
+				last.erase(char_start(last, last.size()));
+			break;
 		}
 		last.erase(sp);
 	}
@@ -2846,48 +2880,60 @@ void cheats_panel(const cheats_ui & c)
 		cheats_ui_choice_rect(0, shown, cr);
 		bottom = cr[1] - 12; // 8 apart, and the focused choice's frame
 	}
-	const int title_step = 23, gap = 8;
+	const int title_step = 23, gap = 8, note_step = 20;
 	std::string tl[3];
-	if (fontSystem != nullptr) // the title in bold: wrapped as the bold glyphs measure
-		fontSystem->setBold(true);
-	const int tn = wrap_cut(title, 19, w, tl, 3);
-	if (fontSystem != nullptr)
-		fontSystem->setBold(false);
-	// the line: whole, at 15 px, else smaller down to 13
 	std::vector<std::string> ll;
-	int lpx = 15, lstep = 20;
-	for (;; lpx--) {
-		lstep = lpx + 5;
-		ll.clear();
-		if (*line) {
-			std::string lines[12];
-			if (wrap_at > 0) {
-				std::string lead(line, size_t(wrap_at));
-				while (!lead.empty() && lead.back() == ' ')
-					lead.pop_back();
-				int n = wrap(lead.c_str(), lpx, w, lines, 12);
-				ll.assign(lines, lines + n);
-				// the folder, then the file name from a line of its own
-				const char * path = line + wrap_at;
-				const char * slash = strrchr(path, '/');
-				const std::string dir = slash ? std::string(path, size_t(slash + 1 - path)) : std::string();
-				if (!dir.empty()) {
-					n = wrap(dir.c_str(), lpx, w, lines, 12);
+	int tn = 0, lpx = 15, lstep = 20;
+	// a note always gets a line: when the title and the line leave less, the
+	// title gives up a line ("..."), down to one
+	for (int tmax = 3; tmax >= 1; tmax--) {
+		if (fontSystem != nullptr) // the title in bold: wrapped as the bold glyphs measure
+			fontSystem->setBold(true);
+		tn = wrap_cut(title, 19, w, tl, tmax);
+		if (fontSystem != nullptr)
+			fontSystem->setBold(false);
+		// the line: whole, at 15 px, else smaller down to 13; with the title
+		// down to one line, smaller also to leave a note its line
+		const bool note_line = *note && tn <= 1;
+		for (lpx = 15;; lpx--) {
+			lstep = lpx + 5;
+			ll.clear();
+			if (*line) {
+				std::string lines[12];
+				if (wrap_at > 0) {
+					std::string lead(line, size_t(wrap_at));
+					while (!lead.empty() && lead.back() == ' ')
+						lead.pop_back();
+					int n = wrap(lead.c_str(), lpx, w, lines, 12);
+					ll.assign(lines, lines + n);
+					// the folder, then the file name from a line of its own
+					const char * path = line + wrap_at;
+					const char * slash = strrchr(path, '/');
+					const std::string dir = slash ? std::string(path, size_t(slash + 1 - path)) : std::string();
+					if (!dir.empty()) {
+						n = wrap(dir.c_str(), lpx, w, lines, 12);
+						ll.insert(ll.end(), lines, lines + n);
+					}
+					n = wrap(slash ? slash + 1 : path, lpx, w, lines, 12);
 					ll.insert(ll.end(), lines, lines + n);
+				} else {
+					const int n = wrap(line, lpx, w, lines, 12);
+					ll.assign(lines, lines + n);
 				}
-				n = wrap(slash ? slash + 1 : path, lpx, w, lines, 12);
-				ll.insert(ll.end(), lines, lines + n);
-			} else {
-				const int n = wrap(line, lpx, w, lines, 12);
-				ll.assign(lines, lines + n);
 			}
+			const int used = tn * title_step + (ll.empty() ? 0 : gap + int(ll.size()) * lstep) +
+			                 (note_line ? (tn ? gap : 0) + note_step : 0);
+			if (pr[1] + 14 + used <= bottom || lpx <= 13)
+				break;
 		}
-		const int used = tn * title_step + (ll.empty() ? 0 : gap + int(ll.size()) * lstep);
-		if (pr[1] + 14 + used <= bottom || lpx <= 13) {
-			if (pr[1] + 14 + used > bottom && g_checks != nullptr)
-				g_checks->too_long(line, lpx, int(ll.size()), (bottom - pr[1] - 14 - tn * title_step - gap) / lstep);
+		const int note_room = bottom - (pr[1] + 14 + tn * title_step) - (tn ? gap : 0) - (ll.empty() ? 0 : gap + int(ll.size()) * lstep);
+		if (!*note || note_room >= note_step || tn <= 1)
 			break;
-		}
+	}
+	{
+		const int used = tn * title_step + (ll.empty() ? 0 : gap + int(ll.size()) * lstep);
+		if (pr[1] + 14 + used > bottom && g_checks != nullptr)
+			g_checks->too_long(line, lpx, int(ll.size()), (bottom - pr[1] - 14 - tn * title_step - gap) / lstep);
 	}
 	float y = pr[1] + 14;
 	if (fontSystem != nullptr)
@@ -2896,7 +2942,6 @@ void cheats_panel(const cheats_ui & c)
 		text(x, y, tl[i].c_str(), 19, rgb(T.bar.ink));
 	if (fontSystem != nullptr)
 		fontSystem->setBold(false);
-	const int note_step = 20;
 	const int note_room = bottom - int(y) - (tn ? gap : 0) - (ll.empty() ? 0 : gap + int(ll.size()) * lstep);
 	if (*note && note_room >= note_step) {
 		std::vector<std::string> nl(size_t(note_room / note_step));

@@ -1007,6 +1007,51 @@ void shots_cheats()
 		snprintf(cv.game, sizeof(cv.game), "Super Mario 64");
 		cheats_free(&mk);
 	}
+	{ // Hexen 64's "Always Have\\Quietus,Wraithverge,Bloodscourge\\Player 1": a word wider than the panel, broken after a ","
+		static cheat_list hx;
+		static cheat_state hst[2];
+		cheats_free(&hx);
+		cheats_db_game(&hx, "crc 9CAB6AEA-87C61C00-C:45\ngn Hexen (U)\n cn Always Have\\Quietus,Wraithverge,Bloodscourge\\Player 1\n"
+		                    "  8013DB7B 00FF\n", 0x9CAB6AEA, 0x87C61C00, 0x45);
+		memset(hst, 0, sizeof(hst));
+		cheats_ui_from hf = { &hx, hst, "Hexen (USA).z64", "sd:/wiiu/our64/cheats/", 1, 0, 0, 0, 0, -1 };
+		cheats_ui_open(&cv.cheats, &hf);
+		snprintf(cv.game, sizeof(cv.game), "Hexen");
+		shot("cheats-long-word", v);
+		// a ROM named with underscores, from Our ROMs: its file name has no space, broken after a "_" or "-", never cut (R35)
+		hf.paused = 0;
+		hf.file = "Legend_of_Zelda_The_-_Majoras_Mask_(USA)_(GameCube_Edition).z64";
+		cheats_ui_open(&cv.cheats, &hf);
+		need(cv.cheats.row == cheats_ui_rows(&cv.cheats) - 1, "cheats-path-underscore: the last row, its line the path");
+		snprintf(cv.game, sizeof(cv.game), "Legend of Zelda, The - Majora's Mask");
+		shot("cheats-path-underscore", v);
+		snprintf(cv.game, sizeof(cv.game), "Super Mario 64");
+		cheats_free(&hx);
+	}
+	{ // a long title, a note, a two-line line ("What it changed stays ...") and the choices: the title gives up a line so the note keeps one
+		static cheat_list sq;
+		static cheat_state sst[2];
+		cheats_free(&sq);
+		cheats_db_game(&sq, "crc 635A2BFF-8B022326-C:45\ngn Super Mario 64 (U)\n cn Laps of Race For Every Player In The Grand Prix\\Player 1\n"
+		                    "  cd Picks how many laps each race of the Grand Prix runs, for every player\n"
+		                    "  80000000 ???? 0001:\"1 Lap\",0002:\"2 Laps\",0003:\"3 Laps\",0005:\"5 Laps\",0009:\"9 Laps\"\n",
+		                    0x635A2BFF, 0x8B022326, 0x45);
+		memset(sst, 0, sizeof(sst));
+		sst[0].on = 1;
+		sst[0].var = 3; // 5 Laps
+		cheats_ui_from sf = { &sq, sst, "Super Mario 64 (USA).z64", "sd:/wiiu/our64/cheats/", 1, 0, 0, 0, 0, -1 };
+		cheats_ui_open(&cv.cheats, &sf);
+		cheats_ui_event(&cv.cheats, PEV_OK, -1);
+		for (int i = 0; i < 8 && cv.cheats.pick.row > 0; i++)
+			cheats_ui_event(&cv.cheats, PEV_UP, -1);
+		need(cheats_ui_event(&cv.cheats, PEV_OK, -1) == CUA_VARIANT && cv.cheats.act.on == 0, "cheats-note-squeezed: Off from the choices");
+		sst[0].on = 0;
+		cheats_ui_done(&cv.cheats, CUF_OK);
+		char line[CHEATS_LINE_MAX];
+		need(cheats_ui_line(&cv.cheats, line, sizeof(line), nullptr) == CUL_STAYS, "cheats-note-squeezed: the stays line");
+		shot("cheats-note-squeezed", v);
+		cheats_free(&sq);
+	}
 
 	// Find a code's states
 	cv.page = CHEATS_PAGE_FIND;
