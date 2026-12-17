@@ -157,13 +157,17 @@ static void names_add(const char *name)
 	if (g_nnames == g_names_cap) {
 		const int cap = g_names_cap ? g_names_cap * 2 : 32;
 		char **n = realloc(g_names, (size_t)cap * sizeof(*n));
-		if (!n)
+		if (!n) {
+			report_line("CHEATS: out of memory listing cheats/%s: a rename of it won't move it", name);
 			return;
+		}
 		g_names = n;
 		g_names_cap = cap;
 	}
 	if ((g_names[g_nnames] = strdup(name)))
 		g_nnames++;
+	else
+		report_line("CHEATS: out of memory listing cheats/%s: a rename of it won't move it", name);
 }
 
 static void names_read(void)
@@ -174,6 +178,9 @@ static void names_read(void)
 	char dir[300];
 	snprintf(dir, sizeof(dir), "%s/cheats", root());
 	DIR *d = opendir(dir);
+	struct stat st;
+	if (!d && !stat(dir, &st)) /* there but not opened: renames won't move its files this session */
+		report_line("CHEATS: cheats/ can't be read: codes files won't follow renamed ROMs this session");
 	struct dirent *e;
 	while (d && (e = readdir(d)))
 		if (e->d_name[0] != '.')
@@ -380,8 +387,10 @@ int cheats_wiiu_set(int i, int on, int var)
 	return 0;
 }
 
-int cheats_wiiu_append(const char *name, const char *code_line)
+int cheats_wiiu_append(const char *name, const char *code_line, int *row)
 {
+	if (row)
+		*row = -1;
 	if (!g_path[0])
 		return -1;
 	int why;
@@ -403,11 +412,14 @@ int cheats_wiiu_append(const char *name, const char *code_line)
 	free(out);
 	if (r)
 		return r;
-	/* Written: a short reload is logged and still a success (the code is in the file). */
-	if (load(NULL))
+	/* Written: a short reload is logged and returns 1 (the code is in the file). */
+	const int short_list = load(NULL) != 0;
+	if (short_list)
 		report_line("CHEATS: cheats/%s.txt written, but not all of it listed again", g_file);
 	report_line("CHEATS: %d listed, %d on (\"%s\" added)", g_list.n, count_on(), g_list.n ? g_list.c[g_list.n - 1].name : "");
-	return g_list.n ? g_list.n - 1 : 0;
+	if (row)
+		*row = g_list.n - 1;
+	return short_list;
 }
 
 int cheats_wiiu_delete(int i)
@@ -490,7 +502,7 @@ int cheats_wiiu_renamed(const char *from, const char *to)
 			}
 		}
 	}
-	if (!strcmp(g_file, from)) /* the list held is that game's: it keeps its file */
+	if (!strcasecmp(g_file, from)) /* the list held is that game's: it keeps its file */
 		cheats_wiiu_load(to, g_crc1, g_crc2, g_country);
 	return moved;
 }

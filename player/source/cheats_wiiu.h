@@ -68,10 +68,12 @@ void cheats_wiiu_counts(int *listed, int *on); /* This Game's Settings' options_
 int  cheats_wiiu_set(int i, int on, int var);
 /* A code of the player's: name and one code line (cheats_code_line) added at
  * the end of their file (the cheats folder made on first write), the list
- * read again. Its row (>= 0, the list's last) when done; -1 the file could
- * not be read or written (CUF_CODES, OUR-0207); -2 refused by
- * cheats_user_append (nothing written). */
-int  cheats_wiiu_append(const char *name, const char *code_line);
+ * read again; *row (row may be NULL): the list's last row, the new cheat's,
+ * -1 when the list is empty. 0 done; 1 written, but the list could not be
+ * read again whole (out of memory: logged; the code is in the file, and the
+ * list holds what was read); -1 the file could not be read or written
+ * (CUF_CODES, OUR-0207); -2 refused by cheats_user_append (nothing written). */
+int  cheats_wiiu_append(const char *name, const char *code_line, int *row);
 /* Deletes the player's cheat i: its lines go from their file, the list is
  * read again, its on/off entry goes, and a later cheat whose shown name
  * changes (" (3)" becoming " (2)") takes its old on/off with it.
