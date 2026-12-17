@@ -98,15 +98,15 @@ as the SD card. Stroopwafel then has to be installed to the SLC, not the SD card
 
 Files Our64 writes, all under `sd:/wiiu/our64`:
 
-| Folder           | Holds                                            |
-| ---------------- | ------------------------------------------------ |
-| `saves/`         | in-game saves (cartridge saves, Controller Paks) |
-| `states/`        | save states and the autosave                     |
-| `config/`        | settings and button mappings                     |
-| `cheats/`        | your own cheat codes, one file per game          |
-| `art/`           | covers (Fetch covers); `art/custom/` your own    |
-| `trash/`         | ROMs deleted in This Game's Settings             |
-| `player-log.txt` | which games ran and how, errors, crashes         |
+| Folder           | Holds                                             |
+| ---------------- | ------------------------------------------------- |
+| `saves/`         | in-game saves (cartridge saves, Controller Paks)  |
+| `states/`        | save states and the autosave                      |
+| `config/`        | settings, button mappings and which cheats are on |
+| `cheats/`        | your own cheat codes, one file per game           |
+| `art/`           | covers (Fetch covers); `art/custom/` your own     |
+| `trash/`         | ROMs deleted in This Game's Settings              |
+| `player-log.txt` | which games ran and how, errors, crashes          |
 
 Error screens show a code such as `OUR-0104`. What each one means and how to fix it:
 [docs/errors.md](docs/errors.md).
@@ -165,33 +165,42 @@ Rename and Delete need the game closed and its ROM on the SD card.
 
 ## Cheats
 
-Pause the game and choose Cheats, or open This Game's Settings > Cheats. A cheat stays On for its game until you
-turn it off.
+Pause the game and choose Cheats, or open This Game's Settings > Cheats. A on a cheat switches it On or Off; on a
+cheat with choices, A opens them. A cheat stays On for its game until you turn it off. As the Cheats page warns,
+cheats can crash the game or spoil its saves.
 
 - **Bundled cheats:** mupen64plus's cheat list, found by the ROM's header.
 - **Your codes:** a text file in `sd:/wiiu/our64/cheats/`, the ROM file's name with `.txt` added
   (`My Game.z64` takes `My Game.z64.txt`). With the last row selected, the line under the list names it. Each
-  cheat is a name line, then its code lines: 8 hex digits, a space, 4 hex digits. Lines starting with `//` or `#`
-  are skipped. A cheat with a line Our64 can't read can't be turned on, and the Cheats page names that line.
-- **GameShark button:** codes starting with 88 or 89 run only while it is held. Set it in Settings > Controllers >
-  Edit buttons, the GameShark button row; any controller's works.
-- **Find a new code...:** the GameShark Pro's Code Generator, at the end of the list in a paused game. Choose the
-  Size and Start (I know the value, or I don't), then after each change in the game say what happened (It went
-  up, It went down, It stayed the same...) until Show matches lists it; Make a code's Save code adds it to your
-  codes file.
+  cheat is a name line, then its code lines: 8 hex digits (0-9, A-F), a space, 4 hex digits. Lines starting with
+  `//` or `#` are skipped. A cheat with a line Our64 can't read can't be turned on, and the Cheats page names that
+  line. Codes work only on the game version they were made for. Y (minus on a Wii Remote) deletes one of your
+  codes, after asking.
 
-`Legend of Zelda, The - Ocarina of Time (USA).z64.txt`:
+  An example codes file, `Legend of Zelda, The - Ocarina of Time (USA).z64.txt`:
 
-```
-// Ocarina of Time (USA) 1.0
-Max heart containers
-8111A5FE 0140
-Infinite magic
-D011A609 0008
-8011A60A 0001
-8011A60C 0001
-8011A603 0060
-```
+  ```
+  // Ocarina of Time (USA) 1.0
+  Max heart containers
+  8111A5FE 0140
+  Infinite magic
+  D011A609 0008
+  8011A60A 0001
+  8011A60C 0001
+  8011A603 0060
+  ```
+
+- **GameShark button:** cheats with codes starting with 88 or 89 run only while you hold it; the list tags them
+  "(GameShark button)". Set it in Settings > Controllers > Edit buttons, the GameShark button row. Hold it on any
+  controller.
+- **Find a new code...:** finds where the game keeps a number, such as lives or coins, and makes a code that sets
+  it. It is the last row of the Cheats list in a paused game.
+  1. Size: Small numbers (0-255) or Large numbers (0-65535).
+  2. Start: I know the value (type the number the game shows), or Start: I don't know the value.
+  3. Play until the number changes, pause, and open Find a new code... again. Say what happened: It is now... (type
+     the new number), It went up, It went down, It changed or It stayed the same.
+  4. Repeat until Show matches lists the places (50 or fewer).
+  5. Choose one. Set it now changes it once, to test. Make a code, then Save code, adds it to your codes file.
 
 ## Reporting a problem
 
