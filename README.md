@@ -170,13 +170,15 @@ turn it off.
 
 - **Bundled cheats:** mupen64plus's cheat list, found by the ROM's header.
 - **Your codes:** a text file in `sd:/wiiu/our64/cheats/`, the ROM file's name with `.txt` added
-  (`My Game.z64` takes `My Game.z64.txt`). The Cheats page names it under its last row. Each cheat is a name
-  line, then its code lines: 8 hex digits, a space, 4 hex digits. Lines starting with `//` or `#` are skipped. A cheat with a line Our64 can't read can't be turned on, and the Cheats page names that line.
+  (`My Game.z64` takes `My Game.z64.txt`). With the last row selected, the line under the list names it. Each
+  cheat is a name line, then its code lines: 8 hex digits, a space, 4 hex digits. Lines starting with `//` or `#`
+  are skipped. A cheat with a line Our64 can't read can't be turned on, and the Cheats page names that line.
 - **GameShark button:** codes starting with 88 or 89 run only while it is held. Set it in Settings > Controllers >
   Edit buttons, the GameShark button row; any controller's works.
 - **Find a new code...:** the GameShark Pro's Code Generator, at the end of the list in a paused game. Choose the
-  Size and Start (I know the value, or I don't), then after each change in the game say what happened (It went up,
-  It went down, It stayed the same...) until Show matches lists it; Make a code adds it to your codes file.
+  Size and Start (I know the value, or I don't), then after each change in the game say what happened (It went
+  up, It went down, It stayed the same...) until Show matches lists it; Make a code's Save code adds it to your
+  codes file.
 
 `Legend of Zelda, The - Ocarina of Time (USA).z64.txt`:
 
