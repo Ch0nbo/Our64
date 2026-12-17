@@ -14,7 +14,7 @@
 #define ROW_Y 80   /* under the headline and the warning beside it */
 #define ROW_W 450
 #define ROW_H 44
-#define ROW_GAP 4  /* CHEATS_SHOWN rows end at 412, the legend's bar */
+#define ROW_GAP 4
 #define LIST_BOTTOM (ROW_Y + CHEATS_SHOWN * (ROW_H + ROW_GAP) - ROW_GAP) /* 412, the legend's bar */
 #define BAR_X 498  /* the list's scroll bar, between the list (to 490) and the panel */
 #define BAR_W 6

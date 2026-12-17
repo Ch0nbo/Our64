@@ -1155,7 +1155,6 @@ static void a_and_right_enter_the_panel_on_the_saved_choice(void)
 		if (row == LAPS)
 			continue;
 		open_at(1, row);
-		g_u.act_kind = CUA_NONE;
 		CHECK(ev(PEV_RIGHT) == CUA_NONE && g_u.screen == CUS_LIST && g_u.row == row && g_u.act_kind == CUA_NONE);
 		CHECK(g_u.pick.count == 0); /* no choices in the panel */
 	}
@@ -1254,13 +1253,13 @@ static void the_panels_choices_scroll(void)
  * list; a cheat that lost its choices, or a row past the list, has none. */
 static void a_refresh_in_the_choices_goes_back_to_the_list(void)
 {
-	open_at(1, LAPS);
+	open_at(0, LAPS);
 	ev(PEV_OK);
 	CHECK(g_u.screen == CUS_VARIANT && g_u.pick.count == 4);
-	/* the list shrinks below the row: the last row (LIVES) selected, a plain cheat */
+	/* the list shrinks below the row (from Our ROMs: no Find a new code...): the last row, LIVES, a plain cheat, selected */
 	g_l.n = 1;
 	cheats_ui_refresh(&g_u, &g_l, g_s, LAPS);
-	CHECK(g_u.screen == CUS_LIST && g_u.row == 1 && g_u.pick.count == 0); /* row 1: Find a new code... */
+	CHECK(g_u.screen == CUS_LIST && g_u.row == LIVES && g_u.pick.count == 0);
 	CHECK(tap(CHEATS_HIT_CHOICE + 1) == CUA_NONE && g_u.act_kind == CUA_NONE && g_u.screen == CUS_LIST);
 	/* the cheat loses its choices (now a plain cheat) while they are focused */
 	open_at(1, LAPS);
