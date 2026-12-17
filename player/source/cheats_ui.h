@@ -363,6 +363,10 @@ void find_ui_done(find_ui *f, int fail);
 int  find_ui_event(find_ui *f, int event, int target);
 /* The keyboard's text after FUA_TYPE (NULL: Cancel or B). */
 int  find_ui_typed(find_ui *f, const char *text);
+/* Save code's name refused by the file (cheats_wiiu_append -2, after
+ * find_ui_done): Name selected, "Can't use that name" on the line and FUA_TYPE,
+ * the keyboard to open again on the name (R11), as a refused name typed. */
+int  find_ui_name_refused(find_ui *f);
 /* The text the keyboard opens with: "" to start or for It is now..., the
  * match's value now for Set it now (R73), Make a code's Value or Name; after
  * a refusal, the text refused (R11), which can be long or not a number.

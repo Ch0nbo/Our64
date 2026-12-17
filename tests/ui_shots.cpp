@@ -803,6 +803,15 @@ void shots_cheats()
 	cv.count_dim = 0;
 	find_ui_event(&cv.find, PEV_UP, -1);
 	shot("find-resume-row", v);
+	{ // before a step: Undo last step dimmed, selected, flashing after an A
+		find_search first = fs;
+		first.can_undo = 0;
+		find_ui_status(&cv.find, &first);
+		cv.find.row = FR_UNDO;
+		cv.find.top = FR_UNDO - 1;
+		shot("find-undo-dimmed", v);
+		find_ui_status(&cv.find, &fs);
+	}
 	cv.find.row = FR_SHOW;
 	find_ui_event(&cv.find, PEV_OK, -1);
 	shot("matches", v);

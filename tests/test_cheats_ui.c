@@ -633,9 +633,9 @@ static void the_legend_names_what_a_does(void)
 	CHECK(has_key(INPUT_PRO, GLYPH_B, "Back") && has_key(INPUT_PRO, GLYPH_DPAD, NULL));
 	CHECK(!has_key(INPUT_PRO, GLYPH_Y, NULL));
 	select_row(LAPS);
-	CHECK(!strcmp(ok_label(), "Choose"));
+	CHECK(!strcmp(ok_label(), "OK")); /* Our64's (A) OK, the D-pad's Choose (setup.c) */
 	select_row(NCHEATS);
-	CHECK(!strcmp(ok_label(), "Choose") && !has_key(INPUT_PRO, GLYPH_Y, NULL));
+	CHECK(!strcmp(ok_label(), "OK") && !has_key(INPUT_PRO, GLYPH_Y, NULL));
 	select_row(MINE);
 	CHECK(!strcmp(ok_label(), "Turn on") && has_key(INPUT_PRO, GLYPH_Y, "Delete"));
 	CHECK(has_key(INPUT_WIIMOTE, GLYPH_MINUS, "Delete") && has_key(INPUT_WIIMOTE, GLYPH_2, "Turn on"));
@@ -663,10 +663,10 @@ static void the_legend_names_what_a_does(void)
 	ev(PEV_DELETE);
 	CHECK(has_key(INPUT_PRO, GLYPH_B, "Cancel") && !strcmp(ok_label(), "OK"));
 	CHECK(has_key(INPUT_PRO, GLYPH_HOME, "Wii U Menu")); /* HOME acts there, as in pause's confirm */
-	/* the picker: Choose */
+	/* the picker: OK */
 	open_at(1, LAPS);
 	ev(PEV_OK);
-	CHECK(!strcmp(ok_label(), "Choose") && has_key(INPUT_PRO, GLYPH_B, "Back") && !has_key(INPUT_PRO, GLYPH_Y, NULL));
+	CHECK(!strcmp(ok_label(), "OK") && has_key(INPUT_PRO, GLYPH_DPAD, "Choose") && has_key(INPUT_PRO, GLYPH_B, "Back") && !has_key(INPUT_PRO, GLYPH_Y, NULL));
 }
 
 /* R43, R46: Off first; the filled ring on what is in use; selection on the
@@ -1476,6 +1476,32 @@ static void make_a_code_value_and_name_by_keyboard(void)
 	CHECK(!strcmp(value, "Lives 99"));
 }
 
+/* Save code refused by the file's rules (cheats_wiiu_append -2): the
+ * keyboard opens again on the name with "Can't use that name" (R11). */
+static void a_name_the_file_refuses_is_typed_again(void)
+{
+	char pre[CHEATS_NAME_MAX], out[FIND_LINE_MAX], value[FIND_VALUE_MAX];
+	fmake();
+	fev(PEV_UP); /* Save code */
+	CHECK(fev(PEV_OK) == FUA_SAVE);
+	find_ui_done(&g_fu, CUF_OK);
+	CHECK(find_ui_name_refused(&g_fu) == FUA_TYPE);
+	CHECK(g_fu.screen == FS_MAKE && g_fu.krow == MR_NAME && g_fu.typing == FT_NAME);
+	CHECK(fline(out) == FUL_REFUSED && !strcmp(out, "Can't use that name"));
+	find_ui_prefill(&g_fu, pre, sizeof pre);
+	CHECK(!strcmp(pre, "New code 1")); /* the name refused, to correct */
+	CHECK(find_ui_typed(&g_fu, "Lives") == FUA_NONE && fline(out) == FUL_NONE);
+	find_ui_row(&g_fu, MR_NAME, NULL, 0, value, sizeof value);
+	CHECK(!strcmp(value, "Lives") && g_fu.screen == FS_MAKE);
+	CHECK(fev(PEV_DOWN) == FUA_NONE && fev(PEV_DOWN) == FUA_NONE && fev(PEV_OK) == FUA_SAVE); /* Save code again */
+	/* Cancel on the keyboard: the name as it was, no line */
+	find_ui_done(&g_fu, CUF_OK);
+	CHECK(find_ui_name_refused(&g_fu) == FUA_TYPE);
+	CHECK(find_ui_typed(&g_fu, NULL) == FUA_NONE && fline(out) == FUL_NONE);
+	find_ui_row(&g_fu, MR_NAME, NULL, 0, value, sizeof value);
+	CHECK(!strcmp(value, "Lives"));
+}
+
 static void save_code_returns_the_code_line_once(void)
 {
 	char out[FIND_LINE_MAX];
@@ -1593,7 +1619,7 @@ static void find_legends_name_choose_and_back(void)
 	fopen_during(FR_NOW, 10, 1);
 	int n = find_ui_legend(&g_fu, INPUT_GAMEPAD, keys, 8);
 	CHECK(n == 4 && keys[0].glyph == GLYPH_HOME && keys[1].glyph == GLYPH_B && !strcmp(keys[1].label, "Back"));
-	CHECK(keys[2].glyph == GLYPH_DPAD && keys[3].glyph == GLYPH_A && !strcmp(keys[3].label, "Choose"));
+	CHECK(keys[2].glyph == GLYPH_DPAD && !strcmp(keys[2].label, "Choose") && keys[3].glyph == GLYPH_A && !strcmp(keys[3].label, "OK"));
 	n = find_ui_legend(&g_fu, INPUT_WIIMOTE, keys, 8);
 	CHECK(keys[1].glyph == GLYPH_1 && keys[3].glyph == GLYPH_2);
 	fselect(FR_OVER);
@@ -1658,6 +1684,7 @@ int main(void)
 	RUN(make_a_code_opens_on_value_with_defaults);
 	RUN(make_a_code_value_and_name_by_keyboard);
 	RUN(save_code_returns_the_code_line_once);
+	RUN(a_name_the_file_refuses_is_typed_again);
 	RUN(discard_is_asked_only_after_a_change);
 	RUN(find_pages_taps_select_then_act);
 	RUN(find_legends_name_choose_and_back);

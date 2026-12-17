@@ -1,5 +1,7 @@
 /* Our64 player: GameShark codes on the console (see cheats_wiiu.h). */
 #include <gctypes.h>
+#include <whb/sdcard.h>
+#include <coreinit/time.h>
 #include "main/rom.h"
 #include "r4300/r4300.h"
 #include "gc_memory/memory.h"
@@ -130,12 +132,23 @@ int cheats_wiiu_save_state(void)
 	return r;
 }
 
+static char g_dir_shown[300];                      /* g_dir as people read it: "sd:/wiiu/our64/cheats/" */
+
 static void paths_for(const char *file)
 {
 	snprintf(g_dir, sizeof(g_dir), "%s/cheats/", root() ? root() : "");
 	snprintf(g_path, sizeof(g_path), "%s%s.txt", g_dir, file);
 	if (!root())
 		g_dir[0] = g_path[0] = 0;
+	/* the same folder, its mount ("fs:/vol/external01") read as sd: */
+	const char *mount = root() ? WHBGetSdCardMountPath() : NULL;
+	const size_t m = mount ? strlen(mount) : 0;
+	if (m && !strncmp(g_dir, mount, m))
+		snprintf(g_dir_shown, sizeof(g_dir_shown), "sd:%s", g_dir + m);
+	else if (root())
+		snprintf(g_dir_shown, sizeof(g_dir_shown), "%s", g_dir);
+	else /* no card: where report.c would mount the root */
+		snprintf(g_dir_shown, sizeof(g_dir_shown), "sd:/%s/cheats/", OUR64_ROOT);
 }
 
 /* The names in cheats/, read once at the first rename and kept by our own
@@ -327,6 +340,7 @@ void cheats_wiiu_counts(int *listed, int *on)
 
 const char *cheats_wiiu_codes_dir(void) { return g_dir; }
 const char *cheats_wiiu_codes_path(void) { return g_path; }
+const char *cheats_wiiu_codes_dir_shown(void) { return g_dir_shown; }
 
 /* ---- running ---- */
 
@@ -575,6 +589,34 @@ static int page_hit(int x, int y)
 	return g_cv.page == CHEATS_PAGE_FIND ? find_ui_hit(&g_cv.find, x, y) : cheats_ui_hit(&g_cv.cheats, x, y);
 }
 
+/* Save code lands on Cheats with the new code selected and On: the second A
+ * of a quick double press must not turn it Off at once. No other Our64 page
+ * has this (its pages never land on a row A toggles), so: A and taps do
+ * nothing until A is up on every controller and A_GUARD_MS have passed since
+ * the landing. "Until released" alone would not do: the second press of a
+ * double press comes after the first is released. */
+#define A_GUARD_MS 300
+static int g_a_guard;
+static OSTime g_a_guard_t0;
+
+static void a_guard_start(void)
+{
+	g_a_guard = 1;
+	g_a_guard_t0 = OSGetSystemTime();
+}
+
+static void a_guard_check(const input_menu *m)
+{
+	if (!g_a_guard)
+		return;
+	int held = 0;
+	for (int id = 0; id < INPUT_CONTROLLERS; id++)
+		if (m->type[id] >= 0)
+			held |= (m->held[id] & ((1u << SRC_A) | (m->type[id] == INPUT_WIIMOTE ? 1u << SRC_2 : 0))) != 0;
+	if (!held && OSTicksToMilliseconds(OSGetSystemTime() - g_a_guard_t0) >= A_GUARD_MS)
+		g_a_guard = 0;
+}
+
 /* One frame of input: HOME, each controller's presses in order, then touch
  * (a tap acts on release, on the row it went down on): setup_wiiu.c's. */
 typedef struct { int events[24], targets[24], n; } page_input;
@@ -585,6 +627,7 @@ static void page_read(page_input *f, int *touching, int *target)
 	player_menu_wait();
 	input_read();
 	input_menu_state(&m);
+	a_guard_check(&m);
 	f->n = 0;
 	if (input_take_home())
 		f->events[f->n] = PEV_HOME, f->targets[f->n++] = -1;
@@ -595,14 +638,16 @@ static void page_read(page_input *f, int *touching, int *target)
 		int ev[8];
 		const int k = pause_events(m.type[id], m.pressed[id], ev, 8);
 		for (int i = 0; i < k && f->n < 23; i++)
-			f->events[f->n] = ev[i], f->targets[f->n++] = -1;
+			if (!(g_a_guard && ev[i] == PEV_OK))
+				f->events[f->n] = ev[i], f->targets[f->n++] = -1;
 	}
+	/* while A is guarded a touch hits nothing, so the tap it makes never acts */
 	if (m.touch && !*touching) {
 		*touching = 1;
-		*target = page_hit(m.touch_x, m.touch_y);
+		*target = g_a_guard ? -1 : page_hit(m.touch_x, m.touch_y);
 		f->events[f->n] = PEV_TOUCH_DOWN, f->targets[f->n++] = *target;
 	} else if (m.touch) {
-		*target = page_hit(m.touch_x, m.touch_y);
+		*target = g_a_guard ? -1 : page_hit(m.touch_x, m.touch_y);
 	} else if (*touching) {
 		*touching = 0;
 		f->events[f->n] = PEV_TOUCH_UP, f->targets[f->n++] = *target;
@@ -669,14 +714,10 @@ static int find_save(void)
 		return PAGE_STAY;
 	}
 	find_ui_done(f, CUF_OK);
-	if (r == -2) { /* refused by the file's rules: the keyboard again on the name, as a refused name typed */
-		f->krow = MR_NAME;
-		f->typing = FT_NAME;
-		f->refusal = "Can't use that name";
-		snprintf(f->typed, sizeof(f->typed), "%s", f->name);
-		return find_do(FUA_TYPE);
-	}
+	if (r == -2) /* refused by the file's rules: the keyboard again on the name, as a refused name typed */
+		return find_do(find_ui_name_refused(f));
 	g_cv.page = CHEATS_PAGE_LIST;
+	a_guard_start();
 	search_shown();
 	if (r == 0 && row >= 0) {
 		const int on = cheats_wiiu_set(row, 1, 0);
@@ -792,7 +833,8 @@ int cheats_run_page(const char *file, const char *title, int glyphs, int paused,
 		snprintf(g_row_file, sizeof(g_row_file), "%s", file);
 		g_row = -1;
 	}
-	const cheats_ui_from from = { cheats_wiiu_list(), cheats_wiiu_state(), file, "sd:/" OUR64_ROOT "/cheats/", paused,
+	g_a_guard = 0;
+	const cheats_ui_from from = { cheats_wiiu_list(), cheats_wiiu_state(), file, cheats_wiiu_codes_dir_shown(), paused,
 	                              paused && g_search.started, g_search.count, input_gs_set_any(), resumes, g_row };
 	cheats_ui_open(c, &from);
 	report_line("CHEATS: page opened %s, %d listed", paused ? "in the game" : "from Our ROMs", cheats_wiiu_list()->n);

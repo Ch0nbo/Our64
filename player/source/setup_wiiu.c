@@ -1375,19 +1375,27 @@ static void options_cheats_counts(options_ui *o)
 	options_cheats(o, listed, on);
 }
 
-/* From Our ROMs the game's cheats are read now, by its header in the list (the
- * bundled list keys them by CRCs and country), without starting it; in a game
- * they are the running game's. 1 when, from Our ROMs, the game will resume
- * from its autosave (a game-start code then waits for Reset game, R30). */
+/* From Our ROMs the game's cheats are read now, by its header (the bundled
+ * list keys them by CRCs and country), without starting it: the header is read
+ * first if the loader has not come by yet (library_cover_game, as Fetched
+ * cover does); a game with no readable header lists the player's codes alone.
+ * In a game they are the running game's. 1 when, from Our ROMs, the game will
+ * resume from its autosave (a game-start code then waits for Reset game, R30). */
 static int options_cheats_load(options_ui *o, const char *file, int paused)
 {
 	int resumes = 0;
 	if (!paused) {
+		covers_game h;
+		const int header = library_cover_game(file, &h) == 0;
+		if (header) {
+			cheats_wiiu_load(file, h.crc1, h.crc2, (unsigned char)h.country);
+		} else {
+			report_line("CHEATS: %s has no readable header: its own codes only", file);
+			cheats_wiiu_load(file, 0, 0, 0); /* no bundled game has CRC 0 */
+		}
 		const int i = library_index_of(file);
 		const library_game *g = i >= 0 ? library_get(i) : NULL;
-		const int header = g && g->known && g->readable;
-		cheats_wiiu_load(file, header ? g->rom.crc1 : 0, header ? g->rom.crc2 : 0, header ? (unsigned char)g->rom.country : 0);
-		resumes = header && g->autosave_ok && g_settings.auto_resume;
+		resumes = header && g && g->autosave_ok && g_settings.auto_resume; /* read with the header */
 	}
 	options_cheats_counts(o);
 	return resumes;

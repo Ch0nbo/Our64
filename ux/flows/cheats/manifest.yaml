@@ -130,7 +130,7 @@ screens:
         - what: "One line under the list for the selected row: the cheat's note from the list if it has one; a game-start code turned on mid-game, or from Our ROMs for a game that will resume from its autosave, \"Takes effect after Reset game\"; a button code when no connected controller has a GameShark button in the mapping in use \"Set a GameShark button: Settings > Controllers > Edit buttons\"; a cheat just turned off mid-game \"What it changed stays until the game changes it back, or Reset game\"; a player's code with a bad line \"Can't read line 3 of your file\" (such a code can't be turned on: A does nothing, Zach's ruling 2026-12-16, cheats D5); on the last row of the list from either place (Find a new code... in a game, the last cheat from Our ROMs), \"Your codes: sd:/wiiu/our64/cheats/<file>.txt\", which wraps to a second line when the ROM's name is long, never cutting the file name (Zach's ruling 2026-12-16, cheats D3, D4). When several apply, the first of: the red SD card line; Can't read line; Set a GameShark button or Takes effect after Reset game; What it changed stays or Added to your codes; the note; the path"
           why: "Only what the player needs to act, for the row they are on"
           story: 6
-        - what: "Legend: choose, (A) Turn on / Turn off / Choose, (Y) Delete on a player's code, (B) Back"
+        - what: "Legend: choose, (A) Turn on / Turn off / OK, (Y) Delete on a player's code, (B) Back"
           why: "Every button that acts is named; Y only where it can act"
           story: 1
       actions:
@@ -184,7 +184,7 @@ screens:
         - what: "The cheat's name as the headline and its variants as a list (\"1 Lap\", \"2 Laps\"... ), with Off first, then the variants in the list's order; the current one marked with a filled ring at the right (the others an empty ring) and selected; an Off cheat opens with its saved variant selected (the first until one is chosen) and the filled ring on Off"
           why: "The player knows the picker from This Game's Settings > Fixes (same picker); Off turns the cheat off from here"
           story: 6
-        - what: "Legend: choose, (A) Choose, (B) Back"
+        - what: "Legend: choose, (A) OK, (B) Back"
           why: "The player sees which buttons act, as on every page"
           story: 1
       actions:
@@ -253,7 +253,7 @@ screens:
         - what: "During a search: the count \"2,314 matches\" under the headline; rows It is now..., It went up, It went down, It changed, It stayed the same, Undo last step (dimmed until a step has been taken; Zach's ruling 2026-12-16, cheats D13), Show matches (dimmed at 0 and above 50 matches, the line under the list \"Narrow it to 50 to see them\" when it is selected above 50), Start over, Resume (Zach's ruling 2026-12-16, cheats D15). The page opens on its first row (Size) before a search; when a search starts or Start over ends one, the first of the new rows is selected; reopened during a search, it opens on the row last used (Zach's ruling 2026-12-16, cheats D8)"
           why: "Each round is one A after the player changes the value in the game"
           story: 6
-        - what: "Legend: choose, (A) Choose, (B) Back"
+        - what: "Legend: choose, (A) OK, (B) Back"
           why: "The player sees which buttons act, as on every page"
           story: 1
       actions:
@@ -317,7 +317,7 @@ screens:
         - what: "Up to 50 rows, by address (lowest first): each place's value now and at the last step (\"12 (was 13)\"), the place's address small at the right"
           why: "The player picks the place that behaves like their value"
           story: 6
-        - what: "Legend: choose, (A) Choose, (B) Back"
+        - what: "Legend: choose, (A) OK, (B) Back"
           why: "The player sees which buttons act, as on every page"
           story: 1
       actions:
@@ -353,7 +353,7 @@ screens:
         - what: "Three rows with their values at the right: Value (pre-filled with the value now), Name (pre-filled with the next free number: \"New code 2\" when New code 1 is in the file), Runs (Always / While the GameShark button is held, starting at Always); and Save code. The page opens on Value"
           why: "Everything a code needs, with defaults, on one page"
           story: 6
-        - what: "Legend: choose, (A) Choose, (B) Back"
+        - what: "Legend: choose, (A) OK, (B) Back"
           why: "The player sees which buttons act, as on every page"
           story: 1
       actions:

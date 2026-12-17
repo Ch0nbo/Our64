@@ -85,6 +85,9 @@ int  cheats_wiiu_delete(int i);
 /* "<root>/cheats/" and "<root>/cheats/<file>.txt" for the loaded game ("" without an SD). */
 const char *cheats_wiiu_codes_dir(void);
 const char *cheats_wiiu_codes_path(void);
+/* cheats_wiiu_codes_dir as people read it, "sd:/wiiu/our64/cheats/" (a
+ * standalone app's own folder too): the Cheats page's path line. */
+const char *cheats_wiiu_codes_dir_shown(void);
 
 /* The ROM file from became to (setup_renamed): its on/off line follows
  * (1 when it moved: write it with cheats_wiiu_save_state), and the player's

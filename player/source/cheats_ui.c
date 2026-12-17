@@ -502,7 +502,7 @@ int cheats_ui_legend(const cheats_ui *c, int type, pause_key *keys, int max)
 	keys_add(keys, &n, max, back, "Back", 0);
 	if (c->screen == CUS_VARIANT) {
 		keys_add(keys, &n, max, GLYPH_DPAD, "Choose", 0);
-		keys_add(keys, &n, max, ok, "Choose", 0);
+		keys_add(keys, &n, max, ok, "OK", 0);
 		return n;
 	}
 	if (cheats_ui_rows(c) > 1)
@@ -513,7 +513,7 @@ int cheats_ui_legend(const cheats_ui *c, int type, pause_key *keys, int max)
 	/* (A) only where A acts: not on an empty list, nor on a code that can't be read */
 	const int a = a_does(c);
 	if (a == A_FIND || a == A_PICK)
-		keys_add(keys, &n, max, ok, "Choose", 0);
+		keys_add(keys, &n, max, ok, "OK", 0);
 	else if (a == A_TOGGLE)
 		keys_add(keys, &n, max, ok, is_on(c, c->row) ? "Turn off" : "Turn on", 0);
 	return n;
@@ -995,6 +995,16 @@ int find_ui_typed(find_ui *f, const char *text)
 	return FUA_NONE;
 }
 
+int find_ui_name_refused(find_ui *f)
+{
+	if (f->screen != FS_MAKE)
+		return FUA_NONE;
+	f->act_kind = FUA_NONE;
+	f->krow = MR_NAME;
+	f->typing = FT_NAME;
+	return find_refuse(f, FIND_NAME_REFUSED, f->name);
+}
+
 void find_ui_prefill(const find_ui *f, char *out, unsigned size)
 {
 	if (!size)
@@ -1195,6 +1205,6 @@ int find_ui_legend(const find_ui *f, int type, pause_key *keys, int max)
 	/* (A) only where A acts: not on a dimmed row, nor on an empty Matches */
 	const int a = f->screen == FS_FIND ? !find_dimmed(f, f->row) : find_ui_rows(f) > 0;
 	if (a)
-		keys_add(keys, &n, max, ok, "Choose", 0);
+		keys_add(keys, &n, max, ok, "OK", 0);
 	return n;
 }

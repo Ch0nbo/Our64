@@ -2653,13 +2653,13 @@ void cheats_confirm(const char * q, int focus, const char * action)
 // tag never, R26), the tag after it, the value at the right.
 void cheats_row(const int r[4], bool sel, bool off, const char * name, const char * tag, const char * value, int value_px)
 {
-	selectable(r[0], r[1], r[2], r[3], sel, false, 5, 10);
+	selectable(r[0], r[1], r[2], r[3], sel, off, 5, 10); // a row that does nothing now: sunk, as the pause menu's
 	const int ty = r[1] + (r[3] - 26) / 2 - 2;
 	const int vw = value && *value ? text_width(value, value_px) + 32 : 0;
 	const int tw = tag && *tag ? text_width(tag, 20) + 10 : 0;
 	int px;
 	const std::string n = cut_name(name, 26, 22, r[2] - 44 - vw - tw, px);
-	text(r[0] + 20, ty + (26 - px) / 2, n.c_str(), px, off ? rgb(theme_off(&surface_of(sel, false))) : card_ink(sel, false));
+	text(r[0] + 20, ty + (26 - px) / 2, n.c_str(), px, card_ink(sel, off));
 	if (tw)
 		text(r[0] + 20 + text_width(n.c_str(), px) + 10, ty + 5, tag, 20, card_muted(sel));
 	if (vw)
