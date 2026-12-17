@@ -887,7 +887,7 @@ static void the_status_follows_the_caller(void)
 	CHECK(!g_u.search_open);
 }
 
-/* ==== Find a code, Matches, Make a code (Task 10) ==== */
+/* ==== Find a code, Matches, Make a code ==== */
 
 static find_ui g_fu;
 static find_search g_fs;

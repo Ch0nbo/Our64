@@ -1,5 +1,8 @@
-# Designed 2026-12-16 with Zach in four approved parts; the design is in
-# OurConsoles apps/our64/docs/plans/2026-12-16-cheats-design.md. Not built.
+# Built 2026-12-16. This is the spec as written before the build; Zach's rulings since
+# (docs/ux/requirements/2026-12-16-cheats.md) and
+# docs/plans/2026-12-16-cheats-design.md describe the screens as built and win where they
+# differ. Rewrite it from those, with screenshots from `make -C tests shots`, before a
+# stage: built review.
 flow: cheats
 goal: "From the pause menu or Our ROMs, the player turns GameShark codes on and off for one game (bundled cheats and their own codes in one list), holds a GameShark button for button codes, and finds a new code in the game's memory, without a cheat silently breaking the game or a code of their own being lost"
 stage: spec

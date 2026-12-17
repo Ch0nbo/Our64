@@ -1,5 +1,5 @@
-/* Our64 player: the Code Generator's memory search (2026-12-16, cheats plan
- * Task 6). Finds the RAM address that holds a value the player can see (lives,
+/* Our64 player: the Code Generator's memory search (2026-12-16).
+ * Finds the RAM address that holds a value the player can see (lives,
  * health, time) by narrowing the list of addresses step by step while the game
  * is paused. On the console `mem` is Not64's RDRAM (N64 byte order, so a
  * 16-bit value is two big-endian bytes) and `size` is 0x800000 or 0x400000.

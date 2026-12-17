@@ -1,5 +1,4 @@
-/* Our64 player: GameShark codes on the console (2026-12-16, cheats plan
- * Task 12). Holds one game's cheat_list and its on/off array, built from the
+/* Our64 player: GameShark codes on the console (2026-12-16). Holds one game's cheat_list and its on/off array, built from the
  * bundled list (our64_cheatdb, by the ROM header's CRCs and country), then
  * Our64's own list (none yet), then the player's file
  * <root>/cheats/<ROM file name>.txt; on/off comes from config/cheats.txt
@@ -19,7 +18,7 @@
  * first); after a resume from the autosave or a state load, no boot codes and
  * every code from the first VI.
  *
- * The Cheats page (Task 13) reads cheats_wiiu_list and cheats_wiiu_state and
+ * The Cheats page reads cheats_wiiu_list and cheats_wiiu_state and
  * changes them only through the functions below; each writes its file at
  * once.
  *
@@ -65,9 +64,10 @@ void cheats_wiiu_counts(int *listed, int *on); /* This Game's Settings' options_
 
 /* Cheat i on or off; var: its variant (kept in memory when turned off, as
  * the page's CUA_VARIANT asks). config/cheats.txt is written at once.
- * 0 done; -1 the file could not be written (CUF_CONFIG, OUR-0203: nothing
- * changed); -2 no room for it (CUF_FULL: 512 entries, or a name the file
- * can't hold; nothing changed). Logs "CHEATS: N listed, M on". */
+ * 0 done; -1 the file could not be written, or it can't hold the cheat's
+ * name, which is logged (CUF_CONFIG, OUR-0203: nothing changed); -2 no room
+ * for it (CUF_FULL: 512 entries, or a ROM file name that can't be a line's
+ * name; nothing changed). Logs "CHEATS: N listed, M on". */
 int  cheats_wiiu_set(int i, int on, int var);
 /* A code of the player's: name and one code line (cheats_code_line) added at
  * the end of their file (the cheats folder made on first write), the list
@@ -85,11 +85,9 @@ int  cheats_wiiu_append(const char *name, const char *code_line, int *row);
  * -1 the player's file could not be read or written (CUF_CODES, OUR-0207:
  * nothing changed); -2 i is not a cheat of the player's. */
 int  cheats_wiiu_delete(int i);
-/* "<root>/cheats/" and "<root>/cheats/<file>.txt" for the loaded game ("" without an SD). */
-const char *cheats_wiiu_codes_dir(void);
-const char *cheats_wiiu_codes_path(void);
-/* cheats_wiiu_codes_dir as people read it, "sd:/wiiu/our64/cheats/" (a
- * standalone app's own folder too): the Cheats page's path line. */
+/* "<root>/cheats/" for the loaded game as people read it,
+ * "sd:/wiiu/our64/cheats/" (a standalone app's own folder too): the Cheats
+ * page's path line. */
 const char *cheats_wiiu_codes_dir_shown(void);
 
 /* The ROM file from became to (setup_renamed): its on/off line follows

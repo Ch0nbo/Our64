@@ -269,7 +269,7 @@ static int load(cheat_list *old)
 		report_line("CHEATS: out of memory reading the bundled list (%d kept)", l.n);
 		r = -1;
 	}
-	/* Our64's own list (cheats plan Task 16) goes here, before the player's. */
+	/* Our64's own list (third_party/mupencheat/our64cheat.txt) loads here, before the player's. */
 	if (g_path[0]) {
 		int why;
 		char *text = read_text(g_path, CODES_FILE_MAX, &why);
@@ -345,8 +345,6 @@ void cheats_wiiu_counts(int *listed, int *on)
 		*on = count_on();
 }
 
-const char *cheats_wiiu_codes_dir(void) { return g_dir; }
-const char *cheats_wiiu_codes_path(void) { return g_path; }
 const char *cheats_wiiu_codes_dir_shown(void) { return g_dir_shown; }
 
 /* ---- running ---- */
@@ -396,8 +394,13 @@ int cheats_wiiu_set(int i, int on, int var)
 	const cheat *c = &g_list.c[i];
 	const int was_on = g_state[i].on, was_var = g_state[i].var;
 	on = on != 0;
-	if (cheatstate_set(g_file, c->name, on, entry_var(c, on, var)))
+	const int refused = cheatstate_set(g_file, c->name, on, entry_var(c, on, var));
+	if (refused == -1) /* the table is full, or the ROM file name can't be a line's name */
 		return -2;
+	if (refused) { /* a name the file can't hold: cheats.c and cheats_user_append never make one */
+		report_line("CHEATS: \"%s\" can't be written to config/cheats.txt (a name it can't hold)", c->name);
+		return -1;
+	}
 	if (cheats_wiiu_save_state()) {
 		cheatstate_set(g_file, c->name, was_on, entry_var(c, was_on, was_var));
 		return -1;
@@ -532,7 +535,7 @@ int cheats_wiiu_renamed(const char *from, const char *to)
 	return moved;
 }
 
-/* ---- the pages (Task 13) ----
+/* ---- the pages ----
  * One loop for the Cheats page and Find a code, as setup_wiiu.c's pages:
  * read the controllers, update cheats_ui.c's model, show a frame. The page
  * logic says what to do (CUA_, FUA_); the work is done here, and reported

@@ -56,8 +56,9 @@ void cheatstate_get(const char *file, const cheat_list *l, cheat_state *out);
  * nothing changed: a name empty, over 95 bytes, with a tab, "\r" or "\n",
  * or with a space at either end (the file's lines are read trimmed). */
 int  cheatstate_set(const char *file, const char *name, int on, int var);
-/* The list's cheats cheatstate_get turns on ("Cheats (2 on)", This Game's
- * Settings' value); 0 with l NULL. */
+/* The list's cheats cheatstate_get turns on; 0 with l NULL. Used by the
+ * tests only: the player counts its own on/off array (cheats_wiiu.c
+ * count_on, which also counts an On cheat with a bad line). */
 int  cheatstate_count_on(const char *file, const cheat_list *l);
 int  cheatstate_renamed(const char *from, const char *to); /* as gameopt_renamed: the line follows; 1 when it moved */
 /* The player deleted before->c[deleted] (one of their own) and after is the

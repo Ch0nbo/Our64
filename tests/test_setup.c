@@ -785,7 +785,7 @@ static int has_key(const pause_key *k, int n, int glyph, const char *label)
 	return 0;
 }
 
-/* ---- the GameShark button row (cheats Task 7) ---- */
+/* ---- the GameShark button row ---- */
 
 static void gameshark_row_sits_before_dead_zone(void)
 {

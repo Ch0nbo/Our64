@@ -771,8 +771,7 @@ find_search search_of(int wide, int known, int can_undo, uint32_t count, int nma
 	return find_search{ 1, wide, known, can_undo, csearch_every(&s), csearch_hint(&s), count, nmatch, m };
 }
 
-// The cheats pages (cheats plan Task 13: a first check of the drawing;
-// Task 14 adds every state).
+// The cheats pages, in every state.
 void shots_cheats()
 {
 	static cheats_view cv;
@@ -876,7 +875,7 @@ void shots_cheats()
 	shot("cheats-long-title", v);
 	snprintf(cv.game, sizeof(cv.game), "Super Mario 64");
 
-	// Task 14: each line under the list. A row is moved to by its index, as a player's presses would.
+	// Each line under the list. A row is moved to by its index, as a player's presses would.
 	auto select = [&](int row) {
 		for (int i = 0; i < cheats_ui_rows(&cv.cheats) && cv.cheats.row != row; i++)
 			cheats_ui_event(&cv.cheats, PEV_DOWN, -1);

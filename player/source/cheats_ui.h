@@ -1,12 +1,12 @@
 /* Our64 player: the Cheats page and its variant picker (ux/flows/cheats,
- * screens cheats and variant; build rules R1-R46, R58-R84 for find_ui, in OurConsoles
- * apps/our64/docs/ux/requirements/2026-12-16-cheats.md): what is selected,
+ * screens cheats and variant; build rules R1-R46, R58-R84 for find_ui, in
+ * docs/ux/requirements/2026-12-16-cheats.md): what is selected,
  * what each press does, where rows are for touch, and every word on them.
  * Plain C, so tests/ runs it on the PC. It owns no data and touches no file
  * and no memory: drawing is ui_draw.cpp's, the files and the running game
  * the caller's.
  *
- * The caller keeps the data (settled for the cheats plan's Task 9):
+ * The caller keeps the data:
  * - the cheat_list and the cheat_state array (s[i] for list->c[i]) it passes
  *   are read, never written: the state shown is always the caller's. An
  *   action (CUA_) says what to change (c->act); the caller writes it
@@ -21,7 +21,7 @@
  *   deleted one sits at that index and is selected. Always cheats_ui_done
  *   first (CUF_OK, or CUF_CODES when the write failed and the row stays),
  *   then any refresh: a refresh clears the action's line.
- * - Make a code (Task 10) saved a new cheat: the caller reads the list again
+ * - Make a code saved a new cheat: the caller reads the list again
  *   and calls cheats_ui_added with its row ("Added to your codes").
  * - The row last used for this game this session is the caller's to keep
  *   (c->row when the page closes) and to pass back at the next open.
@@ -79,7 +79,8 @@ enum { CUS_LIST, CUS_ASK, CUS_VARIANT };
 enum { CUA_NONE, CUA_BACK, CUA_HOME, CUA_TOGGLE, CUA_VARIANT, CUA_DELETE, CUA_FIND };
 /* cheats_ui_done's result. CONFIG: a config/ write failed (OUR-0203). CODES:
  * the player's file could not be written (OUR-0207). FULL: cheatstate_set
- * returned -1, the on/off table is full (512 cheats on across all games). */
+ * returned -1: the on/off table is full (512 cheats on across all games),
+ * or the ROM file name can't be a line's name. */
 enum { CUF_OK, CUF_CONFIG, CUF_CODES, CUF_FULL };
 /* cheats_ui_line's kinds, in the order they win. */
 enum { CUL_NONE, CUL_RED, CUL_BAD_LINE, CUL_SET_GS, CUL_RESET, CUL_STAYS, CUL_ADDED, CUL_NOTE, CUL_PATH, CUL_EMPTY };
@@ -177,7 +178,7 @@ const char *variant_name(const variant_ui *v, int row);  /* "Off", "5 Laps" */
 int  variant_ring(const variant_ui *v, int row);         /* 1: the filled ring */
 
 /* ==== Find a code, Matches, Make a code (screens find-code, matches,
- * make-code; build rules R58-R84; cheats plan Task 10) ====
+ * make-code; build rules R58-R84) ====
  *
  * One find_ui holds the three pages (f->screen FS_). Like the Cheats page it
  * owns no memory and no search: the caller keeps the csearch (cheatsearch.h)
