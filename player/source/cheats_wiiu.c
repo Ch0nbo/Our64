@@ -45,6 +45,7 @@ static int g_run;                                  /* codes run this game (not i
 static int g_vis;                                  /* VIs since a fresh start, up to CHEATS_WIIU_DELAY */
 static int g_state_read;                           /* config/cheats.txt read, or found missing */
 static int g_state_bad;                            /* it is there but could not be read: no save until a read works */
+static csearch g_search;                           /* Find a code's search, for the game's session (the pages, below) */
 
 /* ---- files ---- */
 
@@ -327,6 +328,12 @@ void cheats_wiiu_started(int fresh)
 	g_vis = fresh ? 0 : CHEATS_WIIU_DELAY;
 }
 
+void cheats_wiiu_load_or_reset(void)
+{
+	if (g_search.started) /* the manifest: pauses, loads and resets keep the search */
+		report_line("CHEATS: search kept across a load/reset");
+}
+
 const cheat_list *cheats_wiiu_list(void) { return &g_list; }
 const cheat_state *cheats_wiiu_state(void) { return g_list.n ? g_state : NULL; }
 
@@ -532,7 +539,6 @@ int cheats_wiiu_renamed(const char *from, const char *to)
  * back (cheats_ui_done, find_ui_status, find_ui_done). */
 
 static cheats_view g_cv;
-static csearch g_search;                           /* Find a code's, for the game's session */
 static int g_find_size, g_find_used = -1;          /* its Size and the row last used, for the session */
 static find_match g_found[FIND_MATCHES_MAX];
 static find_search g_fs;
@@ -605,62 +611,33 @@ static void a_guard_start(void)
 	g_a_guard_t0 = OSGetSystemTime();
 }
 
-static void a_guard_check(const input_menu *m)
+/* After the frame is read: while A is guarded, its OK presses are dropped and
+ * a touch hits nothing, so the tap it makes never acts. */
+static void a_guard_frame(frame_input *f, int *target)
 {
 	if (!g_a_guard)
 		return;
 	int held = 0;
 	for (int id = 0; id < INPUT_CONTROLLERS; id++)
-		if (m->type[id] >= 0)
-			held |= (m->held[id] & ((1u << SRC_A) | (m->type[id] == INPUT_WIIMOTE ? 1u << SRC_2 : 0))) != 0;
-	if (!held && OSTicksToMilliseconds(OSGetSystemTime() - g_a_guard_t0) >= A_GUARD_MS)
+		if (f->m.type[id] >= 0)
+			held |= (f->m.held[id] & pause_ok_bits(f->m.type[id])) != 0;
+	if (!held && OSTicksToMilliseconds(OSGetSystemTime() - g_a_guard_t0) >= A_GUARD_MS) {
 		g_a_guard = 0;
-}
-
-/* One frame of input: HOME, each controller's presses in order, then touch
- * (a tap acts on release, on the row it went down on): setup_wiiu.c's. */
-typedef struct { int events[24], targets[24], n; } page_input;
-
-static void page_read(page_input *f, int *touching, int *target)
-{
-	input_menu m;
-	player_menu_wait();
-	input_read();
-	input_menu_state(&m);
-	a_guard_check(&m);
-	f->n = 0;
-	if (input_take_home())
-		f->events[f->n] = PEV_HOME, f->targets[f->n++] = -1;
-	for (int id = 0; id < INPUT_CONTROLLERS; id++) {
-		if (m.type[id] < 0 || !m.pressed[id])
+		return;
+	}
+	int n = 0;
+	for (int i = 0; i < f->n; i++) {
+		if (f->events[i] == PEV_OK)
 			continue;
-		g_cv.glyphs = m.type[id]; /* the legend's glyphs: the controller used last */
-		int ev[8];
-		const int k = pause_events(m.type[id], m.pressed[id], ev, 8);
-		for (int i = 0; i < k && f->n < 23; i++)
-			if (!(g_a_guard && ev[i] == PEV_OK))
-				f->events[f->n] = ev[i], f->targets[f->n++] = -1;
+		f->events[n] = f->events[i];
+		f->targets[n++] = f->events[i] == PEV_TOUCH_DOWN || f->events[i] == PEV_TOUCH_UP ? -1 : f->targets[i];
 	}
-	/* while A is guarded a touch hits nothing, so the tap it makes never acts */
-	if (m.touch && !*touching) {
-		*touching = 1;
-		*target = g_a_guard ? -1 : page_hit(m.touch_x, m.touch_y);
-		f->events[f->n] = PEV_TOUCH_DOWN, f->targets[f->n++] = *target;
-	} else if (m.touch) {
-		*target = g_a_guard ? -1 : page_hit(m.touch_x, m.touch_y);
-	} else if (*touching) {
-		*touching = 0;
-		f->events[f->n] = PEV_TOUCH_UP, f->targets[f->n++] = *target;
-	}
+	f->n = n;
+	*target = -1;
 }
 
 /* What a page's action asks of the loop. */
 enum { PAGE_STAY = -1, PAGE_BACK = CHEATS_RUN_BACK, PAGE_HOME = CHEATS_RUN_HOME, PAGE_RESUME = CHEATS_RUN_RESUME };
-
-static void search_shown(void)
-{
-	cheats_ui_status(&g_cv.cheats, input_gs_set_any(), g_search.started, g_search.count);
-}
 
 /* The Wii U keyboard for a value or a name (FUA_TYPE), again on a refused
  * text with the page's line saying why (R11), until OK, Cancel or B. */
@@ -676,25 +653,30 @@ static int find_keyboard(find_ui *f)
 		input_withhold(); /* the press that closed the keyboard is not a press on the page */
 		if (home)
 			input_post_home();
-		if (k < 0)
+		if (k < 0) { /* as Rename: the line says so */
 			report_line("CHEATS: the keyboard could not be shown");
+			find_ui_keyboard_failed(f);
+			return FUA_NONE;
+		}
 		a = find_ui_typed(f, k > 0 ? typed : NULL);
-		if (a == FUA_TYPE && (home || k < 0)) /* refused, but HOME is waiting: the keyboard closes */
+		if (a == FUA_TYPE && home) /* refused, but HOME is waiting: the keyboard closes */
 			a = find_ui_typed(f, NULL);
 	}
 	return a;
 }
 
 /* Set it now: the value into the game's RAM as the N64 sees it (1 byte, or 2
- * big-endian), and compiled code at those bytes thrown away, as a code's write. */
+ * big-endian, csearch_set), and compiled code there thrown away, as a code's
+ * write. A wide search's two bytes sit at an even address, in one word, so
+ * one invalidate covers both. */
 static void find_set(uint32_t addr, uint32_t value)
 {
+	const int sets = g_search.started && addr < g_search.size && !(g_search.wide && (addr & 1)); /* csearch_set's test */
 	csearch_set(&g_search, rdramb, addr, value);
-	if (!interpcore && addr < g_search.size) {
+	if (!sets)
+		return;
+	if (!interpcore)
 		changed(addr, NULL);
-		if (g_search.wide && addr + 1 < g_search.size)
-			changed(addr + 1, NULL);
-	}
 	report_line("CHEATS: set %08X to %u", (unsigned)(0x80000000u | addr), (unsigned)value);
 }
 
@@ -716,9 +698,8 @@ static int find_save(void)
 	find_ui_done(f, CUF_OK);
 	if (r == -2) /* refused by the file's rules: the keyboard again on the name, as a refused name typed */
 		return find_do(find_ui_name_refused(f));
-	g_cv.page = CHEATS_PAGE_LIST;
+	g_cv.page = CHEATS_PAGE_LIST; /* its count and GameShark line: cheats_ui_status at the next frame */
 	a_guard_start();
-	search_shown();
 	if (r == 0 && row >= 0) {
 		const int on = cheats_wiiu_set(row, 1, 0);
 		cheats_ui_added(c, cheats_wiiu_list(), cheats_wiiu_state(), row);
@@ -739,7 +720,8 @@ static int find_do(int a)
 		a = find_keyboard(f);
 	switch (a) {
 	case FUA_START:
-		if (!g_search.last && csearch_init(&g_search, ram_size())) {
+		csearch_free(&g_search); /* none is held before a start: Start over and the game's end free it */
+		if (csearch_init(&g_search, ram_size())) {
 			report_line("CHEATS: not enough memory to search (%u KB of RAM)", (unsigned)(ram_size() >> 10));
 			find_ui_done(f, CUF_MEMORY); /* the page stays as before a search */
 			break;
@@ -769,9 +751,8 @@ static int find_do(int a)
 		find_ui_status(f, search_now());
 		break;
 	case FUA_SAVE: r = find_save(); break;
-	case FUA_BACK: /* Cheats on Find a new code..., its count shown */
+	case FUA_BACK: /* Cheats on Find a new code..., its count shown (cheats_ui_status each frame) */
 		g_cv.page = CHEATS_PAGE_LIST;
-		search_shown();
 		break;
 	case FUA_HOME: r = PAGE_HOME; break;
 	case FUA_RESUME: r = PAGE_RESUME; break;
@@ -844,8 +825,9 @@ int cheats_run_page(const char *file, const char *title, int glyphs, int paused,
 		cheats_ui_status(c, input_gs_set_any(), g_search.started, g_search.count);
 		g_cv.count_dim = g_cv.page == CHEATS_PAGE_FIND && find_ui_blink(&g_cv.find);
 		page_show();
-		page_input in;
-		page_read(&in, &touching, &target);
+		frame_input in;
+		read_frame_with(&in, pause_events, page_hit, &touching, &target, &g_cv.glyphs);
+		a_guard_frame(&in, &target);
 		if (player_closing()) {
 			result = PAGE_HOME;
 			break;

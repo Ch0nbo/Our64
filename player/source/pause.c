@@ -434,6 +434,11 @@ int pause_event(pause_ui *p, int event, int target)
 	}
 }
 
+uint32_t pause_ok_bits(int type)
+{
+	return BIT(SRC_A) | (type == INPUT_WIIMOTE ? BIT(SRC_2) : 0);
+}
+
 int pause_events(int type, uint32_t pressed, int *out, int max)
 {
 	const int wiimote = type == INPUT_WIIMOTE, no_y = wiimote || type == INPUT_NUNCHUK;
@@ -442,7 +447,7 @@ int pause_events(int type, uint32_t pressed, int *out, int max)
 		{ BIT(SRC_DOWN) | BIT(SRC_LSTICK_DOWN), PEV_DOWN },
 		{ BIT(SRC_LEFT) | BIT(SRC_LSTICK_LEFT), PEV_LEFT },
 		{ BIT(SRC_RIGHT) | BIT(SRC_LSTICK_RIGHT), PEV_RIGHT },
-		{ BIT(SRC_A) | (wiimote ? BIT(SRC_2) : 0), PEV_OK },
+		{ pause_ok_bits(type), PEV_OK },
 		{ BIT(SRC_B) | (wiimote ? BIT(SRC_1) : 0), PEV_BACK },
 		{ no_y ? BIT(SRC_MINUS) : BIT(SRC_Y), PEV_DELETE },
 	};

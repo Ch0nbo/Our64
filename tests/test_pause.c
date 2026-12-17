@@ -614,6 +614,12 @@ static void each_controller_has_its_own_buttons(void)
 	CHECK(pause_events(INPUT_GAMEPAD, 1u << SRC_MINUS, e, 8) == 0);
 	CHECK(pause_events(INPUT_PRO, 1u << SRC_Y, e, 8) == 1 && e[0] == PEV_DELETE);
 	CHECK(pause_events(INPUT_CLASSIC, 1u << SRC_LSTICK_DOWN, e, 8) == 1 && e[0] == PEV_DOWN);
+	/* pause_ok_bits: the buttons that are OK (A; 2 on a Wii Remote alone), as pause_events reads them */
+	CHECK(pause_ok_bits(INPUT_WIIMOTE) == (1u << SRC_A | 1u << SRC_2));
+	CHECK(pause_ok_bits(INPUT_PRO) == 1u << SRC_A && pause_ok_bits(INPUT_NUNCHUK) == 1u << SRC_A);
+	const int types[] = { INPUT_GAMEPAD, INPUT_PRO, INPUT_CLASSIC, INPUT_WIIMOTE, INPUT_NUNCHUK };
+	for (unsigned t = 0; t < sizeof(types) / sizeof(types[0]); t++)
+		CHECK(pause_events(types[t], pause_ok_bits(types[t]), e, 8) >= 1 && e[0] == PEV_OK);
 }
 
 static void the_legend_names_what_acts(void)

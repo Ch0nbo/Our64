@@ -285,7 +285,7 @@ enum { FUA_NONE, FUA_BACK, FUA_HOME, FUA_RESUME, FUA_TYPE, FUA_START, FUA_STEP, 
 /* find_ui_done's failure: CUF_CODES (OUR-0207, Save code) or this (csearch_init failed, FUA_START). */
 #define CUF_MEMORY (CUF_FULL + 1)
 /* find_ui_line's kinds. RED is drawn red. */
-enum { FUL_NONE, FUL_RED, FUL_REFUSED, FUL_MEMORY, FUL_NARROW, FUL_SET, FUL_MATCH };
+enum { FUL_NONE, FUL_RED, FUL_REFUSED, FUL_MEMORY, FUL_NARROW, FUL_SET, FUL_MATCH, FUL_KEYBOARD };
 
 /* One match: {addr, now, was}, addr in RDRAM. csearch_list gives three
  * arrays; the glue copies them into these. */
@@ -367,6 +367,9 @@ int  find_ui_typed(find_ui *f, const char *text);
  * find_ui_done): Name selected, "Can't use that name" on the line and FUA_TYPE,
  * the keyboard to open again on the name (R11), as a refused name typed. */
 int  find_ui_name_refused(find_ui *f);
+/* After FUA_TYPE, the keyboard could not be shown: nothing typed, the line
+ * "Couldn't open the keyboard." (Rename's) until the next A or move. */
+void find_ui_keyboard_failed(find_ui *f);
 /* The text the keyboard opens with: "" to start or for It is now..., the
  * match's value now for Set it now (R73), Make a code's Value or Name; after
  * a refusal, the text refused (R11), which can be long or not a number.

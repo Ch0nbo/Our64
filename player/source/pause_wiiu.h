@@ -7,6 +7,7 @@
 #include "library.h"
 #include "covers.h"
 #include "prompt.h"
+#include "player.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -49,6 +50,17 @@ enum { PAUSE_RESUME, PAUSE_LOAD, PAUSE_RESET, PAUSE_EXIT, PAUSE_ROMS };
  * (save states work). */
 int  pause_run(int captured);
 /* ---- setup_wiiu.c ---- */
+/* One frame of a menu's input: the rest of the frame waited, the controllers read, HOME,
+ * each controller's presses as events (events: pause_events, or a page's own)
+ * in order, then touch: a touch's target is hit's at the touch (-1 with hit
+ * NULL), and a tap acts on release, on the row it went down on. glyphs (may be
+ * NULL): the INPUT_ type of the controller pressed last, for the legend. */
+typedef struct {
+	int events[24], targets[24], n;
+	input_menu m;
+} frame_input;
+void read_frame_with(frame_input *f, int (*events)(int type, uint32_t pressed, int *out, int max),
+                     int (*hit)(int x, int y), int *touching, int *target, int *glyphs);
 void setup_start(const char *root, const our_settings *s); /* settings.cfg as read at launch */
 const our_settings *setup_settings(void);
 int  setup_save_settings(void);    /* 0 when written */

@@ -1005,6 +1005,14 @@ int find_ui_name_refused(find_ui *f)
 	return find_refuse(f, FIND_NAME_REFUSED, f->name);
 }
 
+void find_ui_keyboard_failed(find_ui *f)
+{
+	f->typing = FT_NONE;
+	f->refusal = NULL;
+	f->typed[0] = 0;
+	f->said = FUL_KEYBOARD;
+}
+
 void find_ui_prefill(const find_ui *f, char *out, unsigned size)
 {
 	if (!size)
@@ -1132,6 +1140,8 @@ int find_ui_line(const find_ui *f, char *out, unsigned size)
 		return say(out, size, FUL_MEMORY, "Not enough memory to search");
 	if (f->refusal)
 		return say(out, size, FUL_REFUSED, f->refusal);
+	if (f->said == FUL_KEYBOARD)
+		return say(out, size, FUL_KEYBOARD, "Couldn't open the keyboard.");
 	switch (f->screen) {
 	case FS_FIND:
 		if (f->started && f->row == FR_SHOW && f->count > FIND_MATCHES_MAX)

@@ -49,6 +49,9 @@ void cheats_wiiu_game_start(int run);
  * from the autosave or a state load (see above). A resume whose restore
  * fails, so the game starts fresh, calls it again with 1 (states_wiiu.c). */
 void cheats_wiiu_started(int fresh);
+/* main.c, once after a state load or Reset game from the pause menu: Find a
+ * code's search stays (the manifest), and the log says so when one is open. */
+void cheats_wiiu_load_or_reset(void);
 /* Any game's (This Game's Settings from Our ROMs): the list for file and its
  * header's CRCs and country. Replaces what is held. The count listed. */
 int  cheats_wiiu_load(const char *file, uint32_t crc1, uint32_t crc2, unsigned char country);

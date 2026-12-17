@@ -79,15 +79,9 @@ static void show(void)
 	ui_show(&u);
 }
 
-/* One frame of input: the events of every controller in order, and touch. */
-typedef struct {
-	int events[24], targets[24], n;
-	input_menu m;
-} frame_input;
-
 /* events: how a controller's presses become events (pause_events, or Edit buttons' own). */
-static void read_frame_with(frame_input *f, int (*events)(int type, uint32_t pressed, int *out, int max),
-                            int (*hit)(int x, int y), int *touching, int *target)
+void read_frame_with(frame_input *f, int (*events)(int type, uint32_t pressed, int *out, int max),
+                     int (*hit)(int x, int y), int *touching, int *target, int *glyphs)
 {
 	player_menu_wait();
 	input_read();
@@ -98,7 +92,8 @@ static void read_frame_with(frame_input *f, int (*events)(int type, uint32_t pre
 	for (int id = 0; id < INPUT_CONTROLLERS; id++) {
 		if (f->m.type[id] < 0 || !f->m.pressed[id])
 			continue;
-		g_view.glyphs = f->m.type[id];
+		if (glyphs)
+			*glyphs = f->m.type[id];
 		int ev[8];
 		int k = events(f->m.type[id], f->m.pressed[id], ev, 8);
 		for (int i = 0; i < k && f->n < 23; i++)
@@ -118,7 +113,7 @@ static void read_frame_with(frame_input *f, int (*events)(int type, uint32_t pre
 
 static void read_frame(frame_input *f, int (*hit)(int x, int y), int *touching, int *target)
 {
-	read_frame_with(f, pause_events, hit, touching, target);
+	read_frame_with(f, pause_events, hit, touching, target, &g_view.glyphs);
 }
 
 /* HOME on a setup screen: from Our ROMs it asks "Exit to the Wii U Menu?"
@@ -230,7 +225,7 @@ static int run_mapping(int port)
 	int touching = 0, target = -1, leave = 0;
 	while (!leave) {
 		show();
-		read_frame_with(&f, mapping_events, NULL, &touching, &target);
+		read_frame_with(&f, mapping_events, NULL, &touching, &target, &g_view.glyphs);
 		if (player_closing())
 			return 1;
 		const int capturing = mp->screen == MAP_CAPTURE; /* this frame's presses are for the capture only */
@@ -1385,6 +1380,7 @@ static int options_cheats_load(options_ui *o, const char *file, int paused)
 {
 	int resumes = 0;
 	if (!paused) {
+		const OSTime t0 = OSGetSystemTime();
 		covers_game h;
 		const int header = library_cover_game(file, &h) == 0;
 		if (header) {
@@ -1396,6 +1392,10 @@ static int options_cheats_load(options_ui *o, const char *file, int paused)
 		const int i = library_index_of(file);
 		const library_game *g = i >= 0 ? library_get(i) : NULL;
 		resumes = header && g && g->autosave_ok && g_settings.auto_resume; /* read with the header */
+		int listed, on;
+		cheats_wiiu_counts(&listed, &on);
+		report_line("CHEATS: %s: %d listed, %d on, read in %.0f ms", file, listed, on,
+		            OSTicksToMicroseconds(OSGetSystemTime() - t0) / 1e3);
 	}
 	options_cheats_counts(o);
 	return resumes;
@@ -1796,7 +1796,7 @@ static int run_notes(void)
 	int touching = 0, target = -1;
 	for (;;) {
 		show();
-		read_frame_with(&f, notes_events, NULL, &touching, &target);
+		read_frame_with(&f, notes_events, NULL, &touching, &target, &g_view.glyphs);
 		if (player_closing())
 			return 1;
 		for (int i = 0; i < f.n; i++) {

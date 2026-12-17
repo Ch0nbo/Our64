@@ -1502,6 +1502,31 @@ static void a_name_the_file_refuses_is_typed_again(void)
 	CHECK(!strcmp(value, "Lives"));
 }
 
+/* The keyboard could not be shown: "Couldn't open the keyboard." on the line,
+ * as Rename says it; nothing typed changes; it goes at the next A or move. */
+static void a_keyboard_that_fails_says_so(void)
+{
+	char out[FIND_LINE_MAX];
+	fmake();
+	CHECK(fev(PEV_OK) == FUA_TYPE && g_fu.typing == FT_VALUE);
+	find_ui_keyboard_failed(&g_fu);
+	CHECK(g_fu.typing == FT_NONE && g_fu.value == 12 && g_fu.screen == FS_MAKE);
+	CHECK(fline(out) == FUL_KEYBOARD && !strcmp(out, "Couldn't open the keyboard."));
+	CHECK(find_ui_typed(&g_fu, "99") == FUA_NONE && g_fu.value == 12); /* no keyboard open: nothing typed */
+	fev(PEV_DOWN);
+	CHECK(fline(out) == FUL_NONE);
+	/* after a refusal too: the keyboard's second opening failed */
+	fev(PEV_UP);
+	fev(PEV_OK);
+	CHECK(find_ui_typed(&g_fu, "300") == FUA_TYPE);
+	find_ui_keyboard_failed(&g_fu);
+	CHECK(fline(out) == FUL_KEYBOARD && g_fu.typing == FT_NONE);
+	CHECK(fev(PEV_OK) == FUA_TYPE && fline(out) == FUL_NONE); /* the next A: the line goes */
+	char pre[CHEATS_NAME_MAX];
+	find_ui_prefill(&g_fu, pre, sizeof pre);
+	CHECK(!strcmp(pre, "12")); /* not the refused text */
+}
+
 static void save_code_returns_the_code_line_once(void)
 {
 	char out[FIND_LINE_MAX];
@@ -1685,6 +1710,7 @@ int main(void)
 	RUN(make_a_code_value_and_name_by_keyboard);
 	RUN(save_code_returns_the_code_line_once);
 	RUN(a_name_the_file_refuses_is_typed_again);
+	RUN(a_keyboard_that_fails_says_so);
 	RUN(discard_is_asked_only_after_a_change);
 	RUN(find_pages_taps_select_then_act);
 	RUN(find_legends_name_choose_and_back);

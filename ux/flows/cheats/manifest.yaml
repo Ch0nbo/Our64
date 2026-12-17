@@ -381,3 +381,4 @@ screens:
       states:
         - "the file can't be written: the line is red \"Couldn't save to the SD card (full, locked or removed?). OUR-0207\" and the page stays"
         - "a Name the codes file can't hold (starts with // or #, reads as a code line, over 95 bytes): the keyboard opens again on it and the line reads \"Can't use that name\" (added at build, 2026-12-16)"
+        - "the Wii U keyboard can't be shown (Find a code, Set it now, Make a code): nothing changes and the line reads \"Couldn't open the keyboard.\", as Rename's (added at build, 2026-12-16)"

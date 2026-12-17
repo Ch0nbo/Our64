@@ -821,6 +821,15 @@ void shots_cheats()
 	find_ui_event(&cv.find, PEV_OK, -1);
 	cv.find.runs = 1;
 	shot("make-code", v);
+	{ /* a 95-byte name (the keyboard's most): the row's value is cut, never over its label */
+		const find_ui keep = cv.find;
+		memset(cv.find.name, 0, sizeof(cv.find.name));
+		snprintf(cv.find.name, sizeof(cv.find.name), "%s",
+		         "Infinite Health For Player One In Every Level Of The Game Including The Bosses At The Very End!");
+		cv.find.krow = MR_NAME;
+		shot("make-code-long-name", v);
+		cv.find = keep;
+	}
 	find_ui_event(&cv.find, PEV_BACK, -1);
 	shot("make-code-discard", v);
 	cv.page = CHEATS_PAGE_LIST;

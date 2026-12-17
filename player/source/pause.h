@@ -88,6 +88,7 @@ int pause_event(pause_ui *p, int event, int target);
  * own buttons, e.g. 2 for OK and 1 for Back on a Wii Remote held sideways,
  * and minus for Delete where there is no Y. Returns the count. */
 int pause_events(int type, uint32_t pressed, int *out, int max);
+uint32_t pause_ok_bits(int type); /* the SRC_ buttons pause_events reads as PEV_OK: A, and 2 on a Wii Remote alone */
 void pause_back_to_slots(pause_ui *p);   /* after a slot action: the same card stays selected */
 void pause_fail(pause_ui *p, const char *title, const char *body); /* ASK_FAILED over the current screen */
 void pause_exit_failed(pause_ui *p);     /* Exit found failed writes: back on the menu, Resume selected */

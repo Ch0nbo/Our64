@@ -2650,20 +2650,30 @@ void cheats_confirm(const char * q, int focus, const char * action)
 }
 
 // One 62 px row: its name at the left (cut with "..." before its tag, the
-// tag never, R26), the tag after it, the value at the right.
+// tag never, R26), the tag after it, the value at the right. The value gets
+// the room the name leaves, never less than half the row; past that it is
+// cut too (a typed name on Make a code is up to 95 bytes), smaller first.
 void cheats_row(const int r[4], bool sel, bool off, const char * name, const char * tag, const char * value, int value_px)
 {
 	selectable(r[0], r[1], r[2], r[3], sel, off, 5, 10); // a row that does nothing now: sunk, as the pause menu's
 	const int ty = r[1] + (r[3] - 26) / 2 - 2;
-	const int vw = value && *value ? text_width(value, value_px) + 32 : 0;
+	const int inner = r[2] - 44; // 20 in at the left, 24 at the right
 	const int tw = tag && *tag ? text_width(tag, 20) + 10 : 0;
+	std::string v;
+	int vpx = value_px, vw = 0;
+	if (value && *value) {
+		const int label = text_width(name, 26) + tw;
+		const int room = std::max(inner / 2 - 32, inner - label - 32);
+		v = cut_name(value, value_px, value_px - 4, room, vpx);
+		vw = text_width(v.c_str(), vpx) + 32;
+	}
 	int px;
-	const std::string n = cut_name(name, 26, 22, r[2] - 44 - vw - tw, px);
+	const std::string n = cut_name(name, 26, 22, inner - vw - tw, px);
 	text(r[0] + 20, ty + (26 - px) / 2, n.c_str(), px, card_ink(sel, off));
 	if (tw)
 		text(r[0] + 20 + text_width(n.c_str(), px) + 10, ty + 5, tag, 20, card_muted(sel));
 	if (vw)
-		text(r[0] + r[2] - 24, ty + 3 + (22 - value_px) / 2, value, value_px, card_muted(sel), GUI_TEXT_JUSTIFY_RIGHT);
+		text(r[0] + r[2] - 24, ty + 3 + (22 - vpx) / 2, v.c_str(), vpx, card_muted(sel), GUI_TEXT_JUSTIFY_RIGHT);
 }
 
 // Cheats: the warning under the headline in every state (R22), the cheats

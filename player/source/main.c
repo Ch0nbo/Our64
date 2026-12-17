@@ -2766,6 +2766,7 @@ static int play_game(int index)
 				player_capture_start();
 			}
 		}
+		cheats_wiiu_load_or_reset();
 		report_line("PAUSE: %s done in %.0f ms; the game runs on", action == ACTION_LOAD ? "load" : "reset",
 		            OSTicksToMicroseconds(OSGetSystemTime() - t0) / 1e3);
 		g_paused = 0;
