@@ -1968,8 +1968,8 @@ void draw_mapping(const setup_view & sv)
 			flash_edge(r[0], r[1], r[2], r[3], 4, 8);
 		char label[96], value[96];
 		mapping_row_text(&m, row, label, sizeof(label), value, sizeof(value));
-		// The label column fits "N64 C-Right" and "Dead zone".
-		const int label_w = 150;
+		// The label column fits "N64 C-Right" and "Dead zone"; "GameShark button" takes what its value leaves, up to its own width at 22.
+		const int label_w = row != MAP_GS ? 150 : std::max(150, std::min(text_width(label, 22), int(r[2] - 2 * pad) - 12 - text_width(value, 22)));
 		const int ls = fit(label, 22, 15, label_w);
 		text(r[0] + pad, r[1] + 14, label, ls, card_ink(sel, false));
 		const bool none = row < N64_INPUTS ? !m.edit.sources[row] : row == MAP_GS && !m.edit.gs; // no button: "None" in gold
@@ -1979,16 +1979,33 @@ void draw_mapping(const setup_view & sv)
 	if (m.line[0] && m.other_row >= 0 && pad_blink_age(m.other_seq) < PAD_BLINK_S) { // what the blink means
 		int tr[4];
 		mapping_tab_rect(MAP_TAB_GAME, tr);
-		const int left = tr[0] + tr[2] + 46;
-		text(UI_W - 40, tr[1] + 3, m.line, fit(m.line, 18, 13, UI_W - 40 - left), rgb(T.screen.muted), GUI_TEXT_JUSTIFY_RIGHT);
+		const int left = tr[0] + tr[2] + 46, room = UI_W - 40 - left;
+		if (text_width(m.line, 13) <= room) {
+			text(UI_W - 40, tr[1] + 3, m.line, fit(m.line, 18, 13, room), rgb(T.screen.muted), GUI_TEXT_JUSTIFY_RIGHT);
+		} else { // too long for one line there ("Moved from GameShark button to C-Right"): two or three, beside the tabs, above the photo
+			std::string lines[3];
+			int px = 14; // three lines end above the photo's cable
+			const int n = wrap_fit(m.line, px, 13, room, lines, 3);
+			const int y = tr[1] + tr[3] / 2 - (n * (px + 2) - 2) / 2;
+			for (int i = 0; i < n; i++)
+				text(UI_W - 40, y + i * (px + 2), lines[i].c_str(), px, rgb(T.screen.muted), GUI_TEXT_JUSTIFY_RIGHT);
+		}
 	}
 	char under[MAP_UNDER_LINE]; // the line under the list: the GameShark row's free buttons
 	mapping_under_line(&m, under, sizeof(under));
 	if (under[0]) {
 		int last[4];
 		mapping_row_rect(MAP_SHOWN - 1, last);
-		const int room = last[2] - 8, px = fit(under, 17, 13, room);
-		text(last[0] + 4, last[1] + last[3] + 8, clipped(under, px, room).c_str(), px, rgb(T.screen.muted));
+		const int room = last[2] - 8;
+		if (text_width(under, 13) <= room) {
+			text(last[0] + 4, last[1] + last[3] + 8, under, fit(under, 17, 13, room), rgb(T.screen.muted));
+		} else { // a long free list ("X, Y, -, D-pad up, ..."): two lines, whole, above the legend
+			std::string lines[2];
+			int px = 13; // two lines of 13 between the selected row's ring (+4) and the legend's bar (412)
+			const int n = wrap_fit(under, px, 13, room, lines, 2);
+			for (int i = 0; i < n; i++)
+				text(last[0] + 4, last[1] + last[3] + 2 + i * 13, lines[i].c_str(), px, rgb(T.screen.muted));
+		}
 	}
 	draw_pad(500, 140, m.row < N64_INPUTS ? m.row : -1, m.other_row, m.other_seq);
 	pause_key keys[6];
@@ -2603,6 +2620,11 @@ void cheats_line(const char * s, bool red, int wrap_at)
 		while (!lead.empty() && lead.back() == ' ')
 			lead.pop_back();
 		const char * path = s + wrap_at;
+		const char * slash = strrchr(path, '/');
+		if (text_width(path, 13) > room && slash != nullptr) { // the path alone too long: its folder with the lead, the file name whole under it
+			lead.assign(s, size_t(slash + 1 - s));
+			path = slash + 1;
+		}
 		text(40, under[1] + 4, lead.c_str(), fit(lead.c_str(), 16, 13, room), rgb(T.screen.muted));
 		text(40, under[1] + 4 + 17, path, fit(path, 16, 13, room), rgb(T.screen.muted));
 		return;
