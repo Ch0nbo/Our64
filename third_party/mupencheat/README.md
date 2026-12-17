@@ -23,16 +23,17 @@ game after mupencheat.txt's and before the player's own file. Our64 builds it in
 beside mupencheat.txt (`player/source/cheatdb_wiiu.c`, symbols `our64_owncheats` to
 `our64_owncheats_end`, NUL-terminated).
 
-It holds "Widescreen 16:9" for 54 ROM versions: every 16:9 entry ("Widescreen", "16:9
-Widescreen" or "Widescreen (16:9)"; the 21:9 and ultra-wide ones left out) of Project64's
-enhancement files, `Config/Enhancements/*.enh` of Project64 develop 0cb25d1130
+It holds "Widescreen 16:9" for 54 ROM versions: every 16:9 entry ("Widescreen", "16:9 Widescreen"
+or "Widescreen (16:9)"; the 21:9 and ultra-wide ones left out) of Project64's enhancement files,
+`Config/Enhancements/*.enh` of Project64 develop 0cb25d1130
 (https://github.com/project64/project64), GPL-2.0. Each is one game block: the file's key and
 name, the codes as they are, a `ws` line, and a note saying it is also in This Game's Settings >
-Picture > Shape, plus the problem Project64's file notes for the entry, if any. 23 versions also
-have `rs` lines, the game's own values at the addresses the cheat writes, found on a PC
-(2026-12-16) from the ROM or a mupen64plus run; the other 31 (no ROM on the PC, or a value not
-found) have none, and their Off takes effect after Reset game. The files name one author, Darkludx, for four Ocarina of Time versions; the file's header
-lists the credits.
+Picture > Shape, plus the problem Project64's file notes for the entry, if any. Where the game's
+own values were found on a PC (2026-12-16, from the ROM or a mupen64plus run), the block also has
+`rs` lines in pairs: `rs D1AAAAAA YYYY` (the cheat's own value there) then `rs 81AAAAAA XXXX`
+(the game's own value), so each restore write runs only where the cheat's own value is still
+there. A block without them has its Off take effect after Reset game. The files name one author,
+Darkludx, for four Ocarina of Time versions; the file's header lists the credits.
 
 To renew it: copy `Config/Enhancements` from a newer Project64, take its 16:9 entries the same
 way, change the commit above and in the header and README's License, and update the table of keys
