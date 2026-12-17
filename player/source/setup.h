@@ -499,7 +499,7 @@ void mapping_row_text(const mapping_ui *m, int row, char *label, unsigned label_
 void mapping_capture_text(const mapping_ui *m, char *out, unsigned size);
 /* The line under the list for the selected row ("" for none): on the
  * GameShark row, the buttons of this controller no row uses. out: MAP_UNDER_LINE bytes. */
-#define MAP_UNDER_LINE 256
+#define MAP_UNDER_LINE 320 /* every button free: "Free on this controller: " and all 28 names, 289 bytes */
 void mapping_under_line(const mapping_ui *m, char *out, unsigned size);
 void mapping_headline(const mapping_ui *m, char *out, unsigned size, char *sub, unsigned sub_size);
 const char *mapping_tab_name(const mapping_ui *m, int tab);

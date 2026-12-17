@@ -1922,6 +1922,53 @@ static std::string clipped(const char * s, int px, int room)
 	return t + "...";
 }
 
+// "Free on this controller: X, Y, ..." on two lines of room at 13 px, each
+// name whole on one line. When the names don't all fit, the last ones go
+// and line 2 ends ", and N more" (N the names not shown); "and 1 more" only
+// where the one name it stands for does not fit.
+static void pack_free_list(const char * s, int room, std::string out[2])
+{
+	const std::string all = s;
+	const size_t colon = all.find(": ");
+	const std::string lead = colon == std::string::npos ? std::string() : all.substr(0, colon + 1);
+	std::vector<std::string> names;
+	for (size_t at = colon == std::string::npos ? 0 : colon + 2; at <= all.size();) {
+		size_t comma = all.find(", ", at);
+		if (comma == std::string::npos)
+			comma = all.size();
+		names.push_back(all.substr(at, comma - at));
+		at = comma + 2;
+	}
+	const int n = int(names.size());
+	// the first `shown` names, then "and N more" when some are left out: false when that is more than two lines
+	auto pack = [&](int shown) {
+		std::vector<std::string> pieces;
+		for (int i = 0; i < shown; i++)
+			pieces.push_back(names[i] + (i + 1 < n ? "," : ""));
+		if (shown < n)
+			pieces.push_back("and " + std::to_string(n - shown) + " more");
+		int line = 0;
+		out[0] = lead;
+		out[1].clear();
+		for (const std::string & p : pieces) {
+			const std::string tried = out[line].empty() ? p : out[line] + " " + p;
+			if (text_width(tried.c_str(), 13) <= room) {
+				out[line] = tried;
+			} else if (line == 0 && text_width(p.c_str(), 13) <= room) {
+				out[line = 1] = p;
+			} else {
+				return false;
+			}
+		}
+		return true;
+	};
+	for (int shown = n; shown >= 0; shown--)
+		if (pack(shown))
+			return;
+	if (g_checks != nullptr)
+		g_checks->too_long(s, 13, 3, 2);
+}
+
 void draw_mapping(const setup_view & sv)
 {
 	const mapping_ui & m = sv.mapping;
@@ -1999,34 +2046,16 @@ void draw_mapping(const setup_view & sv)
 		const int room = last[2] - 8;
 		if (text_width(under, 13) <= room) {
 			text(last[0] + 4, last[1] + last[3] + 8, under, fit(under, 17, 13, room), rgb(T.screen.muted));
-		} else { // a long free list ("X, Y, -, D-pad up, ..."): two lines, whole, above the legend
-			// More than two lines hold (every D-pad and C button unmapped): the names that fit, then ", and N more"
-			std::string all = under, shown = all;
-			std::string lines[3];
-			const size_t colon = all.find(": ");
-			if (colon != std::string::npos && wrap(all.c_str(), 13, room, lines, 3) > 2) {
-				std::vector<std::string> names;
-				for (size_t at = colon + 2; at <= all.size();) {
-					size_t comma = all.find(", ", at);
-					if (comma == std::string::npos)
-						comma = all.size();
-					names.push_back(all.substr(at, comma - at));
-					at = comma + 2;
-				}
-				for (int k = int(names.size()) - 1; k >= 1; k--) {
-					std::string t = all.substr(0, colon + 2);
-					for (int i = 0; i < k; i++)
-						t += names[i] + ", ";
-					t += "and " + std::to_string(names.size() - k) + " more";
-					shown = t;
-					if (wrap(t.c_str(), 13, room, lines, 3) <= 2)
-						break;
-				}
+		} else { // a long free list: two lines of 13 px above the legend, names never split
+			static std::string for_text, lines[2]; // packed once per list, not per frame
+			static int for_room = -1;
+			if (for_text != under || for_room != room) {
+				for_text = under;
+				for_room = room;
+				pack_free_list(under, room, lines);
 			}
-			int px = 13; // two lines of 13 between the selected row's ring (+4) and the legend's bar (412)
-			const int n = wrap_fit(shown.c_str(), px, 13, room, lines, 2);
-			for (int i = 0; i < n; i++)
-				text(last[0] + 4, last[1] + last[3] + 2 + i * 13, lines[i].c_str(), px, rgb(T.screen.muted));
+			for (int i = 0; i < 2; i++) // between the selected row's ring (+4) and the legend's bar (412)
+				text(last[0] + 4, last[1] + last[3] + 2 + i * 13, lines[i].c_str(), 13, rgb(T.screen.muted));
 		}
 	}
 	draw_pad(500, 140, m.row < N64_INPUTS ? m.row : -1, m.other_row, m.other_seq);

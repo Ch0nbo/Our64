@@ -891,6 +891,17 @@ static void gameshark_free_buttons_line(void)
 	g_m.row = MAP_GS;
 	mapping_under_line(&g_m, out, sizeof(out));
 	CHECK(!strcmp(out, "No free button: set one and it leaves its N64 input"));
+	/* every button free on every type: the whole list fits MAP_UNDER_LINE, its last name whole */
+	for (int type = 0; type < INPUT_TYPES; type++) {
+		char whole[MAP_UNDER_LINE], names[MAP_UNDER_LINE];
+		input_map none;
+		memset(&none, 0, sizeof(none));
+		mapping_open(&g_m, type, &none, NULL, NULL);
+		g_m.row = MAP_GS;
+		mapping_under_line(&g_m, whole, sizeof(whole));
+		input_sources_text(names, sizeof(names), input_type_sources(type), type);
+		CHECK(strlen(whole) + 1 < sizeof(whole) && !strncmp(whole, "Free on this controller: ", 25) && !strcmp(whole + 25, names));
+	}
 }
 
 /* D12: a game's profile with no GameShark button of its own uses All games' */

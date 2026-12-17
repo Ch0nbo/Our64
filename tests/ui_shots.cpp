@@ -362,6 +362,15 @@ Checks g_check;
 Tex * g_frozen_tex;
 std::string g_out;
 
+// A shot's setup that did not reach the state the shot is for stops the run.
+void need(bool ok, const char * what)
+{
+	if (!ok) {
+		printf("SHOT SETUP FAILED: %s\n", what);
+		exit(1);
+	}
+}
+
 void shot(const char * name, const ui_view & v)
 {
 	g_px.assign(size_t(UI_W) * K * UI_H * K * 3, 0.0f);
@@ -746,6 +755,22 @@ void shots_roms()
 	g_rv.missing = ROMS_FOUND;
 }
 
+// A search's state as find_ui is told it, the hint and "every place" by
+// cheatsearch's own rules (a Find a code shot never shows flags a search can't have).
+const uint32_t RDRAM_8MB = 0x800000;
+find_search search_of(int wide, int known, int can_undo, uint32_t count, int nmatch = 0, const find_match * m = nullptr)
+{
+	static csearch s;
+	memset(&s, 0, sizeof(s));
+	s.size = RDRAM_8MB;
+	s.started = 1;
+	s.wide = wide;
+	s.known = known;
+	s.can_undo = can_undo;
+	s.count = count;
+	return find_search{ 1, wide, known, can_undo, csearch_every(&s), csearch_hint(&s), count, nmatch, m };
+}
+
 // The cheats pages (cheats plan Task 13: a first check of the drawing;
 // Task 14 adds every state).
 void shots_cheats()
@@ -809,7 +834,7 @@ void shots_cheats()
 	find_ui_open(&cv.find, &ff);
 	shot("find", v);
 	static find_match m[3] = { { 0x33B21D, 4, 5 }, { 0x33B400, 4, 4 }, { 0x3F0000, 99, 3 } };
-	find_search fs = { 1, 0, 1, 1, 0, 0, 3, 3, m };
+	find_search fs = search_of(0, 1, 1, 3, 3, m);
 	find_ui_status(&cv.find, &fs);
 	cv.count_dim = 1;
 	shot("find-during-blink", v);
@@ -853,33 +878,34 @@ void shots_cheats()
 
 	// Task 14: each line under the list. A row is moved to by its index, as a player's presses would.
 	auto select = [&](int row) {
-		while (cv.cheats.row != row)
+		for (int i = 0; i < cheats_ui_rows(&cv.cheats) && cv.cheats.row != row; i++)
 			cheats_ui_event(&cv.cheats, PEV_DOWN, -1);
+		need(cv.cheats.row == row, "Cheats: the row to select");
 	};
 	cheats_ui_open(&cv.cheats, &from);
 	select(1); // a game-start code turned on mid-game
-	cheats_ui_event(&cv.cheats, PEV_OK, -1);
+	need(cheats_ui_event(&cv.cheats, PEV_OK, -1) == CUA_TOGGLE, "cheats-reset: A toggles");
 	st[1].on = 1; // as the caller does once the write worked
 	cheats_ui_done(&cv.cheats, CUF_OK);
 	shot("cheats-reset", v);
 	st[1].on = 0;
 	cheats_ui_open(&cv.cheats, &from);
 	select(2); // a code that was on, turned off mid-game
-	cheats_ui_event(&cv.cheats, PEV_OK, -1);
+	need(cheats_ui_event(&cv.cheats, PEV_OK, -1) == CUA_TOGGLE, "cheats-stays: A toggles");
 	st[2].on = 0;
 	cheats_ui_done(&cv.cheats, CUF_OK);
 	shot("cheats-stays", v);
 	st[2].on = 1;
 	cheats_ui_open(&cv.cheats, &from);
 	select(3); // 512 cheats on across the games: this one stays off
-	cheats_ui_event(&cv.cheats, PEV_OK, -1);
+	need(cheats_ui_event(&cv.cheats, PEV_OK, -1) == CUA_TOGGLE, "cheats-full: A toggles");
 	cheats_ui_done(&cv.cheats, CUF_FULL);
 	shot("cheats-full", v);
 	cheats_ui_open(&cv.cheats, &from);
 	select(5); // Delete when the player's file can't be written: the row stays, OUR-0207
 	cheats_ui_event(&cv.cheats, PEV_DELETE, -1);
 	cheats_ui_event(&cv.cheats, PEV_RIGHT, -1);
-	cheats_ui_event(&cv.cheats, PEV_OK, -1);
+	need(cheats_ui_event(&cv.cheats, PEV_OK, -1) == CUA_DELETE, "cheats-red-codes: the confirm's Delete");
 	cheats_ui_done(&cv.cheats, CUF_CODES);
 	shot("cheats-red-codes", v);
 	cheats_ui_open(&cv.cheats, &from);
@@ -917,6 +943,7 @@ void shots_cheats()
 		snprintf(cv.game, sizeof(cv.game), "Legend of Zelda, The - Majora's Mask");
 		shot("cheats-path-roms", v);
 		snprintf(cv.game, sizeof(cv.game), "Super Mario 64");
+		cheats_free(&rl);
 	}
 	{ // a long name with both tags, and a variant picker of 140 (Mupen's longest lists), scrolled
 		static cheat_list big;
@@ -941,12 +968,14 @@ void shots_cheats()
 		select(0);
 		shot("cheats-variant-value", v);
 		cheats_ui_event(&cv.cheats, PEV_OK, -1);
+		need(cv.cheats.screen == CUS_VARIANT && cv.cheats.pick.count == CHEATS_VARIANTS_MAX + 1, "cheats-variant-long: the picker");
 		shot("cheats-variant-long", v);
 		for (int i = 0; i < 30; i++)
 			cheats_ui_event(&cv.cheats, PEV_DOWN, -1);
 		shot("cheats-variant-long-scrolled", v);
-		while (cv.cheats.pick.row < cv.cheats.pick.count - 1)
+		for (int i = 0; i < cv.cheats.pick.count && cv.cheats.pick.row < cv.cheats.pick.count - 1; i++)
 			cheats_ui_event(&cv.cheats, PEV_DOWN, -1);
+		need(cv.cheats.pick.row == cv.cheats.pick.count - 1, "cheats-variant-long-end: the last variant");
 		shot("cheats-variant-long-end", v);
 		cheats_free(&big);
 	}
@@ -961,35 +990,36 @@ void shots_cheats()
 	shot("find-keyboard-failed", v);
 	find_ui_open(&cv.find, &ff);
 	cv.find.row = FR_KNOWN;
-	if (find_ui_event(&cv.find, PEV_OK, -1) == FUA_TYPE) { // a number past Small's limit: refused, the keyboard again
-		find_ui_typed(&cv.find, "300");
-		shot("find-refused-small", v);
-	}
-	const struct { const char * name; int hint; } nones[] = {
-		{ "find-none-large", CSH_LARGE }, { "find-none-unknown", CSH_UNKNOWN }, { "find-none-start-over", CSH_START_OVER } };
-	for (auto & k : nones) { // no matches: the hint by how the search started
-		find_search z = { 1, 0, 1, 1, 0, k.hint, 0, 0, nullptr };
+	need(find_ui_event(&cv.find, PEV_OK, -1) == FUA_TYPE, "find-refused-small: the keyboard"); // a number past Small's limit
+	need(find_ui_typed(&cv.find, "300") == FUA_TYPE, "find-refused-small: refused, the keyboard again");
+	shot("find-refused-small", v);
+	const struct { const char * name; int wide, known, hint; } nones[] = { // no matches: the hint by how the search started
+		{ "find-none-large", 0, 1, CSH_LARGE }, { "find-none-unknown", 1, 1, CSH_UNKNOWN }, { "find-none-start-over", 0, 0, CSH_START_OVER } };
+	for (auto & k : nones) {
+		find_search z = search_of(k.wide, k.known, 1, 0);
+		need(z.hint == k.hint, k.name);
 		find_ui_open(&cv.find, &ff);
 		find_ui_status(&cv.find, &z);
 		shot(k.name, v);
 	}
 	{
-		find_search z = { 1, 0, 1, 1, 0, CSH_START_OVER, 0, 0, nullptr };
+		find_search z = search_of(0, 0, 1, 0);
 		find_ui_open(&cv.find, &ff);
 		find_ui_status(&cv.find, &z);
 		cv.find.row = FR_SHOW; // Show matches at 0: dimmed
 		cv.find.top = FR_SHOW - (CHEATS_SHOWN - 1);
 		shot("find-show-dimmed-none", v);
-		find_search many = { 1, 1, 0, 1, 0, 0, 8388608, 0, nullptr }; // past 50: dimmed, and the line says why
+		find_search many = search_of(1, 0, 1, RDRAM_8MB / 2); // a Large search after a step that kept every place: past 50
 		find_ui_status(&cv.find, &many);
 		cv.find.row = FR_SHOW;
 		cv.find.top = FR_SHOW - (CHEATS_SHOWN - 1);
 		shot("find-show-dimmed-many", v);
-		find_search every = { 1, 1, 0, 0, 1, 0, 8388608, 0, nullptr }; // started without a value, no step yet
+		find_search every = search_of(1, 0, 0, RDRAM_8MB / 2); // started without a value, no step yet
+		need(every.every, "find-every: every place matches");
 		find_ui_status(&cv.find, &every);
 		shot("find-every", v);
 		static find_match one_m[1] = { { 0x33B21D, 4, 5 } };
-		find_search one = { 1, 0, 1, 1, 0, 0, 1, 1, one_m };
+		find_search one = search_of(0, 1, 1, 1, 1, one_m);
 		find_ui_status(&cv.find, &one);
 		shot("find-one", v);
 	}
@@ -998,7 +1028,8 @@ void shots_cheats()
 	cv.find.row = FR_SHOW;
 	find_ui_event(&cv.find, PEV_OK, -1);
 	find_ui_event(&cv.find, PEV_OK, -1); // the first match's items, Set it now
-	if (find_ui_event(&cv.find, PEV_OK, -1) == FUA_TYPE && find_ui_typed(&cv.find, "99") == FUA_SET) {
+	need(find_ui_event(&cv.find, PEV_OK, -1) == FUA_TYPE && find_ui_typed(&cv.find, "99") == FUA_SET, "matches-set: Set it now 99");
+	{
 		static find_match set_m[3] = { { 0x33B21D, 99, 5 }, { 0x33B400, 4, 4 }, { 0x3F0000, 99, 3 } };
 		find_search after = fs;
 		after.match = set_m;
@@ -1012,17 +1043,16 @@ void shots_cheats()
 	find_ui_event(&cv.find, PEV_OK, -1);
 	find_ui_event(&cv.find, PEV_DOWN, -1);
 	find_ui_event(&cv.find, PEV_OK, -1);
+	need(cv.find.screen == FS_MAKE, "make-code-red: Make a code");
 	cv.find.krow = MR_SAVE;
-	if (find_ui_event(&cv.find, PEV_OK, -1) == FUA_SAVE) {
-		find_ui_done(&cv.find, CUF_CODES);
-		shot("make-code-red", v);
-		cv.find.krow = MR_SAVE;
-		if (find_ui_event(&cv.find, PEV_OK, -1) == FUA_SAVE) {
-			find_ui_done(&cv.find, CUF_OK);
-			find_ui_name_refused(&cv.find);
-			shot("make-code-name-refused", v);
-		}
-	}
+	need(find_ui_event(&cv.find, PEV_OK, -1) == FUA_SAVE, "make-code-red: Save code");
+	find_ui_done(&cv.find, CUF_CODES);
+	shot("make-code-red", v);
+	cv.find.krow = MR_SAVE;
+	need(find_ui_event(&cv.find, PEV_OK, -1) == FUA_SAVE, "make-code-name-refused: Save code again");
+	find_ui_done(&cv.find, CUF_OK);
+	need(find_ui_name_refused(&cv.find) == FUA_TYPE, "make-code-name-refused: refused");
+	shot("make-code-name-refused", v);
 	cv.page = CHEATS_PAGE_LIST;
 }
 
@@ -1483,9 +1513,13 @@ void shots_setup()
 	}
 	{ // the GameShark row (cheats): None in gold, the controller's free buttons on the line under the list
 		const mapping_ui keep = sv.mapping;
-		mapping_open(&sv.mapping, INPUT_PRO, &m, nullptr, "The Legend of Zelda: Majora's Mask");
-		sv.mapping.row = MAP_GS;
-		sv.mapping.top = MAP_GS - (MAP_SHOWN - 1);
+		auto open_gs = [&](int type, const input_map & map, const char * game) { // Edit buttons on the GameShark row
+			mapping_open(&sv.mapping, type, &map, nullptr, game);
+			sv.mapping.row = MAP_GS;
+			sv.mapping.top = MAP_GS - (MAP_SHOWN - 1);
+			sv.glyphs = type;
+		};
+		open_gs(INPUT_PRO, m, "The Legend of Zelda: Majora's Mask");
 		shot("edit-buttons-gs", v);
 		sv.mapping.edit.gs = 1u << SRC_MINUS; // set: minus is no longer free
 		shot("edit-buttons-gs-set", v);
@@ -1503,46 +1537,36 @@ void shots_setup()
 					sv.mapping.screen = MAP_CAPTURE;
 				}
 			}
+		need(!strncmp(sv.mapping.line, "Moved from ", 11) && strstr(sv.mapping.line, "to GameShark button"), "edit-buttons-gs-moved");
 		shot("edit-buttons-gs-moved", v);
 		sv.mapping.row = N64_CRIGHT; // the GameShark button captured on an N64 row leaves the GameShark row
 		sv.mapping.top = N64_CRIGHT - 2;
 		sv.mapping.screen = MAP_CAPTURE;
 		mapping_capture(&sv.mapping, sv.mapping.edit.gs);
+		need(!strcmp(sv.mapping.line, "Moved from GameShark button to C-Right"), "edit-buttons-gs-moved-off");
 		shot("edit-buttons-gs-moved-off", v);
 		sv.mapping.line[0] = 0;
 		sv.mapping.other_row = -1;
 		input_map few = m; // the D-pad unmapped: a free list on two lines
 		for (int r : { N64_DUP, N64_DDOWN, N64_DLEFT, N64_DRIGHT })
 			few.sources[r] = 0;
-		mapping_open(&sv.mapping, INPUT_PRO, &few, nullptr, nullptr);
-		sv.mapping.row = MAP_GS;
-		sv.mapping.top = MAP_GS - (MAP_SHOWN - 1);
+		open_gs(INPUT_PRO, few, nullptr);
 		shot("edit-buttons-gs-many-free", v);
 		for (int r : { N64_CUP, N64_CDOWN, N64_CLEFT, N64_CRIGHT }) // and the C buttons: more names than two lines hold
 			few.sources[r] = 0;
-		mapping_open(&sv.mapping, INPUT_PRO, &few, nullptr, nullptr);
-		sv.mapping.row = MAP_GS;
-		sv.mapping.top = MAP_GS - (MAP_SHOWN - 1);
+		open_gs(INPUT_PRO, few, nullptr);
 		shot("edit-buttons-gs-all-free", v);
 		input_map full = m; // every button of the controller in use: none is free
 		full.sources[N64_START] |= input_type_sources(INPUT_PRO);
-		mapping_open(&sv.mapping, INPUT_PRO, &full, nullptr, nullptr);
-		sv.mapping.row = MAP_GS;
-		sv.mapping.top = MAP_GS - (MAP_SHOWN - 1);
+		open_gs(INPUT_PRO, full, nullptr);
 		shot("edit-buttons-gs-none-free", v);
 		input_map nun;
-		input_default_map(INPUT_NUNCHUK, &nun); // a Wii Remote and Nunchuk: its own free buttons
-		mapping_open(&sv.mapping, INPUT_NUNCHUK, &nun, nullptr, nullptr);
-		sv.mapping.row = MAP_GS;
-		sv.mapping.top = MAP_GS - (MAP_SHOWN - 1);
-		sv.glyphs = INPUT_NUNCHUK;
+		input_default_map(INPUT_NUNCHUK, &nun); // a Wii Remote and Nunchuk: its defaults use every button
+		open_gs(INPUT_NUNCHUK, nun, nullptr);
 		shot("edit-buttons-gs-nunchuk", v);
 		input_map gp;
-		input_default_map(INPUT_GAMEPAD, &gp); // the GamePad: the most buttons, the longest free line
-		mapping_open(&sv.mapping, INPUT_GAMEPAD, &gp, nullptr, nullptr);
-		sv.mapping.row = MAP_GS;
-		sv.mapping.top = MAP_GS - (MAP_SHOWN - 1);
-		sv.glyphs = INPUT_GAMEPAD;
+		input_default_map(INPUT_GAMEPAD, &gp); // the GamePad's defaults: the Pro Controller's free buttons
+		open_gs(INPUT_GAMEPAD, gp, nullptr);
 		shot("edit-buttons-gs-gamepad", v);
 		sv.glyphs = INPUT_PRO;
 		sv.mapping = keep;
