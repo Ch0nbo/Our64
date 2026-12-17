@@ -5,7 +5,10 @@
 #include "gc_memory/memory.h"
 
 #include "cheats_wiiu.h"
+#include "cheats_ui.h"
+#include "cheatsearch.h"
 #include "cheatstate.h"
+#include "input.h"
 #include "pause_wiiu.h"
 #include "player.h"
 #include "report.h"
@@ -298,6 +301,7 @@ int cheats_wiiu_load(const char *file, uint32_t crc1, uint32_t crc2, unsigned ch
 void cheats_wiiu_game_start(int run)
 {
 	cheats_wiiu_load(player_rom_file(), ROM_HEADER.CRC1, ROM_HEADER.CRC2, ROM_HEADER.Country_code);
+	cheats_wiiu_game_end(); /* no search left from a game before */
 	g_gs_last = 0;
 	g_run = run;
 	g_vis = CHEATS_WIIU_DELAY;
@@ -505,4 +509,326 @@ int cheats_wiiu_renamed(const char *from, const char *to)
 	if (!strcasecmp(g_file, from)) /* the list held is that game's: it keeps its file */
 		cheats_wiiu_load(to, g_crc1, g_crc2, g_country);
 	return moved;
+}
+
+/* ---- the pages (Task 13) ----
+ * One loop for the Cheats page and Find a code, as setup_wiiu.c's pages:
+ * read the controllers, update cheats_ui.c's model, show a frame. The page
+ * logic says what to do (CUA_, FUA_); the work is done here, and reported
+ * back (cheats_ui_done, find_ui_status, find_ui_done). */
+
+static cheats_view g_cv;
+static csearch g_search;                           /* Find a code's, for the game's session */
+static int g_find_size, g_find_used = -1;          /* its Size and the row last used, for the session */
+static find_match g_found[FIND_MATCHES_MAX];
+static find_search g_fs;
+static char g_row_file[256];                       /* the Cheats page's row last used, for this game */
+static int g_row = -1;
+
+void cheats_wiiu_game_end(void)
+{
+	if (g_search.last)
+		report_line("CHEATS: the search ends with the game");
+	csearch_free(&g_search);
+	memset(&g_search, 0, sizeof(g_search));
+	g_find_size = 0;
+	g_find_used = -1;
+}
+
+/* The search as the page shows it; its matches listed now (the game may have
+ * changed them), once per action, never per frame. */
+static const find_search *search_now(void)
+{
+	static uint32_t addr[FIND_MATCHES_MAX], now[FIND_MATCHES_MAX], was[FIND_MATCHES_MAX];
+	const csearch *s = &g_search;
+	memset(&g_fs, 0, sizeof(g_fs));
+	if (!s->started)
+		return &g_fs;
+	g_fs.started = 1;
+	g_fs.wide = s->wide;
+	g_fs.known = s->known;
+	g_fs.can_undo = s->can_undo;
+	g_fs.every = csearch_every(s);
+	g_fs.count = s->count;
+	g_fs.hint = s->count ? 0 : csearch_hint(s);
+	if (s->count >= 1 && s->count <= FIND_MATCHES_MAX) {
+		const int n = csearch_list(s, rdramb, addr, now, was, FIND_MATCHES_MAX);
+		for (int i = 0; i < n; i++)
+			g_found[i] = (find_match){ addr[i], now[i], was[i] };
+		g_fs.nmatch = n;
+		g_fs.match = g_found;
+	}
+	return &g_fs;
+}
+
+static void page_show(void)
+{
+	ui_view v;
+	memset(&v, 0, sizeof(v));
+	v.screen = UI_CHEATS;
+	v.cheats = &g_cv;
+	ui_show(&v);
+}
+
+static int page_hit(int x, int y)
+{
+	return g_cv.page == CHEATS_PAGE_FIND ? find_ui_hit(&g_cv.find, x, y) : cheats_ui_hit(&g_cv.cheats, x, y);
+}
+
+/* One frame of input: HOME, each controller's presses in order, then touch
+ * (a tap acts on release, on the row it went down on): setup_wiiu.c's. */
+typedef struct { int events[24], targets[24], n; } page_input;
+
+static void page_read(page_input *f, int *touching, int *target)
+{
+	input_menu m;
+	player_menu_wait();
+	input_read();
+	input_menu_state(&m);
+	f->n = 0;
+	if (input_take_home())
+		f->events[f->n] = PEV_HOME, f->targets[f->n++] = -1;
+	for (int id = 0; id < INPUT_CONTROLLERS; id++) {
+		if (m.type[id] < 0 || !m.pressed[id])
+			continue;
+		g_cv.glyphs = m.type[id]; /* the legend's glyphs: the controller used last */
+		int ev[8];
+		const int k = pause_events(m.type[id], m.pressed[id], ev, 8);
+		for (int i = 0; i < k && f->n < 23; i++)
+			f->events[f->n] = ev[i], f->targets[f->n++] = -1;
+	}
+	if (m.touch && !*touching) {
+		*touching = 1;
+		*target = page_hit(m.touch_x, m.touch_y);
+		f->events[f->n] = PEV_TOUCH_DOWN, f->targets[f->n++] = *target;
+	} else if (m.touch) {
+		*target = page_hit(m.touch_x, m.touch_y);
+	} else if (*touching) {
+		*touching = 0;
+		f->events[f->n] = PEV_TOUCH_UP, f->targets[f->n++] = *target;
+	}
+}
+
+/* What a page's action asks of the loop. */
+enum { PAGE_STAY = -1, PAGE_BACK = CHEATS_RUN_BACK, PAGE_HOME = CHEATS_RUN_HOME, PAGE_RESUME = CHEATS_RUN_RESUME };
+
+static void search_shown(void)
+{
+	cheats_ui_status(&g_cv.cheats, input_gs_set_any(), g_search.started, g_search.count);
+}
+
+/* The Wii U keyboard for a value or a name (FUA_TYPE), again on a refused
+ * text with the page's line saying why (R11), until OK, Cancel or B. */
+static int find_keyboard(find_ui *f)
+{
+	int a = FUA_TYPE;
+	while (a == FUA_TYPE) {
+		char initial[CHEATS_NAME_MAX], typed[256];
+		find_ui_prefill(f, initial, sizeof(initial));
+		page_show(); /* behind the keyboard: the page, with a refusal's line */
+		const int k = keyboard_ask(initial, typed, sizeof(typed));
+		const int home = input_take_home(); /* HOME closed the keyboard: kept for the page */
+		input_withhold(); /* the press that closed the keyboard is not a press on the page */
+		if (home)
+			input_post_home();
+		if (k < 0)
+			report_line("CHEATS: the keyboard could not be shown");
+		a = find_ui_typed(f, k > 0 ? typed : NULL);
+		if (a == FUA_TYPE && (home || k < 0)) /* refused, but HOME is waiting: the keyboard closes */
+			a = find_ui_typed(f, NULL);
+	}
+	return a;
+}
+
+/* Set it now: the value into the game's RAM as the N64 sees it (1 byte, or 2
+ * big-endian), and compiled code at those bytes thrown away, as a code's write. */
+static void find_set(uint32_t addr, uint32_t value)
+{
+	csearch_set(&g_search, rdramb, addr, value);
+	if (!interpcore && addr < g_search.size) {
+		changed(addr, NULL);
+		if (g_search.wide && addr + 1 < g_search.size)
+			changed(addr + 1, NULL);
+	}
+	report_line("CHEATS: set %08X to %u", (unsigned)(0x80000000u | addr), (unsigned)value);
+}
+
+static int find_do(int a);
+
+/* Save code: the code at the end of the player's file, turned on, and the
+ * Cheats page on it ("Added to your codes", R79); a failed write keeps the
+ * page and its values with the OUR-0207 line (R84). */
+static int find_save(void)
+{
+	find_ui *f = &g_cv.find;
+	cheats_ui *c = &g_cv.cheats;
+	int row = -1;
+	const int r = cheats_wiiu_append(f->act.name, f->act.line, &row);
+	if (r == -1) {
+		find_ui_done(f, CUF_CODES);
+		return PAGE_STAY;
+	}
+	find_ui_done(f, CUF_OK);
+	if (r == -2) { /* refused by the file's rules: the keyboard again on the name, as a refused name typed */
+		f->krow = MR_NAME;
+		f->typing = FT_NAME;
+		f->refusal = "Can't use that name";
+		snprintf(f->typed, sizeof(f->typed), "%s", f->name);
+		return find_do(FUA_TYPE);
+	}
+	g_cv.page = CHEATS_PAGE_LIST;
+	search_shown();
+	if (r == 0 && row >= 0) {
+		const int on = cheats_wiiu_set(row, 1, 0);
+		cheats_ui_added(c, cheats_wiiu_list(), cheats_wiiu_state(), row);
+		if (on) /* written, but not turned on: the red line says why */
+			cheats_ui_done(c, on == -1 ? CUF_CONFIG : CUF_FULL);
+	} else { /* written, but the list was not read again whole (logged): Find a new code... stays selected */
+		cheats_ui_refresh(c, cheats_wiiu_list(), cheats_wiiu_state(), cheats_wiiu_list()->n);
+	}
+	return PAGE_STAY;
+}
+
+/* Find a code's, Matches' and Make a code's actions (cheats_ui.h). */
+static int find_do(int a)
+{
+	find_ui *f = &g_cv.find;
+	int r = PAGE_STAY;
+	if (a == FUA_TYPE)
+		a = find_keyboard(f);
+	switch (a) {
+	case FUA_START:
+		if (!g_search.last && csearch_init(&g_search, ram_size())) {
+			report_line("CHEATS: not enough memory to search (%u KB of RAM)", (unsigned)(ram_size() >> 10));
+			find_ui_done(f, CUF_MEMORY); /* the page stays as before a search */
+			break;
+		}
+		csearch_start(&g_search, rdramb, f->act.wide, f->act.known, f->act.value);
+		report_line("CHEATS: search started (%s numbers, %s): %u matches", f->act.wide ? "Large" : "Small",
+		            f->act.known ? "a known value" : "an unknown value", (unsigned)g_search.count);
+		find_ui_status(f, search_now());
+		break;
+	case FUA_STEP:
+		csearch_step(&g_search, rdramb, f->act.how, f->act.value);
+		find_ui_status(f, search_now());
+		break;
+	case FUA_UNDO:
+		csearch_undo(&g_search);
+		find_ui_status(f, search_now());
+		break;
+	case FUA_START_OVER:
+		csearch_free(&g_search);
+		memset(&g_search, 0, sizeof(g_search));
+		report_line("CHEATS: search started over");
+		find_ui_status(f, search_now());
+		break;
+	case FUA_MATCHES: find_ui_status(f, search_now()); break;
+	case FUA_SET:
+		find_set(f->act.addr, f->act.value);
+		find_ui_status(f, search_now());
+		break;
+	case FUA_SAVE: r = find_save(); break;
+	case FUA_BACK: /* Cheats on Find a new code..., its count shown */
+		g_cv.page = CHEATS_PAGE_LIST;
+		search_shown();
+		break;
+	case FUA_HOME: r = PAGE_HOME; break;
+	case FUA_RESUME: r = PAGE_RESUME; break;
+	}
+	g_find_size = f->size; /* kept for the session (R59, R66) */
+	g_find_used = f->used;
+	return r;
+}
+
+/* The Cheats page's and its picker's and confirm's actions (cheats_ui.h). */
+static int cheats_do(int a)
+{
+	cheats_ui *c = &g_cv.cheats;
+	switch (a) {
+	case CUA_BACK: return PAGE_BACK;
+	case CUA_HOME: return PAGE_HOME;
+	case CUA_TOGGLE:
+	case CUA_VARIANT: {
+		/* saved first; the game's own flag follows only then (cheats_wiiu_set) */
+		const int r = cheats_wiiu_set(c->act.cheat, c->act.on, c->act.var);
+		cheats_ui_done(c, r == 0 ? CUF_OK : r == -1 ? CUF_CONFIG : CUF_FULL);
+		break;
+	}
+	case CUA_DELETE: {
+		const int i = c->act.cheat;
+		const int r = cheats_wiiu_delete(i);
+		if (r == -1) { /* nothing deleted: the row stays with OUR-0207 */
+			cheats_ui_done(c, CUF_CODES);
+			break;
+		}
+		cheats_ui_done(c, CUF_OK);
+		if (r == -2) /* not the player's: the page never offers it */
+			break;
+		cheats_ui_refresh(c, cheats_wiiu_list(), cheats_wiiu_state(), i);
+		if (r == 1) /* the codes went, config/cheats.txt was not written */
+			cheats_ui_done(c, CUF_CONFIG);
+		break;
+	}
+	case CUA_FIND: {
+		const find_ui_from from = { cheats_wiiu_list(), g_find_size, g_find_used, search_now() };
+		find_ui_open(&g_cv.find, &from);
+		g_cv.page = CHEATS_PAGE_FIND;
+		break;
+	}
+	}
+	return PAGE_STAY;
+}
+
+int cheats_run_page(const char *file, const char *title, int glyphs, int paused, int resumes)
+{
+	cheats_ui *c = &g_cv.cheats;
+	memset(&g_cv, 0, sizeof(g_cv));
+	snprintf(g_cv.game, sizeof(g_cv.game), "%s", title ? title : "");
+	g_cv.glyphs = glyphs;
+	g_cv.page = CHEATS_PAGE_LIST;
+	if (!file)
+		file = "";
+	if (strcmp(g_row_file, file)) { /* the row last used is this game's */
+		snprintf(g_row_file, sizeof(g_row_file), "%s", file);
+		g_row = -1;
+	}
+	const cheats_ui_from from = { cheats_wiiu_list(), cheats_wiiu_state(), file, "sd:/" OUR64_ROOT "/cheats/", paused,
+	                              paused && g_search.started, g_search.count, input_gs_set_any(), resumes, g_row };
+	cheats_ui_open(c, &from);
+	report_line("CHEATS: page opened %s, %d listed", paused ? "in the game" : "from Our ROMs", cheats_wiiu_list()->n);
+	input_take_home();
+	int touching = 0, target = -1, result = PAGE_STAY;
+	while (result == PAGE_STAY) {
+		cheats_ui_status(c, input_gs_set_any(), g_search.started, g_search.count);
+		g_cv.count_dim = g_cv.page == CHEATS_PAGE_FIND && find_ui_blink(&g_cv.find);
+		page_show();
+		page_input in;
+		page_read(&in, &touching, &target);
+		if (player_closing()) {
+			result = PAGE_HOME;
+			break;
+		}
+		for (int i = 0; i < in.n && result == PAGE_STAY; i++) {
+			const int page = g_cv.page;
+			int a, r;
+			if (page == CHEATS_PAGE_FIND) {
+				a = find_ui_event(&g_cv.find, in.events[i], in.targets[i]);
+				r = find_do(a);
+			} else {
+				a = cheats_ui_event(c, in.events[i], in.targets[i]);
+				r = cheats_do(a);
+			}
+			/* HOME: "Exit to the Wii U Menu?" over the page, from Our ROMs and in a
+			 * game alike, so Cancel keeps the page as it was (Make a code's values too) */
+			if (r == PAGE_HOME && !player_ask_exit())
+				r = PAGE_STAY;
+			result = r;
+			if (a != 0 || g_cv.page != page) /* acted (CUA_NONE and FUA_NONE are 0), or another page: the rest of this frame is not its */
+				i = in.n;
+		}
+	}
+	g_row = c->row;
+	report_line("CHEATS: page closed (%s)", result == PAGE_BACK ? "back" : result == PAGE_RESUME ? "resume" : "HOME");
+	input_withhold();
+	return result;
 }

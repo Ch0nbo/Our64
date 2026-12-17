@@ -12,6 +12,7 @@
 #include "pause.h"
 #include "library.h"
 #include "setup.h"
+#include "cheats_ui.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -31,6 +32,7 @@ enum {
 	UI_PAUSE,    /* the pause menu, save state screen or a confirm dialog, over the frozen game */
 	UI_ROMS,     /* Our ROMs */
 	UI_SETUP,    /* Our Settings, Our Controllers, Change order or Edit buttons */
+	UI_CHEATS,   /* Cheats, its variant picker, Find a code, Matches and Make a code */
 };
 
 /* Our ROMs (library_wiiu.c fills it): the letter bar, and the category's
@@ -117,6 +119,19 @@ typedef struct {
 	int deleting_done, deleting_total; /* SETUP_DELETING: Auto-Resume turned off, game folders done of all */
 } setup_view;
 
+/* The cheats pages (cheats_wiiu.c fills it; ux/flows/cheats): the Cheats
+ * page with its picker and Delete confirm, or Find a code with Matches and
+ * Make a code (cheats_ui.h owns what each shows). */
+enum { CHEATS_PAGE_LIST, CHEATS_PAGE_FIND };
+typedef struct {
+	int page;                /* CHEATS_PAGE_ */
+	cheats_ui cheats;
+	find_ui find;
+	int count_dim;           /* Find a code's count is drawn blinked this frame (find_ui_blink) */
+	char game[64];           /* the game's title */
+	int glyphs;              /* INPUT_ type pressed last, for the legend */
+} cheats_view;
+
 /* What the pause screens show (pause_wiiu.c fills it; it outlives each ui_show). */
 typedef struct {
 	pause_ui ui;
@@ -152,6 +167,8 @@ typedef struct {
 	const roms_view *roms;
 	const setup_view *setup;
 	loading_view loading;
+	/* UI_CHEATS */
+	const cheats_view *cheats;
 	/* Any screen: "Exit to the Wii U Menu?" over it (pause.h's exit_ask) */
 	int exit_ask;      /* 1 while it asks */
 	int exit_focus;    /* 0 Cancel, 1 Exit */

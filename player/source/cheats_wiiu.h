@@ -93,6 +93,21 @@ const char *cheats_wiiu_codes_path(void);
 int  cheats_wiiu_renamed(const char *from, const char *to);
 int  cheats_wiiu_save_state(void);           /* config/cheats.txt; 0 when written */
 
+/* ---- the pages (ux/flows/cheats; cheats_ui.h is their logic, ui_draw.cpp
+ * draws them as UI_CHEATS) ----
+ * The Cheats page on the list held, until B, HOME or Find a code's Resume:
+ * from Our ROMs after cheats_wiiu_load (no Find a new code...; resumes: the
+ * game will resume from its autosave), or in a game (paused 1: the running
+ * game's list, Find a new code... and its search). CHEATS_RUN_HOME: HOME
+ * and "Exit to the Wii U Menu?" answered Exit over the page (Cancel stays on
+ * it), or the system closing: the caller leaves as its own Exit does. A cheat turned on or off is saved and runs (or stops) at the next
+ * VI; a code made is added to the player's file. */
+enum { CHEATS_RUN_BACK, CHEATS_RUN_HOME, CHEATS_RUN_RESUME };
+int  cheats_run_page(const char *file, const char *title, int glyphs, int paused, int resumes);
+/* The game's session ended (to Our ROMs or the Wii U Menu): Find a code's
+ * search (about 18 MB) goes, and its Size is Small numbers again. */
+void cheats_wiiu_game_end(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -84,7 +84,9 @@ int  settings_pick_rom_folder(int glyphs);
  * pause menu (paused: no Delete, HOME is the pause menu's to ask). 0 back,
  * 1 HOME (confirmed, or for the pause menu to ask), 2 Delete was chosen,
  * 3 the running game's resolution changed and the player accepted a restart,
- * 4 the ROM was renamed (the list was read again: file and title are gone). */
+ * 4 the ROM was renamed (the list was read again: file and title are gone),
+ * 5 Resume on Cheats > Find a code (paused), 6 HOME on a Cheats page and Exit
+ * answered there (paused: leave for the Wii U Menu; from Our ROMs that is 1). */
 void player_restart_request(void);            /* main.c: the game starts again right after it leaves */
 int  game_options_run(const char *file, const char *title, int glyphs, int paused, int usb);
 void library_custom_cover_path(const char *file, char *out, unsigned size);

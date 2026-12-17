@@ -467,7 +467,7 @@ void button_words(const int r[4], const char * s, int px, PixelColor c)
 // half a second, so the press is never a dead end (Zach, 2026-10-23, after
 // Nielsen). One per screen kind: a count that changed since the last frame
 // starts the flash.
-enum { FLASH_PAUSE, FLASH_CONTROLLERS, FLASH_MAPPING, FLASHES };
+enum { FLASH_PAUSE, FLASH_CONTROLLERS, FLASH_MAPPING, FLASH_CHEATS, FLASH_FIND, FLASHES };
 bool refused_flash(int which, int refused)
 {
 	static int seen[FLASHES];
@@ -2562,6 +2562,227 @@ void draw_choice(const setup_view & sv)
 	draw_keys(keys, n, nullptr);
 }
 
+// ---- The cheats pages (ux/flows/cheats; cheats_ui.h says what each shows) ----
+
+// s cut with "..." to fit room, from px down to min_px first; used: the size.
+static std::string cut_name(const char * s, int px, int min_px, int room, int & used)
+{
+	while (px > min_px && text_width(s, px) > room)
+		px--;
+	used = px;
+	return clipped(s, px, room);
+}
+
+// The headline, and the game's title at its right: the line under the
+// headline is the page's own (Cheats' warning, Find a code's count, R8, R9).
+void cheats_header(const char * headline, const char * game)
+{
+	box(0, 0, UI_W, UI_H, rgb(T.screen.fill));
+	draw_header(headline);
+	if (game == nullptr || !*game)
+		return;
+	const int left = int(header_x()) + text_width(headline, 44) + 32;
+	int px;
+	const std::string t = cut_name(game, 22, 16, int(UI_W) - 40 - left, px);
+	text(UI_W - 40, 58 + (22 - px) / 2, t.c_str(), px, rgb(T.screen.muted), GUI_TEXT_JUSTIFY_RIGHT);
+}
+
+// The one line under a cheats page's list (it ends at 368, the legend's bar
+// starts at 412): muted, or a failure in red on its badge. wrap_at: where a
+// path starts, put on a second line when the whole is too long, the file
+// name never cut (R35).
+void cheats_line(const char * s, bool red, int wrap_at)
+{
+	if (s == nullptr || !*s)
+		return;
+	int under[4];
+	cheats_ui_row_rect(CHEATS_SHOWN, under);
+	const int room = int(UI_W) - 80;
+	if (wrap_at > 0 && text_width(s, 19) > room) {
+		std::string lead(s, size_t(wrap_at));
+		while (!lead.empty() && lead.back() == ' ')
+			lead.pop_back();
+		const char * path = s + wrap_at;
+		text(40, under[1] + 4, lead.c_str(), fit(lead.c_str(), 16, 13, room), rgb(T.screen.muted));
+		text(40, under[1] + 4 + 17, path, fit(path, 16, 13, room), rgb(T.screen.muted));
+		return;
+	}
+	const int px = fit(s, 19, 14, room);
+	const float y = under[1] + 14;
+	if (red) {
+		box(32, y - 4, text_width(s, px) + 16, px + 9, rgb(T.fail.fill), 6);
+		text(40, y, s, px, rgb(T.fail.ink));
+	} else {
+		text(40, y, s, px, rgb(T.screen.muted));
+	}
+}
+
+// Arrows in the margin while rows are out of view, as the folder finder's.
+void cheats_arrows(int top, int count)
+{
+	int r[4];
+	if (top > 0) {
+		cheats_ui_row_rect(0, r);
+		text(UI_W - 20, r[1] + 18, "▲", 18, rgb(T.screen.muted), GUI_TEXT_JUSTIFY_CENTER);
+	}
+	if (top + CHEATS_SHOWN < count) {
+		cheats_ui_row_rect(CHEATS_SHOWN - 1, r);
+		text(UI_W - 20, r[1] + 18, "▼", 18, rgb(T.screen.muted), GUI_TEXT_JUSTIFY_CENTER);
+	}
+}
+
+// A confirm over the page (Delete, Start over, Discard changes): pause's
+// two-button question, Cancel and the action on the right.
+void cheats_confirm(const char * q, int focus, const char * action)
+{
+	box(0, 0, UI_W, UI_H, DIM);
+	dialog_frame(DIALOG_SHORT);
+	int button[4];
+	pause_button_rect(0, button);
+	std::string lines[3];
+	int px = 32;
+	const int n = wrap_fit(q, px, 20, int(DIALOG_W) - 48, lines, 3);
+	const float h = n * (px + 8) - 8;
+	float y = DIALOG_SHORT + (button[1] - 14 - DIALOG_SHORT - h) / 2;
+	for (int i = 0; i < n; i++, y += px + 8)
+		text(UI_W / 2, y, lines[i].c_str(), px, rgb(T.screen.ink), GUI_TEXT_JUSTIFY_CENTER);
+	dialog_buttons(focus, false, action);
+}
+
+// One 62 px row: its name at the left (cut with "..." before its tag, the
+// tag never, R26), the tag after it, the value at the right.
+void cheats_row(const int r[4], bool sel, bool off, const char * name, const char * tag, const char * value, int value_px)
+{
+	selectable(r[0], r[1], r[2], r[3], sel, false, 5, 10);
+	const int ty = r[1] + (r[3] - 26) / 2 - 2;
+	const int vw = value && *value ? text_width(value, value_px) + 32 : 0;
+	const int tw = tag && *tag ? text_width(tag, 20) + 10 : 0;
+	int px;
+	const std::string n = cut_name(name, 26, 22, r[2] - 44 - vw - tw, px);
+	text(r[0] + 20, ty + (26 - px) / 2, n.c_str(), px, off ? rgb(theme_off(&surface_of(sel, false))) : card_ink(sel, false));
+	if (tw)
+		text(r[0] + 20 + text_width(n.c_str(), px) + 10, ty + 5, tag, 20, card_muted(sel));
+	if (vw)
+		text(r[0] + r[2] - 24, ty + 3 + (22 - value_px) / 2, value, value_px, card_muted(sel), GUI_TEXT_JUSTIFY_RIGHT);
+}
+
+// Cheats: the warning under the headline in every state (R22), the cheats
+// and Find a new code... in a game, the line under the list for the row.
+void draw_cheats_list(const cheats_view & cv)
+{
+	const cheats_ui & c = cv.cheats;
+	cheats_header("CHEATS", cv.game);
+	const char * warn = cheats_ui_warning(); // the badge Settings > Picture warns with
+	box(header_x() - 12, 88, text_width(warn, 19) + 24, 26, rgb(T.warn.fill), 8); // clear of the first row's selection
+	text(header_x(), 90, warn, 19, rgb(T.warn.ink));
+	const int rows = cheats_ui_rows(&c);
+	for (int i = 0; i < CHEATS_SHOWN && c.top + i < rows; i++) {
+		const int row = c.top + i;
+		int r[4];
+		cheats_ui_row_rect(i, r);
+		char name[CHEATS_NAME_MAX], tag[CHEATS_TAG_MAX], value[CHEATS_VALUE_MAX];
+		cheats_ui_row(&c, row, name, sizeof(name), tag, sizeof(tag), value, sizeof(value));
+		const bool sel = c.row == row;
+		cheats_row(r, sel, false, name, tag, value, 22);
+		if (sel && refused_flash(FLASH_CHEATS, c.refused))
+			flash_edge(r[0], r[1], r[2], r[3], 5, 10);
+	}
+	cheats_arrows(c.top, rows);
+	char line[CHEATS_LINE_MAX];
+	int wrap_at = 0;
+	const int kind = cheats_ui_line(&c, line, sizeof(line), &wrap_at);
+	cheats_line(line, kind == CUL_RED, wrap_at);
+	if (c.screen == CUS_ASK) {
+		char q[CHEATS_ASK_MAX];
+		cheats_ui_ask(&c, q, sizeof(q));
+		cheats_confirm(q, c.focus, CHEATS_DELETE_BUTTON);
+	}
+	pause_key keys[6];
+	draw_keys(keys, cheats_ui_legend(&c, cv.glyphs, keys, 6), nullptr);
+}
+
+// The variant picker: the cheat's name as the headline (R42), the game under
+// it, Off and the variants with rings as This Game's Settings' pickers (R43, R44).
+void draw_cheats_variant(const cheats_view & cv)
+{
+	const variant_ui & v = cv.cheats.pick;
+	setup_header("", cv.game);
+	const char * title = variant_title(&v);
+	int px;
+	const std::string t = cut_name(title, 44, 28, int(UI_W - 40 - header_x()), px);
+	text(header_x(), 40 + (44 - px) / 2, t.c_str(), px, rgb(T.screen.ink));
+	for (int i = 0; i < CHEATS_SHOWN && v.top + i < v.count; i++) {
+		const int row = v.top + i;
+		int r[4];
+		cheats_ui_row_rect(i, r);
+		const bool sel = v.row == row;
+		const PixelColor ink = card_ink(sel, false);
+		selectable(r[0], r[1], r[2], r[3], sel, false, 5, 10);
+		int npx;
+		const std::string n = cut_name(variant_name(&v, row), 26, 22, r[2] - 110, npx);
+		text(r[0] + 20, r[1] + (r[3] - 26) / 2 - 2 + (26 - npx) / 2, n.c_str(), npx, ink);
+		const float ring = 28, cx = r[0] + r[2] - 44, cy = r[1] + r[3] / 2.0f;
+		box(cx - ring / 2, cy - ring / 2, ring, ring, PixelColor{ 0, 0, 0, 0 }, ring / 2, 3, ink);
+		if (variant_ring(&v, row))
+			box(cx - ring / 2 + 6, cy - ring / 2 + 6, ring - 12, ring - 12, ink, ring / 2 - 6);
+	}
+	cheats_arrows(v.top, v.count);
+	pause_key keys[6];
+	draw_keys(keys, cheats_ui_legend(&cv.cheats, cv.glyphs, keys, 6), nullptr);
+}
+
+// Find a code (its count under the headline, blinking once after a step,
+// R60), Matches (each place's value, its address small at the right) and
+// Make a code; a match's two items in the list's place.
+void draw_find(const cheats_view & cv)
+{
+	const find_ui & f = cv.find;
+	cheats_header(find_ui_headline(&f), cv.game);
+	const bool ask = f.screen == FS_ASK || f.screen == FS_DISCARD;
+	const int page = f.screen == FS_ASK ? FS_FIND : f.screen == FS_DISCARD ? FS_MAKE : f.screen;
+	char count[FIND_COUNT_MAX];
+	if (page == FS_FIND && find_ui_count(&f, count, sizeof(count)))
+		text(header_x(), 89, count, fit(count, 20, 15, int(UI_W - 40 - header_x())), // the warning's place on Cheats
+		     cv.count_dim ? rgb(theme_off(&T.screen)) : rgb(T.screen.ink));
+	const int top = page == FS_FIND ? f.top : page == FS_MATCHES ? f.mtop : 0;
+	const int sel_row = page == FS_FIND ? f.row : page == FS_MATCHES ? f.mrow : page == FS_ITEMS ? f.irow : f.krow;
+	const int rows = find_ui_rows(&f);
+	for (int i = 0; i < CHEATS_SHOWN && top + i < rows; i++) {
+		const int row = top + i;
+		int r[4];
+		cheats_ui_row_rect(i, r);
+		char name[CHEATS_NAME_MAX], value[FIND_VALUE_MAX];
+		const bool dim = find_ui_row(&f, row, name, sizeof(name), value, sizeof(value)) != 0;
+		const bool sel = sel_row == row;
+		cheats_row(r, sel, dim, name, nullptr, value, page == FS_MATCHES ? 20 : 22);
+		if (sel && dim && refused_flash(FLASH_FIND, f.refused))
+			flash_edge(r[0], r[1], r[2], r[3], 5, 10);
+	}
+	cheats_arrows(top, rows);
+	char line[FIND_LINE_MAX];
+	const int kind = find_ui_line(&f, line, sizeof(line));
+	cheats_line(line, kind == FUL_RED, 0);
+	if (ask) {
+		char q[FIND_ASK_MAX];
+		find_ui_ask(&f, q, sizeof(q));
+		cheats_confirm(q, f.focus, find_ui_ask_button(&f));
+	}
+	pause_key keys[6];
+	draw_keys(keys, find_ui_legend(&f, cv.glyphs, keys, 6), nullptr);
+}
+
+void draw_cheats(const ui_view & v)
+{
+	const cheats_view & cv = *v.cheats;
+	if (cv.page == CHEATS_PAGE_FIND)
+		draw_find(cv);
+	else if (cv.cheats.screen == CUS_VARIANT)
+		draw_cheats_variant(cv);
+	else
+		draw_cheats_list(cv);
+	draw_notices(true);
+}
+
 void draw_setup(const ui_view & v)
 {
 	const setup_view & sv = *v.setup;
@@ -2630,6 +2851,7 @@ void draw_screen(const ui_view & v)
 	case UI_PAUSE: draw_pause(v); break;
 	case UI_ROMS: draw_roms(v); break;
 	case UI_SETUP: draw_setup(v); break;
+	case UI_CHEATS: draw_cheats(v); break;
 	default: draw_message(v); break;
 	}
 	if (v.exit_ask)

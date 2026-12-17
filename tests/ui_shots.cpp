@@ -736,6 +736,90 @@ void shots_roms()
 	g_rv.missing = ROMS_FOUND;
 }
 
+// The cheats pages (cheats plan Task 13: a first check of the drawing;
+// Task 14 adds every state).
+void shots_cheats()
+{
+	static cheats_view cv;
+	static cheat_list l;
+	static cheat_state st[16];
+	memset(&cv, 0, sizeof(cv));
+	cheats_free(&l);
+	cheats_db_game(&l, "crc 635A2BFF-8B022326-C:45\ngn Super Mario 64 (U)\n cn Laps of Race\\Player 1\n"
+	                   "  cd Picks how many laps\n  80000000 ???? 0001:\"1 Lap\",0002:\"2 Laps\",0003:\"3 Laps\",0005:\"5 Laps\",0009:\"9 Laps\",0063:\"99 Laps\"\n"
+	                   " cn Start With Everything\n  F0000318 0040\n",
+	               0x635A2BFF, 0x8B022326, 0x45);
+	cheats_user_parse(&l, "Infinite Lives\n8033B21D 0064\n"
+	                      "Have All 120 Stars And Every Key For The Castle Doors And The Big Star Door Too\n8020770B 00FF\n"
+	                      "Moon Jump\n8833B1BD 0040\n"
+	                      "Laps\n80000000 0001\n"
+	                      "Broken\n80000000 00\n");
+	st[0].on = 1; // Laps of Race: 5 Laps
+	st[0].var = 3;
+	st[2].on = 1;
+	ui_view v = base_view(UI_CHEATS);
+	v.cheats = &cv;
+	snprintf(cv.game, sizeof(cv.game), "Super Mario 64");
+	cv.glyphs = INPUT_PRO;
+	cheats_ui_from from = { &l, st, "Super Mario 64 (USA).z64", "sd:/wiiu/our64/cheats/", 1, 1, 2314, 0, 0, 0 };
+	cheats_ui_open(&cv.cheats, &from); // a search is open: on Find a new code..., the path under it
+	shot("cheats-find-row", v);
+	from.search_open = 0;
+	cheats_ui_open(&cv.cheats, &from); // the first row: a variant at the right, its note under the list
+	shot("cheats", v);
+	cheats_ui_event(&cv.cheats, PEV_DOWN, -1); // a game-start code
+	shot("cheats-boot", v);
+	cheats_ui_event(&cv.cheats, PEV_DOWN, -1);
+	cheats_ui_event(&cv.cheats, PEV_DOWN, -1); // a long name of the player's
+	shot("cheats-long-name", v);
+	cheats_ui_event(&cv.cheats, PEV_DOWN, -1); // a button code with no GameShark button set
+	shot("cheats-button", v);
+	cheats_ui_event(&cv.cheats, PEV_OK, -1);
+	cheats_ui_done(&cv.cheats, CUF_CONFIG);
+	shot("cheats-red", v);
+	cheats_ui_open(&cv.cheats, &from);
+	cheats_ui_event(&cv.cheats, PEV_OK, -1); // Laps of Race's variant picker
+	shot("cheats-variant", v);
+	cheats_ui_open(&cv.cheats, &from);
+	cheats_ui_event(&cv.cheats, PEV_DOWN, -1);
+	cheats_ui_event(&cv.cheats, PEV_DOWN, -1);
+	cheats_ui_event(&cv.cheats, PEV_DOWN, -1); // the long name of the player's
+	cheats_ui_event(&cv.cheats, PEV_DELETE, -1);
+	shot("cheats-delete-ask", v);
+	cheat_list none;
+	memset(&none, 0, sizeof(none));
+	cheats_ui_from empty = { &none, nullptr, "Legend of Zelda, The - Ocarina of Time (USA) (Rev 2).z64", "sd:/wiiu/our64/cheats/", 0, 0, 0, 0, 0, -1 };
+	cheats_ui_open(&cv.cheats, &empty);
+	shot("cheats-empty", v);
+	cv.page = CHEATS_PAGE_FIND;
+	find_ui_from ff = { &l, 0, -1, nullptr };
+	find_ui_open(&cv.find, &ff);
+	shot("find", v);
+	static find_match m[3] = { { 0x33B21D, 4, 5 }, { 0x33B400, 4, 4 }, { 0x3F0000, 99, 3 } };
+	find_search fs = { 1, 0, 1, 1, 0, 0, 3, 3, m };
+	find_ui_status(&cv.find, &fs);
+	cv.count_dim = 1;
+	shot("find-during-blink", v);
+	cv.count_dim = 0;
+	find_ui_event(&cv.find, PEV_UP, -1);
+	shot("find-resume-row", v);
+	cv.find.row = FR_SHOW;
+	find_ui_event(&cv.find, PEV_OK, -1);
+	shot("matches", v);
+	find_ui_event(&cv.find, PEV_OK, -1);
+	shot("matches-items", v);
+	find_ui_event(&cv.find, PEV_DOWN, -1);
+	find_ui_event(&cv.find, PEV_OK, -1);
+	cv.find.runs = 1;
+	shot("make-code", v);
+	find_ui_event(&cv.find, PEV_BACK, -1);
+	shot("make-code-discard", v);
+	cv.page = CHEATS_PAGE_LIST;
+	cheats_ui_open(&cv.cheats, &from);
+	snprintf(cv.game, sizeof(cv.game), "Conker's Bad Fur Day (USA) Our Own Long Title");
+	shot("cheats-long-title", v);
+}
+
 void shots_setup()
 {
 	static setup_view sv;
@@ -1324,6 +1408,7 @@ int main(int argc, char ** argv)
 	shots_pause();
 	shots_roms();
 	shots_setup();
+	shots_cheats();
 	shots_other();
 	if (g_check.words)
 		fclose(g_check.words);

@@ -1367,6 +1367,32 @@ static int cover_original(options_ui *o, const char *file)
 	return cover_fetch_one(o, file, 1, 1, "Cover: Original game's");
 }
 
+/* This Game's Settings' Cheats row: how many are listed and on. */
+static void options_cheats_counts(options_ui *o)
+{
+	int listed, on;
+	cheats_wiiu_counts(&listed, &on);
+	options_cheats(o, listed, on);
+}
+
+/* From Our ROMs the game's cheats are read now, by its header in the list (the
+ * bundled list keys them by CRCs and country), without starting it; in a game
+ * they are the running game's. 1 when, from Our ROMs, the game will resume
+ * from its autosave (a game-start code then waits for Reset game, R30). */
+static int options_cheats_load(options_ui *o, const char *file, int paused)
+{
+	int resumes = 0;
+	if (!paused) {
+		const int i = library_index_of(file);
+		const library_game *g = i >= 0 ? library_get(i) : NULL;
+		const int header = g && g->known && g->readable;
+		cheats_wiiu_load(file, header ? g->rom.crc1 : 0, header ? g->rom.crc2 : 0, header ? (unsigned char)g->rom.country : 0);
+		resumes = header && g->autosave_ok && g_settings.auto_resume;
+	}
+	options_cheats_counts(o);
+	return resumes;
+}
+
 int game_options_run(const char *file, const char *title, int glyphs, int paused, int usb)
 {
 	static const char *const cover_names[3] = { "Fetched cover", "Choose an image", "Original game's cover" };
@@ -1379,6 +1405,7 @@ int game_options_run(const char *file, const char *title, int glyphs, int paused
 	const int cover = library_cover_state(file);
 	options_open(o, picture_set_any(file), cover < 0 ? COVER_NONE : cover, !paused, usb, paused);
 	o->fixes = fixes_title(file);
+	const int cheats_resume = options_cheats_load(o, file, paused);
 	input_take_home();
 	frame_input f;
 	memset(&f, 0, sizeof(f));
@@ -1425,6 +1452,16 @@ int game_options_run(const char *file, const char *title, int glyphs, int paused
 					result = 1;
 				else if (r == 1)
 					result = 3;
+				i = f.n;
+				break;
+			}
+			case OACT_CHEATS: {
+				const int r = cheats_run_page(file, title, g_view.glyphs, paused, cheats_resume);
+				options_cheats_counts(o);
+				if (r == CHEATS_RUN_HOME) /* Exit answered over the page (or closing) */
+					result = paused ? 6 : 1;
+				else if (r == CHEATS_RUN_RESUME)
+					result = 5;
 				i = f.n;
 				break;
 			}
