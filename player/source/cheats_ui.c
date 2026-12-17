@@ -76,9 +76,10 @@ static int is_on(const cheats_ui *c, int i)
 	return ch && !ch->bad_line && c->state && c->state[i].on;
 }
 
-static int variant_rows(const cheat *ch)
+/* A cheat with a picker: variants, and not a plain-"On" one (cheats_ui_plain_var). */
+static int has_picker(const cheats_ui *c, int i)
 {
-	return 1 + (ch->nvars > CHEATS_VARIANTS_MAX ? CHEATS_VARIANTS_MAX : ch->nvars);
+	return has_variants(cheat_at(c, i)) && cheats_ui_plain_var(c->list, i) < 0;
 }
 
 /* ---- the list ---- */
@@ -155,16 +156,18 @@ static void move_to(cheats_ui *c, int row)
 
 static void open_picker(cheats_ui *c, int i)
 {
-	const cheat *ch = &c->list->c[i];
 	variant_ui *v = &c->pick;
-	const int count = variant_rows(ch);
 	const int var = c->state ? c->state[i].var : 0;
-	const int saved = var >= 0 && var + 1 < count ? var + 1 : 0;
 	v->list = c->list;
 	v->cheat = i;
-	v->count = count;
-	/* A saved variant past the picker's rows (a stale config/ entry, or one past
-	 * CHEATS_VARIANTS_MAX) reads by its name in the list but has no ring here. */
+	v->count = 1 + cheats_ui_choices(c->list, i, v->map, CHEATS_VARIANTS_MAX);
+	int saved = 0;
+	for (int r = 1; r < v->count && !saved; r++)
+		if (v->map[r - 1] == var)
+			saved = r;
+	/* A saved variant not among the picker's rows (a stale config/ entry, one
+	 * past CHEATS_VARIANTS_MAX, or a choice named Off, left out) reads by its
+	 * name in the list but has no ring here. */
 	v->ring = is_on(c, i) ? saved : 0;
 	if (is_on(c, i) && !saved)
 		v->ring = -1;
@@ -192,7 +195,7 @@ static int a_does(const cheats_ui *c)
 	const cheat *ch = cheat_at(c, c->row);
 	if (!ch || ch->bad_line) /* an empty list; cheats D5: a code that can't be read can't be turned on */
 		return A_NOTHING;
-	return has_variants(ch) ? A_PICK : A_TOGGLE;
+	return has_picker(c, c->row) ? A_PICK : A_TOGGLE;
 }
 
 static int list_ok(cheats_ui *c)
@@ -202,7 +205,12 @@ static int list_ok(cheats_ui *c)
 	switch (a_does(c)) {
 	case A_FIND: return CUA_FIND;
 	case A_PICK: open_picker(c, c->row); return CUA_NONE;
-	case A_TOGGLE: return act(c, CUA_TOGGLE, c->row, !is_on(c, c->row), 0);
+	case A_TOGGLE: {
+		const int plain = cheats_ui_plain_var(c->list, c->row); /* a plain-"On" cheat: its On choice */
+		if (plain >= 0)
+			return act(c, CUA_VARIANT, c->row, !is_on(c, c->row), plain);
+		return act(c, CUA_TOGGLE, c->row, !is_on(c, c->row), 0);
+	}
 	}
 	c->refused++;
 	return CUA_NONE;
@@ -304,9 +312,10 @@ static int picker_event(cheats_ui *c, int event, int target)
 		const int i = v->cheat, on = is_on(c, i), var = c->state ? c->state[i].var : 0;
 		if (v->row == 0) /* Off: for an Off cheat nothing changes and no line shows */
 			return on ? act(c, CUA_VARIANT, i, 0, var) : CUA_NONE;
-		if (on && var == v->row - 1) /* the one in use: nothing changes */
+		const int chosen = v->map[v->row - 1];
+		if (on && var == chosen) /* the one in use: nothing changes */
 			return CUA_NONE;
-		return act(c, CUA_VARIANT, i, 1, v->row - 1);
+		return act(c, CUA_VARIANT, i, 1, chosen);
 	}
 	case PEV_BACK: set_screen(c, CUS_LIST); break;
 	case PEV_HOME: /* as on the list and the confirm: closed, nothing changed */
@@ -394,7 +403,7 @@ void cheats_ui_row(const cheats_ui *c, int row, char *name, unsigned name_size, 
 		         ch->boot ? "(at game start)" : "");
 		if (!is_on(c, row))
 			snprintf(v, sizeof v, "Off");
-		else if (has_variants(ch) && c->state[row].var >= 0 && c->state[row].var < ch->nvars)
+		else if (has_picker(c, row) && c->state[row].var >= 0 && c->state[row].var < ch->nvars)
 			snprintf(v, sizeof v, "%s", c->list->vars[ch->var0 + c->state[row].var].name);
 		else
 			snprintf(v, sizeof v, "On");
@@ -519,6 +528,57 @@ int cheats_ui_legend(const cheats_ui *c, int type, pause_key *keys, int max)
 	return n;
 }
 
+/* ---- a cheat's choices ---- */
+
+/* 1: name, spaces and tabs at either end left out, is word (lowercase) in any case. */
+static int named(const char *name, const char *word)
+{
+	while (*name == ' ' || *name == '\t')
+		name++;
+	size_t n = strlen(name);
+	while (n && (name[n - 1] == ' ' || name[n - 1] == '\t'))
+		n--;
+	if (n != strlen(word))
+		return 0;
+	for (size_t i = 0; i < n; i++) {
+		char ch = name[i];
+		if (ch >= 'A' && ch <= 'Z')
+			ch = (char)(ch - 'A' + 'a');
+		if (ch != word[i])
+			return 0;
+	}
+	return 1;
+}
+
+int cheats_ui_choices(const cheat_list *l, int which, int *map, int max)
+{
+	if (!l || which < 0 || which >= l->n || max <= 0)
+		return 0;
+	const cheat *ch = &l->c[which];
+	int keep = 0;
+	for (int i = 0; i < ch->nvars; i++)
+		if (!named(l->vars[ch->var0 + i].name, "off"))
+			keep++;
+	const int drop_off = keep > 0; /* only Off choices: they stay */
+	int n = 0;
+	for (int i = 0; i < ch->nvars && n < max; i++) {
+		if (drop_off && named(l->vars[ch->var0 + i].name, "off"))
+			continue;
+		if (map)
+			map[n] = i;
+		n++;
+	}
+	return n;
+}
+
+int cheats_ui_plain_var(const cheat_list *l, int which)
+{
+	int map[2];
+	if (cheats_ui_choices(l, which, map, 2) != 1)
+		return -1;
+	return named(l->vars[l->c[which].var0 + map[0]].name, "on") ? map[0] : -1;
+}
+
 /* ---- the variant picker ---- */
 
 const char *variant_title(const variant_ui *v)
@@ -532,7 +592,7 @@ const char *variant_name(const variant_ui *v, int row)
 		return "Off";
 	if (!v->list || v->cheat < 0 || v->cheat >= v->list->n || row < 0 || row >= v->count)
 		return "";
-	return v->list->vars[v->list->c[v->cheat].var0 + row - 1].name;
+	return v->list->vars[v->list->c[v->cheat].var0 + v->map[row - 1]].name;
 }
 
 int variant_ring(const variant_ui *v, int row) { return row == v->ring; }

@@ -767,6 +767,135 @@ static void the_picker_holds_140_variants(void)
 	CHECK(!strcmp(variant_name(&bad, 1), ""));
 }
 
+/* Laps Of Race's variants replaced by names (after the three laps' in g_v). */
+static void give_choices(int cheat, int n, const char *const *names)
+{
+	g_c[cheat].var0 = 3;
+	g_c[cheat].nvars = n;
+	for (int i = 0; i < n; i++)
+		snprintf(g_v[3 + i].name, sizeof(g_v[3 + i].name), "%s", names[i]);
+}
+
+/* mupencheat.txt's own "Off" choices: the picker has its Off row, so a choice
+ * named Off is left out (unless it is the only one), and one left named On
+ * makes a plain cheat (MK64 "Have Bonus Mode and All Gold Cups", 0000:"Off",00FF:"On"). */
+static void a_choice_named_off_is_left_out(void)
+{
+	int map[CHEATS_VARIANTS_MAX];
+	open_at(1, LAPS);
+	/* Laps: no Off, every choice in list order */
+	CHECK(cheats_ui_choices(&g_l, LAPS, map, CHEATS_VARIANTS_MAX) == 3 && map[0] == 0 && map[1] == 1 && map[2] == 2);
+	CHECK(cheats_ui_choices(&g_l, LAPS, NULL, CHEATS_VARIANTS_MAX) == 3 && cheats_ui_plain_var(&g_l, LAPS) == -1);
+	/* no variants, or no such cheat: none */
+	CHECK(cheats_ui_choices(&g_l, LIVES, map, CHEATS_VARIANTS_MAX) == 0 && cheats_ui_plain_var(&g_l, LIVES) == -1);
+	CHECK(cheats_ui_choices(&g_l, NCHEATS, map, CHEATS_VARIANTS_MAX) == 0 && cheats_ui_choices(&g_l, -1, NULL, 5) == 0);
+	/* Bonus Mode's shape */
+	static const char *const bonus[] = { "Off", "On" };
+	give_choices(LAPS, 2, bonus);
+	CHECK(cheats_ui_choices(&g_l, LAPS, map, CHEATS_VARIANTS_MAX) == 1 && map[0] == 1);
+	CHECK(cheats_ui_plain_var(&g_l, LAPS) == 1);
+	/* any case, spaces at either end */
+	static const char *const spaced[] = { "off ", " OFF", "Slow", "  on " };
+	give_choices(LAPS, 4, spaced);
+	CHECK(cheats_ui_choices(&g_l, LAPS, map, CHEATS_VARIANTS_MAX) == 2 && map[0] == 2 && map[1] == 3);
+	CHECK(cheats_ui_plain_var(&g_l, LAPS) == -1); /* two choices: a picker */
+	static const char *const on_spaced[] = { "OFF", " oN " };
+	give_choices(LAPS, 2, on_spaced);
+	CHECK(cheats_ui_plain_var(&g_l, LAPS) == 1);
+	/* "Offset" is not Off */
+	static const char *const offset[] = { "Offset", "On" };
+	give_choices(LAPS, 2, offset);
+	CHECK(cheats_ui_choices(&g_l, LAPS, map, CHEATS_VARIANTS_MAX) == 2 && cheats_ui_plain_var(&g_l, LAPS) == -1);
+	/* one choice named something else than On: a picker of one */
+	static const char *const fast[] = { "Off", "Fast" };
+	give_choices(LAPS, 2, fast);
+	CHECK(cheats_ui_choices(&g_l, LAPS, map, CHEATS_VARIANTS_MAX) == 1 && map[0] == 1 && cheats_ui_plain_var(&g_l, LAPS) == -1);
+	/* a cheat whose only choice is Off keeps it */
+	static const char *const only_off[] = { "Off" };
+	give_choices(LAPS, 1, only_off);
+	CHECK(cheats_ui_choices(&g_l, LAPS, map, CHEATS_VARIANTS_MAX) == 1 && map[0] == 0 && cheats_ui_plain_var(&g_l, LAPS) == -1);
+	/* max caps the count */
+	give_choices(LAPS, 4, spaced);
+	CHECK(cheats_ui_choices(&g_l, LAPS, map, 1) == 1 && map[0] == 2);
+}
+
+/* A plain-"On" cheat switches On/Off with A, with CUA_VARIANT on its On choice; it reads On. */
+static void a_plain_on_cheat_switches_with_a(void)
+{
+	char value[CHEATS_VALUE_MAX];
+	static const char *const bonus[] = { "Off", "On" };
+	open_at(1, LAPS);
+	give_choices(LAPS, 2, bonus);
+	cheats_ui_row(&g_u, LAPS, NULL, 0, NULL, 0, value, sizeof value);
+	CHECK(!strcmp(value, "Off") && !strcmp(ok_label(), "Turn on"));
+	CHECK(ev(PEV_OK) == CUA_VARIANT && g_u.screen == CUS_LIST && g_u.act.cheat == LAPS && g_u.act.on == 1 && g_u.act.var == 1);
+	apply(CUF_OK);
+	cheats_ui_row(&g_u, LAPS, NULL, 0, NULL, 0, value, sizeof value);
+	CHECK(!strcmp(value, "On") && !strcmp(ok_label(), "Turn off"));
+	CHECK(ev(PEV_OK) == CUA_VARIANT && g_u.screen == CUS_LIST && g_u.act.on == 0 && g_u.act.var == 1);
+	apply(CUF_OK);
+	cheats_ui_row(&g_u, LAPS, NULL, 0, NULL, 0, value, sizeof value);
+	CHECK(!strcmp(value, "Off"));
+	/* a tap on it is A too */
+	CHECK(tap(LAPS) == CUA_VARIANT && g_u.act.on == 1 && g_u.screen == CUS_LIST);
+	apply(CUF_OK);
+	/* its "On" choice named " on " reads On all the same */
+	static const char *const lower[] = { "OFF ", " on " };
+	give_choices(LAPS, 2, lower);
+	cheats_ui_row(&g_u, LAPS, NULL, 0, NULL, 0, value, sizeof value);
+	CHECK(!strcmp(value, "On"));
+}
+
+/* The picker's rows are Off then the choices shown: never Off twice. */
+static void the_picker_never_shows_off_twice(void)
+{
+	char value[CHEATS_VALUE_MAX];
+	static const char *const speeds[] = { "Off", "Slow", "Fast" };
+	open_at(1, LAPS);
+	give_choices(LAPS, 3, speeds);
+	CHECK(ev(PEV_OK) == CUA_NONE && g_u.screen == CUS_VARIANT);
+	const variant_ui *v = &g_u.pick;
+	CHECK(v->count == 3 && !strcmp(variant_name(v, 0), "Off") && !strcmp(variant_name(v, 1), "Slow") &&
+	      !strcmp(variant_name(v, 2), "Fast") && !strcmp(variant_name(v, 3), ""));
+	CHECK(v->row == 1 && variant_ring(v, 0));
+	/* the action's var is the variant's own index */
+	ev(PEV_DOWN);
+	CHECK(ev(PEV_OK) == CUA_VARIANT && g_u.act.on == 1 && g_u.act.var == 2);
+	apply(CUF_OK);
+	ev(PEV_OK);
+	CHECK(v->row == 2 && variant_ring(v, 2) && !variant_ring(v, 1));
+	CHECK(ev(PEV_OK) == CUA_NONE); /* the one in use */
+	/* a saved var on the dropped Off: its name in the list, no ring, the first choice selected */
+	g_s[LAPS].var = 0;
+	cheats_ui_row(&g_u, LAPS, NULL, 0, NULL, 0, value, sizeof value);
+	CHECK(!strcmp(value, "Off"));
+	ev(PEV_OK);
+	for (int i = 0; i < v->count; i++)
+		CHECK(!variant_ring(v, i));
+	CHECK(v->row == 1);
+	CHECK(ev(PEV_OK) == CUA_VARIANT && g_u.act.on == 1 && g_u.act.var == 1);
+	apply(CUF_OK);
+	/* Off from the picker keeps the saved var */
+	ev(PEV_OK);
+	ev(PEV_UP);
+	CHECK(ev(PEV_OK) == CUA_VARIANT && g_u.act.on == 0 && g_u.act.var == 1);
+	/* 140 choices with none named Off: 140 kept */
+	int map[CHEATS_VARIANTS_MAX];
+	g_c[LAPS].var0 = 0;
+	g_c[LAPS].nvars = CHEATS_VARIANTS_MAX;
+	for (int i = 0; i < CHEATS_VARIANTS_MAX; i++)
+		snprintf(g_v[i].name, sizeof(g_v[i].name), "Level %d", i + 1);
+	CHECK(cheats_ui_choices(&g_l, LAPS, map, CHEATS_VARIANTS_MAX) == CHEATS_VARIANTS_MAX && map[CHEATS_VARIANTS_MAX - 1] == CHEATS_VARIANTS_MAX - 1);
+	/* 141 with an Off first: the 140 others, all in the picker */
+	g_c[LAPS].nvars = CHEATS_VARIANTS_MAX + 1;
+	snprintf(g_v[0].name, sizeof(g_v[0].name), "Off");
+	snprintf(g_v[CHEATS_VARIANTS_MAX].name, sizeof(g_v[0].name), "Level 141");
+	CHECK(cheats_ui_choices(&g_l, LAPS, map, CHEATS_VARIANTS_MAX) == CHEATS_VARIANTS_MAX && map[0] == 1);
+	g_s[LAPS].on = 0;
+	ev(PEV_OK);
+	CHECK(g_u.screen == CUS_VARIANT && v->count == CHEATS_VARIANTS_MAX + 1 && !strcmp(variant_name(v, CHEATS_VARIANTS_MAX), "Level 141"));
+}
+
 /* R4: rows at least 62 px tall; a tap selects, a tap on the selected row is A. */
 static void a_tap_selects_and_a_second_tap_acts(void)
 {
@@ -1680,6 +1809,9 @@ int main(void)
 	RUN(the_picker_lists_off_then_the_variants);
 	RUN(off_for_an_off_cheat_changes_nothing);
 	RUN(the_picker_holds_140_variants);
+	RUN(a_choice_named_off_is_left_out);
+	RUN(a_plain_on_cheat_switches_with_a);
+	RUN(the_picker_never_shows_off_twice);
 	RUN(a_tap_selects_and_a_second_tap_acts);
 	RUN(never_two_lines);
 	RUN(a_touch_does_not_cross_screens);

@@ -39,11 +39,14 @@
  * stays ..." or "Added to your codes"; the cheat's note; on the last row the
  * path of the player's file. The red line and the lines an action made
  * belong to the row they were made on: they go when the selection moves, and
- * at the next A. A saved variant past the picker's rows (a stale config/
- * entry) reads by its name in the list and has no ring in the picker.
+ * at the next A. A saved variant not among the picker's rows (a stale config/
+ * entry, or a choice named Off, left out) reads by its name in the list and
+ * has no ring in the picker. A plain-"On" cheat (cheats_ui_plain_var) reads On
+ * or Off and switches with A, no picker.
  *
  * The variant picker (cheats_ui.screen CUS_VARIANT) is its own list here, not
- * setup.h's choice_ui: up to CHEATS_VARIANTS_MAX variants and Off, more than
+ * setup.h's choice_ui: Off, then up to CHEATS_VARIANTS_MAX choices
+ * (cheats_ui_choices: never a second Off), more than
  * choice_ui's CHOICES_MAX. It does not wrap (as choice_ui). The delete
  * confirm (CUS_ASK) is pause.h's two-button question: exit_ask_event's keys,
  * pause_button_rect's places, HOME and exit_ask_legend's legend; a tap
@@ -103,9 +106,10 @@ typedef struct { int cheat, on, var; } cheats_ui_act;
 typedef struct {
 	const cheat_list *list;
 	int cheat;               /* the cheat it picks for */
-	int count;               /* rows: Off, then the variants (at most CHEATS_VARIANTS_MAX) */
+	int count;               /* rows: Off, then map's choices (at most CHEATS_VARIANTS_MAX) */
+	int map[CHEATS_VARIANTS_MAX]; /* row r > 0 is variant map[r - 1] (cheats_ui_choices) */
 	int row, top, touched;
-	int ring;                /* the row with the filled ring: 0 Off, 1 + the variant in use */
+	int ring;                /* the row with the filled ring: 0 Off, the variant in use's row, -1 none */
 } variant_ui;
 
 typedef struct {
@@ -171,6 +175,19 @@ void cheats_ui_ask(const cheats_ui *c, char *out, unsigned size);
 void cheats_ui_row_rect(int shown, int r[4]);  /* the shown-th row on screen, the picker's too */
 int  cheats_ui_hit(const cheats_ui *c, int x, int y); /* the list's row, the picker's row, the confirm's button; -1 */
 int  cheats_ui_legend(const cheats_ui *c, int type, pause_key *keys, int max);
+
+/* ---- a cheat's choices ----
+ * The choices the page shows for cheat (l->c[cheat]): map gets their indices
+ * into its variants (0-based from var0), in list order, at most max; returns
+ * their count. A variant named "Off" (spaces at either end ignored, any case)
+ * is left out, since the picker has its own Off, unless that would leave none.
+ * map NULL: the count only. 0 for a cheat without variants or not in l. */
+int  cheats_ui_choices(const cheat_list *l, int cheat, int *map, int max);
+/* A cheat whose choices shown are exactly one, named "On" (as above): that
+ * variant's index; else -1. Such a cheat is a plain cheat on the page: it
+ * reads On/Off, A switches it with CUA_VARIANT (on = !on, var = this index),
+ * and it has no picker. */
+int  cheats_ui_plain_var(const cheat_list *l, int cheat);
 
 /* ---- the variant picker (c->pick while c->screen is CUS_VARIANT) ---- */
 const char *variant_title(const variant_ui *v);          /* the cheat's name as its row reads it */
