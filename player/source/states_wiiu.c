@@ -711,6 +711,7 @@ void savestates_load(void)
 		report_line("RESUME: state restored in %.0f ms", OSTicksToMicroseconds(OSGetSystemTime() - t0) / 1e3);
 		g_as_loaded = g_launch == LAUNCH_RESUME && !g_soon;
 		g_loaded_vi = player_vis();
+		cheats_wiiu_started(0); /* its RAM is in now: the widescreen cheat's restore (when off) runs after it, never before */
 	}
 }
 

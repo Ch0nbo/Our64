@@ -856,6 +856,8 @@ static int gameopt_save(void)
 	return r;
 }
 
+int setup_save_game_options(void) { return gameopt_save(); }
+
 void setup_save_renamed(int changed)
 {
 	if (changed & SETUP_RENAMED_SETTINGS)
@@ -1072,9 +1074,13 @@ static int run_pick_image(char *out, unsigned size)
  * restart it. 0 for Back, -2 for HOME, 1 to restart the game. */
 static int gamepic_hit_now(int x, int y) { return gamepic_hit(&g_view.gamepic, x, y); }
 
+/* A Shape set to the widescreen cheat is the game's own only with the cheat in
+ * its list (cheats_wiiu_wide: the list held is this game's, read as This
+ * Game's Settings opens): the page shows Default for it otherwise. */
 static int picture_set_any(const char *file)
 {
-	return gameopt_lines(file) != GAMEOPT_DEFAULT || gameopt_picture(file, GAMEOPT_MODE) >= 0 || gameopt_picture(file, GAMEOPT_SHAPE) >= 0 ||
+	return gameopt_lines(file) != GAMEOPT_DEFAULT || gameopt_picture(file, GAMEOPT_MODE) >= 0 ||
+	       gameopt_shape_drawn(file, cheats_wiiu_wide() >= 0) >= 0 ||
 	       gameopt_picture(file, GAMEOPT_SPEED) >= 0 || gameopt_picture(file, GAMEOPT_FILTER) >= 0;
 }
 
@@ -1087,7 +1093,8 @@ static int run_gamepic(const char *file, int paused)
 	memset(&f, 0, sizeof(f));
 	input_menu_state(&f.m);
 	gamepic_open(g, gameopt_picture(file, GAMEOPT_MODE), gameopt_picture(file, GAMEOPT_SHAPE),
-	             gameopt_picture(file, GAMEOPT_SPEED), gameopt_picture(file, GAMEOPT_FILTER), gameopt_lines(file), f.m.type[0] >= 0, 0);
+	             gameopt_picture(file, GAMEOPT_SPEED), gameopt_picture(file, GAMEOPT_FILTER), gameopt_lines(file), f.m.type[0] >= 0,
+	             cheats_wiiu_wide() >= 0);
 	const int shape_at_open = g->set[PIC_SHAPE];
 	g_view.screen = SETUP_GAMEPIC;
 	g_view.line[0] = 0;
@@ -1136,6 +1143,24 @@ static int run_gamepic(const char *file, int paused)
 					break;
 				}
 				const int row = g->row, value = g->pick[row] - 1, keep = g->set[row];
+				if (row == PIC_SHAPE && g->wide_cheat) {
+					/* the widescreen cheat follows Shape (and Cheats follows it): its
+					 * column turns it on, another Shape off, with the restore */
+					const int r = cheats_wiiu_shape(value);
+					if (r < 0) {
+						g->pick[row] = keep + 1;
+						write_failed();
+						break;
+					}
+					gamepic_applied(g);
+					report_line("OPTIONS: %s: %s %s", file, row_words[row], gamepic_column_name(row, value + 1));
+					if (r == 1) /* off, with no restore codes */
+						snprintf(g_view.line, sizeof(g_view.line), "Takes effect after Reset game");
+					else
+						snprintf(g_view.line, sizeof(g_view.line), "%s: %s%s", row_words[row], gamepic_column_name(row, value + 1),
+						         paused ? ", on Resume" : "");
+					break;
+				}
 				if (gameopt_set_picture(file, key_of[row], value) || gameopt_save()) {
 					gameopt_set_picture(file, key_of[row], keep);
 					g->pick[row] = keep + 1;
@@ -1157,8 +1182,10 @@ static int run_gamepic(const char *file, int paused)
 			}
 		}
 	}
-	if (paused && g->set[PIC_SHAPE] != shape_at_open)
-		video_set_picture((g->set[PIC_SHAPE] >= 0 ? g->set[PIC_SHAPE] : g_settings.picture) == PICTURE_WIDE);
+	if (paused && g->set[PIC_SHAPE] != shape_at_open) {
+		const int shape = gameopt_shape_drawn(file, g->wide_cheat);
+		video_set_picture((shape >= 0 ? shape : g_settings.picture) == PICTURE_WIDE);
+	}
 	g_view.line[0] = 0;
 	g_view.screen = SETUP_OPTIONS;
 	return result;
@@ -1414,6 +1441,7 @@ int game_options_run(const char *file, const char *title, int glyphs, int paused
 	options_open(o, picture_set_any(file), cover < 0 ? COVER_NONE : cover, !paused, usb, paused);
 	o->fixes = fixes_title(file);
 	const int cheats_resume = options_cheats_load(o, file, paused);
+	o->picture_set = picture_set_any(file); /* the widescreen cheat's Shape is known now: the game's list is read */
 	input_take_home();
 	frame_input f;
 	memset(&f, 0, sizeof(f));
@@ -1466,6 +1494,7 @@ int game_options_run(const char *file, const char *title, int glyphs, int paused
 			case OACT_CHEATS: {
 				const int r = cheats_run_page(file, title, g_view.glyphs, paused, cheats_resume);
 				options_cheats_counts(o);
+				o->picture_set = picture_set_any(file); /* the widescreen cheat is a Shape too */
 				if (r == CHEATS_RUN_HOME) /* Exit answered over the page (or closing) */
 					result = paused ? 6 : 1;
 				else if (r == CHEATS_RUN_RESUME)
@@ -1475,6 +1504,7 @@ int game_options_run(const char *file, const char *title, int glyphs, int paused
 			}
 			case OACT_PICTURE: {
 				const int r = run_gamepic(file, paused);
+				options_cheats_counts(o); /* Shape's widescreen cheat is a cheat too */
 				if (r == -2)
 					result = 1;
 				else if (r == 1)
@@ -1962,7 +1992,7 @@ int settings_run(int from_pause)
 		}
 	}
 done:
-	if (g_settings.picture != picture_at_open && !(from_pause && gameopt_picture(player_rom_file(), GAMEOPT_SHAPE) >= 0))
+	if (g_settings.picture != picture_at_open && !(from_pause && gameopt_shape_drawn(player_rom_file(), cheats_wiiu_wide() >= 0) >= 0))
 		video_set_picture(g_settings.picture == PICTURE_WIDE); /* not over a game's own Shape (This Game's Settings > Picture) */
 	if (g_settings.shader != shader_at_open && !(from_pause && gameopt_picture(player_rom_file(), GAMEOPT_FILTER) >= 0))
 		video_set_shader(g_settings.shader); /* nor over its own Filter */

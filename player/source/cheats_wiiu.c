@@ -10,9 +10,11 @@
 #include "cheats_ui.h"
 #include "cheatsearch.h"
 #include "cheatstate.h"
+#include "gameopt.h"
 #include "input.h"
 #include "pause_wiiu.h"
 #include "player.h"
+#include "prompt.h"
 #include "report.h"
 #include "saves.h"
 #include "ui.h"
@@ -47,6 +49,8 @@ static int g_vis;                                  /* VIs since a fresh start, u
 static int g_state_read;                           /* config/cheats.txt read, or found missing */
 static int g_state_bad;                            /* it is there but could not be read: no save until a read works */
 static csearch g_search;                           /* Find a code's search, for the game's session (the pages, below) */
+static int g_game;                                 /* the list is the running game's (cheats_wiiu_game_start to _game_end) */
+static int g_restore;                              /* the widescreen cheat's restore codes run at the next VI */
 
 /* ---- files ---- */
 
@@ -244,6 +248,25 @@ static void flags(void)
 		}
 }
 
+/* The widescreen cheat (cheats_wide) is on exactly when the game's Shape is
+ * GAMEOPT_SHAPE_CHEAT: its config/cheats.txt entry (the first build wrote
+ * one) is never read, and never written. */
+static void wide_from_shape(void)
+{
+	const int w = cheats_wide(&g_list);
+	if (w >= 0) {
+		g_state[w].on = gameopt_picture(g_file, GAMEOPT_SHAPE) == GAMEOPT_SHAPE_CHEAT;
+		g_state[w].var = 0;
+	}
+}
+
+/* It is off and has restore codes: a restore puts the game's own back. */
+static int wide_restores(void)
+{
+	const int w = cheats_wide(&g_list);
+	return w >= 0 && !g_state[w].on && g_list.c[w].nrcodes > 0;
+}
+
 static int state_fit(void)
 {
 	if (g_list.n <= g_state_cap)
@@ -300,8 +323,10 @@ static int load(cheat_list *old)
 		cheats_free(&g_list);
 		r = -1;
 	}
-	if (g_list.n)
+	if (g_list.n) {
 		cheatstate_get(g_file, &g_list, g_state);
+		wide_from_shape();
+	}
 	flags();
 	return r;
 }
@@ -313,6 +338,7 @@ int cheats_wiiu_load(const char *file, uint32_t crc1, uint32_t crc2, unsigned ch
 	g_crc2 = crc2;
 	g_country = country;
 	paths_for(g_file);
+	g_game = g_restore = 0; /* another list: no game of it runs until cheats_wiiu_game_start says so */
 	load(NULL);
 	return g_list.n;
 }
@@ -321,6 +347,7 @@ void cheats_wiiu_game_start(int run)
 {
 	cheats_wiiu_load(player_rom_file(), ROM_HEADER.CRC1, ROM_HEADER.CRC2, ROM_HEADER.Country_code);
 	cheats_wiiu_game_end(); /* no search left from a game before */
+	g_game = 1;
 	g_gs_last = 0;
 	g_run = run;
 	g_vis = CHEATS_WIIU_DELAY;
@@ -331,6 +358,13 @@ void cheats_wiiu_game_start(int run)
 void cheats_wiiu_started(int fresh)
 {
 	g_vis = fresh ? 0 : CHEATS_WIIU_DELAY;
+	/* A resume or a load may bring back RAM the widescreen cheat changed (a
+	 * state saved with it on): off, its restore runs once at the next VI.
+	 * Its writes are guarded by the cheat's own values, so where the game's
+	 * are already in RAM nothing is written. A fresh start keeps one asked
+	 * for before it (Off, then Reset game before any VI): as harmless. */
+	if (!fresh && wide_restores())
+		g_restore = 1;
 }
 
 void cheats_wiiu_load_or_reset(void)
@@ -351,6 +385,8 @@ void cheats_wiiu_counts(int *listed, int *on)
 }
 
 const char *cheats_wiiu_codes_dir_shown(void) { return g_dir_shown; }
+
+int cheats_wiiu_wide(void) { return cheats_wide(&g_list); }
 
 /* ---- running ---- */
 
@@ -377,6 +413,16 @@ void cheats_wiiu_vi(void)
 		ui_notice(UI_KEY_CHEATS, NOTICE_INFO, 3, "GameShark button: no button codes are on", "");
 	}
 	g_gs_last = gs;
+	/* The byte a restore changes may hold compiled code too. */
+	const cheat_mem m = { rdramb, ram_size(), interpcore ? NULL : changed, NULL };
+	if (g_restore) {
+		g_restore = 0;
+		const int w = cheats_wide(&g_list);
+		if (w >= 0 && !g_state[w].on && g_list.c[w].nrcodes > 0) {
+			cheats_restore(&g_list, w, &m);
+			report_line("CHEATS: restore run (%d codes)", g_list.c[w].nrcodes);
+		}
+	}
 	/* mupen64plus's gs_apply_cheats: the first VI boot codes, VIs 2-60 none */
 	const int when = g_vis == 0 ? CHEATS_BOOT : g_vis < CHEATS_WIIU_DELAY ? -1 : CHEATS_VI;
 	if (g_vis < CHEATS_WIIU_DELAY)
@@ -384,7 +430,6 @@ void cheats_wiiu_vi(void)
 	if (!g_any_on || when < 0)
 		return;
 	/* The boot code may have been compiled by the first VI: thrown away too. */
-	const cheat_mem m = { rdramb, ram_size(), interpcore ? NULL : changed, NULL };
 	cheats_run(&g_list, g_state, &m, when, when == CHEATS_VI ? gs : 0);
 }
 
@@ -392,11 +437,45 @@ void cheats_wiiu_vi(void)
 
 static int entry_var(const cheat *c, int on, int var) { return on && c->nvars ? var : -1; }
 
+int cheats_wiiu_shape(int to)
+{
+	const int w = cheats_wide(&g_list);
+	if (w < 0)
+		return -2;
+	const int shape = gameopt_picture(g_file, GAMEOPT_SHAPE), kept = gameopt_shape_kept(g_file);
+	int next_kept = kept;
+	const int next = gameopt_shape_next(shape, &next_kept, to);
+	if (gameopt_set_picture(g_file, GAMEOPT_SHAPE, next) || gameopt_set_shape_kept(g_file, next_kept) ||
+	    setup_save_game_options()) {
+		gameopt_set_picture(g_file, GAMEOPT_SHAPE, shape);
+		gameopt_set_shape_kept(g_file, kept);
+		report_line("CHEATS: config/game-options.txt NOT written: Shape and widescreen unchanged");
+		return -1;
+	}
+	const int was = g_state[w].on, on = next == GAMEOPT_SHAPE_CHEAT;
+	g_state[w].on = on;
+	g_state[w].var = 0;
+	flags();
+	if (on != was)
+		report_line("CHEATS: widescreen %s (shape %d)", on ? "on" : "off", next);
+	if (on)
+		g_restore = 0;
+	else if (was && g_game && g_list.c[w].nrcodes > 0)
+		g_restore = 1; /* the game's own code and values back at the next VI */
+	if (g_game) {
+		const int own = gameopt_shape_drawn(g_file, 1);
+		video_set_picture((own >= 0 ? own : setup_settings()->picture) == PICTURE_WIDE);
+	}
+	return was && !on && g_game && !g_list.c[w].nrcodes ? 1 : 0;
+}
+
 int cheats_wiiu_set(int i, int on, int var)
 {
 	if (i < 0 || i >= g_list.n)
 		return -2;
 	const cheat *c = &g_list.c[i];
+	if (i == cheats_wide(&g_list)) /* its on/off is the game's Shape, never config/cheats.txt's */
+		return cheats_wiiu_shape(on ? GAMEOPT_SHAPE_CHEAT : GAMEOPT_SHAPE_KEPT) < 0 ? -1 : 0;
 	const int was_on = g_state[i].on, was_var = g_state[i].var;
 	on = on != 0;
 	const int refused = cheatstate_set(g_file, c->name, on, entry_var(c, on, var));
@@ -493,8 +572,10 @@ int cheats_wiiu_delete(int i)
 	const int moved = cheatstate_deleted(g_file, &before, was, i, &g_list);
 	cheats_free(&before);
 	free(was);
-	if (g_list.n)
+	if (g_list.n) {
 		cheatstate_get(g_file, &g_list, g_state);
+		wide_from_shape();
+	}
 	flags();
 	report_line("CHEATS: %d listed, %d on (\"%s\" deleted)", g_list.n, count_on(), deleted_name);
 	/* With a config/cheats.txt that could not be read (g_state_bad) the moves
@@ -555,6 +636,7 @@ static int g_row = -1;
 
 void cheats_wiiu_game_end(void)
 {
+	g_game = g_restore = 0;
 	if (g_search.last)
 		report_line("CHEATS: the search ends with the game");
 	csearch_free(&g_search);

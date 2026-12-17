@@ -450,7 +450,10 @@ void cheats_ui_done(cheats_ui *c, int fail)
 		if (ch->boot && (c->paused || c->resumes) && (!c->was_on || c->was_var != c->act.var))
 			c->said = CUL_RESET;
 	} else if (c->was_on && c->paused) {
-		c->said = CUL_STAYS; /* its writes stop, what they did stays */
+		/* its writes stop, what they did stays; the widescreen cheat's restore
+		 * codes put the game's own back at the next VI, and without them only
+		 * Reset game does (cheats_wiiu.h) */
+		c->said = !ch->wide ? CUL_STAYS : ch->nrcodes ? CUL_NONE : CUL_RESET;
 	}
 }
 

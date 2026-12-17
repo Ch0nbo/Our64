@@ -64,6 +64,7 @@ void read_frame_with(frame_input *f, int (*events)(int type, uint32_t pressed, i
 void setup_start(const char *root, const our_settings *s); /* settings.cfg as read at launch */
 const our_settings *setup_settings(void);
 int  setup_save_settings(void);    /* 0 when written */
+int  setup_save_game_options(void); /* config/game-options.txt (gameopt.h) as held; 0 when written */
 /* The ROM file from became to (Rename, or a zip of its name that replaced it):
  * Recent, the last game, its own settings and its cheats (on/off and the
  * player's codes file, renamed at once) follow. Which files changed

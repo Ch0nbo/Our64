@@ -537,6 +537,36 @@ static void turned_off_mid_game_says_what_stays(void)
 	CHECK(line(out, NULL) == CUL_STAYS && g_u.row == LAPS);
 }
 
+/* The widescreen cheat (wide) turned off mid-game: with restore codes its
+ * values go back at the next VI (no line); without, "Takes effect after
+ * Reset game". From Our ROMs nothing runs: no line. */
+static void the_widescreen_cheat_off_mid_game(void)
+{
+	char out[CHEATS_LINE_MAX];
+	open_at(1, LIVES);
+	g_c[LIVES].wide = 1;
+	g_c[LIVES].nrcodes = 2;
+	g_s[LIVES].on = 1;
+	ev(PEV_OK);
+	apply(CUF_OK);
+	CHECK(!g_s[LIVES].on && line(out, NULL) == CUL_NONE);
+	ev(PEV_OK); /* on mid-game: its codes run at the next VI */
+	apply(CUF_OK);
+	CHECK(g_s[LIVES].on && line(out, NULL) == CUL_NONE);
+	open_at(1, LIVES);
+	g_c[LIVES].wide = 1;
+	g_s[LIVES].on = 1;
+	ev(PEV_OK);
+	apply(CUF_OK);
+	CHECK(line(out, NULL) == CUL_RESET && !strcmp(out, "Takes effect after Reset game"));
+	open_at(0, LIVES);
+	g_c[LIVES].wide = 1;
+	g_s[LIVES].on = 1;
+	ev(PEV_OK);
+	apply(CUF_OK);
+	CHECK(line(out, NULL) == CUL_NONE);
+}
+
 static void added_to_your_codes(void)
 {
 	char out[CHEATS_LINE_MAX];
@@ -2320,6 +2350,7 @@ int main(void)
 	RUN(a_button_code_asks_for_a_gameshark_button);
 	RUN(a_game_start_code_takes_effect_after_reset);
 	RUN(turned_off_mid_game_says_what_stays);
+	RUN(the_widescreen_cheat_off_mid_game);
 	RUN(added_to_your_codes);
 	RUN(the_last_row_says_where_your_codes_go);
 	RUN(an_empty_list_says_where_your_codes_go);

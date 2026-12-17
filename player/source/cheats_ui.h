@@ -44,7 +44,10 @@
  * stays ..." or "Added to your codes"; on the last row the path of the
  * player's file. The note is the panel's own, never the line. The red line
  * and the lines an action made belong to the row they were made on: they go
- * when the selection moves, and at the next A. A saved variant not among the panel's choices (a stale config/
+ * when the selection moves, and at the next A. The widescreen cheat (wide)
+ * turned off mid-game: none when it has restore codes (the game's own come
+ * back at the next VI), "Takes effect after Reset game" when it has none,
+ * never "What it changed stays". A saved variant not among the panel's choices (a stale config/
  * entry, or a choice named Off, left out) reads by its name in the list and
  * has no ring in the panel. A plain-"On" cheat (cheats_ui_plain_var) reads On
  * only when on with its On variant, else Off, and switches with A: it has no

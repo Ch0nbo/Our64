@@ -109,5 +109,28 @@ int main(void){
 	gameopt_parse("Wide.z64\tshape=2\tshapekept=-1\n");
 	assert(gameopt_renamed("Wide.z64","Wide.zip")==1 && gameopt_shape_kept("Wide.zip")==-1 && gameopt_picture("Wide.zip",GAMEOPT_SHAPE)==2);
 	assert(gameopt_shape_kept("Wide.z64")==-2);
+	/* the widescreen cheat turned on or off (2026-12-17): the new Shape and the Shape kept */
+	{ int k;
+	k=-2; assert(gameopt_shape_next(-1,&k,GAMEOPT_SHAPE_CHEAT)==2 && k==-1); /* on: Default kept */
+	k=-2; assert(gameopt_shape_next(0,&k,GAMEOPT_SHAPE_CHEAT)==2 && k==0);
+	k=1; assert(gameopt_shape_next(1,&k,GAMEOPT_SHAPE_CHEAT)==2 && k==1); /* a stale kept: the Shape now wins */
+	k=-2; assert(gameopt_shape_next(1,&k,GAMEOPT_SHAPE_CHEAT)==2 && k==1);
+	k=0; assert(gameopt_shape_next(2,&k,GAMEOPT_SHAPE_CHEAT)==2 && k==0); /* on already: kept stays */
+	k=-2; assert(gameopt_shape_next(2,&k,GAMEOPT_SHAPE_CHEAT)==2 && k==-2);
+	k=-2; assert(gameopt_shape_next(7,&k,GAMEOPT_SHAPE_CHEAT)==2 && k==-1); /* not a Shape: Default kept */
+	k=0; assert(gameopt_shape_next(2,&k,GAMEOPT_SHAPE_KEPT)==0 && k==-2); /* Off in Cheats: the kept one back */
+	k=1; assert(gameopt_shape_next(2,&k,GAMEOPT_SHAPE_KEPT)==1 && k==-2);
+	k=-1; assert(gameopt_shape_next(2,&k,GAMEOPT_SHAPE_KEPT)==-1 && k==-2);
+	k=-2; assert(gameopt_shape_next(2,&k,GAMEOPT_SHAPE_KEPT)==-1 && k==-2); /* none kept: Default */
+	k=0; assert(gameopt_shape_next(1,&k,GAMEOPT_SHAPE_KEPT)==1 && k==-2); /* not on: the Shape stays */
+	k=0; assert(gameopt_shape_next(2,&k,-1)==-1 && k==-2); /* another Shape picked (Picture): it, kept cleared */
+	k=-1; assert(gameopt_shape_next(2,&k,1)==1 && k==-2);
+	k=1; assert(gameopt_shape_next(-1,&k,0)==0 && k==-2);
+	k=-2; assert(gameopt_shape_next(0,&k,1)==1 && k==-2); }
+	/* the game's Shape as drawn: shape=2 is 16:9 with its widescreen cheat, Default without one */
+	gameopt_parse("Wide.z64\tshape=2\nFlat.z64\tshape=0\nStr.z64\tshape=1\n");
+	assert(gameopt_shape_drawn("Wide.z64",1)==1 && gameopt_shape_drawn("Wide.z64",0)==-1);
+	assert(gameopt_shape_drawn("Flat.z64",1)==0 && gameopt_shape_drawn("Flat.z64",0)==0 && gameopt_shape_drawn("Str.z64",0)==1);
+	assert(gameopt_shape_drawn("nope",1)==-1 && gameopt_shape_drawn(NULL,1)==-1);
 	(void)n;
 	puts("gameopt ok"); return 0; }

@@ -108,7 +108,7 @@ void gameopt_parse(const char *text)
 
 int gameopt_read(const char *path)
 {
-	static char text[GAMEOPT_MAX * 170];
+	static char text[GAMEOPT_MAX * 192]; /* every line at its longest: 191 bytes with its newline (shapekept=-1); 96 KB */
 	FILE *f = fopen(path, "rb");
 	size_t n = 0;
 	if (f) {
@@ -216,6 +216,26 @@ int gameopt_set_shape_kept(const char *file, int value)
 	}
 	g_opt[i].kept = value;
 	return 0;
+}
+
+int gameopt_shape_next(int shape, int *kept, int to)
+{
+	if (to == GAMEOPT_SHAPE_CHEAT) {
+		if (shape != GAMEOPT_SHAPE_CHEAT)
+			*kept = kept_ok(shape) ? shape : -1;
+		return GAMEOPT_SHAPE_CHEAT;
+	}
+	const int back = kept_ok(*kept) ? *kept : -1;
+	*kept = KEPT_NONE;
+	if (to == GAMEOPT_SHAPE_KEPT)
+		return shape == GAMEOPT_SHAPE_CHEAT ? back : shape;
+	return kept_ok(to) ? to : -1;
+}
+
+int gameopt_shape_drawn(const char *file, int wide_cheat)
+{
+	const int shape = gameopt_picture(file, GAMEOPT_SHAPE);
+	return shape == GAMEOPT_SHAPE_CHEAT ? (wide_cheat ? 1 : -1) : shape;
 }
 
 const char *gameopt_fixes(const char *file)

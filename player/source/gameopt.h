@@ -47,6 +47,19 @@ int  gameopt_picture(const char *file, int key);      /* the game's own value, -
 int  gameopt_set_picture(const char *file, int key, int value); /* value -1 clears it; 0, or -1 when no room is left */
 int  gameopt_shape_kept(const char *file);            /* the Shape kept: -1 Default, 0, 1; -2 none kept */
 int  gameopt_set_shape_kept(const char *file, int value); /* -2 (or anything outside -1..1) clears it; 0, or -1 when no room is left */
+/* A Shape change on a game with a widescreen cheat, which is on exactly when
+ * the Shape is GAMEOPT_SHAPE_CHEAT: the new Shape, and *kept updated. to
+ * GAMEOPT_SHAPE_CHEAT (on) keeps shape in *kept (Default when it is not 0 or
+ * 1; on already, both stay); GAMEOPT_SHAPE_KEPT (Off in Cheats) puts *kept
+ * back (Default when none is kept; a shape that is not the cheat's stays);
+ * any other to (-1 Default, 0, 1: picked on the Picture page) is the Shape.
+ * Both of those clear *kept. Plain: the caller stores what it returns. */
+enum { GAMEOPT_SHAPE_KEPT = -3 };
+int  gameopt_shape_next(int shape, int *kept, int to);
+/* The game's own Shape as drawn: PICTURE_43 0, PICTURE_WIDE 1, -1 Settings'
+ * applies. GAMEOPT_SHAPE_CHEAT is 16:9 for a game with its widescreen cheat
+ * (wide_cheat), Default for one without (the page shows it as Default). */
+int  gameopt_shape_drawn(const char *file, int wide_cheat);
 const char *gameopt_fixes(const char *file);          /* the game code picked in Fixes, "none", or NULL: Auto */
 int  gameopt_set_fixes(const char *file, const char *code); /* code NULL clears it; 0, or -1 when no room is left */
 int  gameopt_renamed(const char *from, const char *to); /* the ROM file was renamed (or replaced by a zip of its name): its line follows; 1 when it moved */

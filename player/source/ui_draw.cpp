@@ -1605,7 +1605,7 @@ void value_box(const int vr[4], const char * value, bool in_use, bool picked, bo
 	snprintf(label, sizeof(label), "%s%s", in_use ? "✓ " : "", value);
 	const our_surface & on = in_use ? T.panel : T.bar;
 	const PixelColor ink = dead ? rgb(theme_off(&on)) : rgb(on.ink);
-	if (text_width(label, 14) > vr[2] - 24 && strchr(label, ' ') != nullptr) { // too long for one line: two
+	if (text_width(label, 14) > vr[2] - 24 && strchr(value, ' ') != nullptr) { // too long for one line: two (the value has a space: "✓ " never stands alone)
 		std::string lines[2];
 		int px = 14;
 		const int k = wrap_fit(label, px, 12, vr[2] - 24, lines, 2), step = px + 1;

@@ -18,6 +18,13 @@
  * first); after a resume from the autosave or a state load, no boot codes and
  * every code from the first VI.
  *
+ * The widescreen cheat (cheats_wide, 2026-12-17) is on exactly when the
+ * game's Shape is GAMEOPT_SHAPE_CHEAT (game-options.txt, gameopt.h): turned
+ * on or off from Cheats or from This Game's Settings > Picture >
+ * Shape, the other follows (cheats_wiiu_shape). Turned off in a running game,
+ * its restore codes ("rs") run once at the next VI, putting the game's own
+ * code and values back; after a resume or a state load with it off, too.
+ *
  * The Cheats page reads cheats_wiiu_list and cheats_wiiu_state and
  * changes them only through the functions below; each writes its file at
  * once.
@@ -63,12 +70,28 @@ const cheat_state *cheats_wiiu_state(void);  /* s[i] for list->c[i]; NULL when n
 void cheats_wiiu_counts(int *listed, int *on); /* This Game's Settings' options_cheats */
 
 /* Cheat i on or off; var: its variant (kept in memory when turned off, as
- * the page's CUA_VARIANT asks). config/cheats.txt is written at once.
+ * the page's CUA_VARIANT asks). config/cheats.txt is written at once; the
+ * widescreen cheat's is cheats_wiiu_shape (on: GAMEOPT_SHAPE_CHEAT, off:
+ * GAMEOPT_SHAPE_KEPT), its -1 returned as -1.
  * 0 done; -1 the file could not be written, or it can't hold the cheat's
  * name, which is logged (CUF_CONFIG, OUR-0203: nothing changed); -2 no room
  * for it (CUF_FULL: 512 entries, or a ROM file name that can't be a line's
  * name; nothing changed). Logs "CHEATS: N listed, M on". */
 int  cheats_wiiu_set(int i, int on, int var);
+/* The widescreen cheat's row in the list held (cheats_wide), -1 none: This
+ * Game's Settings > Picture offers Shape's "16:9 widescreen cheat" with one,
+ * and a Shape set to it reads as Default without one (gameopt_shape_drawn). */
+int  cheats_wiiu_wide(void);
+/* The game's Shape to to (gameopt_shape_next: -1 Default, 0, 1,
+ * GAMEOPT_SHAPE_CHEAT, or GAMEOPT_SHAPE_KEPT), the Shape kept with it, and
+ * the widescreen cheat on exactly when it is GAMEOPT_SHAPE_CHEAT;
+ * config/game-options.txt written at once. In a running game the picture
+ * follows at once and an Off arms the restore. Logs "CHEATS: widescreen
+ * on|off (shape N)" when it changes. 0 done; 1 done, but it was turned off in
+ * a running game and has no restore codes: "Takes effect after Reset game";
+ * -1 not written (OUR-0203: nothing changed); -2 the list has no widescreen
+ * cheat. */
+int  cheats_wiiu_shape(int to);
 /* A code of the player's: name and one code line (cheats_code_line) added at
  * the end of their file (the cheats folder made on first write), the list
  * read again; *row (row may be NULL): the list's last row, the new cheat's,
