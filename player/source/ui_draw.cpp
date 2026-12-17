@@ -122,16 +122,17 @@ static size_t char_start(const std::string & s, size_t i)
 }
 
 // How much of a word too wide for one line goes on it: up to its last "/"
-// that fits (a folder path); else up to its last ",", "_" or "-" that fits
-// ("Quietus,Wraithverge,", an underscore file name); else as many whole
-// characters as fit, at least one, so no line is ever wider than max_w by
-// more than one character.
-static size_t word_part(const std::string & word, int px, int max_w)
+// that fits (a folder path); 0 when no "/" fits (the word stays whole).
+// any (the cheats panel's): else up to its last ",", "_" or "-" that fits
+// ("Quietus,Wraithverge,", an underscore file name), else as many whole
+// characters as fit, at least one, so no line is wider than max_w by more
+// than one character.
+static size_t word_part(const std::string & word, int px, int max_w, bool any)
 {
 	size_t slash = 0, mark = 0;
 	for (size_t i = 1; i < word.size(); i++) {
 		const char c = word[i - 1];
-		if (c != '/' && c != ',' && c != '_' && c != '-')
+		if (c != '/' && (!any || (c != ',' && c != '_' && c != '-')))
 			continue;
 		if (text_width(word.substr(0, i).c_str(), px) > max_w)
 			break;
@@ -140,7 +141,7 @@ static size_t word_part(const std::string & word, int px, int max_w)
 		else
 			mark = i;
 	}
-	if (slash)
+	if (slash || !any)
 		return slash;
 	if (mark)
 		return mark;
@@ -161,10 +162,10 @@ static size_t word_part(const std::string & word, int px, int max_w)
 }
 
 // Splits text into lines no wider than max_w, at spaces; a word wider than a
-// line is split (word_part: after a "/", else after ",", "_" or "-", else
-// between characters).
+// line (a long folder path) is split after a "/". any (the cheats panel's):
+// a word wider than a line is always split (word_part).
 // Returns the count.
-int wrap(const char * s, int px, int max_w, std::string * lines, int max_lines)
+int wrap(const char * s, int px, int max_w, std::string * lines, int max_lines, bool any = false)
 {
 	int n = 0;
 	std::string line;
@@ -180,7 +181,7 @@ int wrap(const char * s, int px, int max_w, std::string * lines, int max_lines)
 		}
 		// the line is one word that is too wide: its start fills the line
 		while (n < max_lines && line == word && text_width(line.c_str(), px) > max_w) {
-			const size_t k = word_part(word, px, max_w);
+			const size_t k = word_part(word, px, max_w, any);
 			if (k == 0)
 				break;
 			lines[n++] = word.substr(0, k);
@@ -2788,7 +2789,7 @@ static int wrap_cut(const char * s, int px, int w, std::string * lines, int max)
 	if (max <= 0 || s == nullptr || !*s)
 		return 0;
 	std::vector<std::string> tried(size_t(max) + 1);
-	const int n = wrap(s, px, w, tried.data(), max + 1);
+	const int n = wrap(s, px, w, tried.data(), max + 1, true);
 	for (int i = 0; i < std::min(n, max); i++)
 		lines[i] = tried[i];
 	if (n <= max)
@@ -2904,20 +2905,20 @@ void cheats_panel(const cheats_ui & c)
 					std::string lead(line, size_t(wrap_at));
 					while (!lead.empty() && lead.back() == ' ')
 						lead.pop_back();
-					int n = wrap(lead.c_str(), lpx, w, lines, 12);
+					int n = wrap(lead.c_str(), lpx, w, lines, 12, true);
 					ll.assign(lines, lines + n);
 					// the folder, then the file name from a line of its own
 					const char * path = line + wrap_at;
 					const char * slash = strrchr(path, '/');
 					const std::string dir = slash ? std::string(path, size_t(slash + 1 - path)) : std::string();
 					if (!dir.empty()) {
-						n = wrap(dir.c_str(), lpx, w, lines, 12);
+						n = wrap(dir.c_str(), lpx, w, lines, 12, true);
 						ll.insert(ll.end(), lines, lines + n);
 					}
-					n = wrap(slash ? slash + 1 : path, lpx, w, lines, 12);
+					n = wrap(slash ? slash + 1 : path, lpx, w, lines, 12, true);
 					ll.insert(ll.end(), lines, lines + n);
 				} else {
-					const int n = wrap(line, lpx, w, lines, 12);
+					const int n = wrap(line, lpx, w, lines, 12, true);
 					ll.assign(lines, lines + n);
 				}
 			}
