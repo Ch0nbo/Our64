@@ -17,7 +17,12 @@
 // Our64's two lines (cheats.h): "  ws" marks the game's widescreen cheat (the
 // one This Game's Settings > Picture > Shape offers); "  rs AAAAAAAA VVVV" is
 // a restore code, the game's own value, written once when the cheat is turned
-// off. None has rs lines yet: their Off takes effect after Reset game.
+// off. 23 versions have rs lines: those whose values were found on a PC
+// (2026-12-16: from the ROM, or a mupen64plus run of the title and attract
+// demo; the cheat's own condition where it tests the address it writes, and
+// Mario Kart 64's split-screen value worked out from the cheat's ratio). The
+// other 31 (no ROM on the PC, or a value not found) have none: their Off
+// takes effect after Reset game.
 
 crc 1FBAF161-2C1C54F1-C:41
 gn 1080 Snowboarding (JU) (M2)
@@ -35,6 +40,9 @@ gn Banjo-Kazooie (U) (V1.0)
   81277A0C 4334
   81277A10 4334
   81275D24 3FE6
+  rs 81277A0C 4234
+  rs 81277A10 4234
+  rs 81275D24 3FAD
 
 crc CD7559AC-B26CF5AE-C:45
 gn Banjo-Kazooie (U) (V1.1)
@@ -44,6 +52,9 @@ gn Banjo-Kazooie (U) (V1.1)
   8127683C 4334
   81276840 4334
   81274B74 3FE6
+  rs 8127683C 4234
+  rs 81276840 4234
+  rs 81274B74 3FAD
 
 crc EDF419A8-BF1904CC-C:45
 gn Beetle Adventure Racing! (U) (M3)
@@ -54,6 +65,10 @@ gn Beetle Adventure Racing! (U) (M3)
   81178BF6 3F2B
   D1178C16 3F00
   81178C16 3F2B
+  rs D1178BF6 3F2B
+  rs 81178BF6 3F00
+  rs D1178C16 3F2B
+  rs 81178C16 3F00
 
 crc F568D51E-7E49BA1E-C:45
 gn Bomberman 64 (U)
@@ -138,6 +153,8 @@ gn Bomberman Hero (U)
   ws
   81036E94 3C07
   81036E96 3FE3
+  rs 81036E94 4407
+  rs 81036E96 7000
 
 crc 67FF12CC-76BF0212-C:4A
 gn Bomberman Hero - Mirian Oujo wo Sukue! (J)
@@ -187,6 +204,10 @@ gn Diddy Kong Racing (U) (M2) (V1.0)
   81066156 3FE3
   810661BE 3FE3
   81126174 3FE3
+  rs 81066006 3FAA
+  rs 81066156 3FAA
+  rs 810661BE 3FAA
+  rs 81126174 3FAA
 
 crc E402430D-D2FCFC9D-C:45
 gn Diddy Kong Racing (U) (M2) (V1.1)
@@ -198,6 +219,11 @@ gn Diddy Kong Racing (U) (M2) (V1.1)
   810663FE 3FE3
   8107037A 3740
   81126714 3FE3
+  rs 81066246 3FAA
+  rs 81066396 3FAA
+  rs 810663FE 3FAA
+  rs 8107037A 3780
+  rs 81126714 3FAA
 
 crc 906C3F77-CE495EA1-C:45
 gn Dinosaur Planet (U) (Beta) (Unreleased)
@@ -248,6 +274,20 @@ gn F-ZERO X (U)
   810D48C2 3182
   D11418A0 3F99
   811418A0 3FCC
+  rs 8106D164 0000
+  rs 8106D166 0000
+  rs 810D48B0 496E
+  rs 810D48B2 7465
+  rs 810D48B4 7272
+  rs 810D48B6 7570
+  rs 810D48B8 7400
+  rs 810D48BA 0000
+  rs 810D48BC 544C
+  rs 810D48BE 4220
+  rs 810D48C0 6D6F
+  rs 810D48C2 6469
+  rs D11418A0 3FCC
+  rs 811418A0 3F99
 
 crc 46039FB4-0337822C-C:45
 gn Kirby 64 - The Crystal Shards (U)
@@ -264,6 +304,16 @@ gn Kirby 64 - The Crystal Shards (U)
   81040D1A 6C3A
   81040D1C 4604
   81040D1E 4202
+  rs 8101B0E0 0000
+  rs 8101B0E2 0000
+  rs 81040D10 496E
+  rs 81040D12 7465
+  rs 81040D14 7272
+  rs 81040D16 7570
+  rs 81040D18 7400
+  rs 81040D1A 0000
+  rs 81040D1C 544C
+  rs 81040D1E 4220
 
 crc 664BA3D4-678A80B7-C:45
 gn Mario Golf (U)
@@ -273,6 +323,9 @@ gn Mario Golf (U)
   8102F29A 3FE3
   D12020F6 3FAA
   812020F6 3FE3
+  rs 8102F29A 3FAA
+  rs D12020F6 3FE3
+  rs 812020F6 3FAA
 
 crc 3E5055B6-2E92DA52-C:45
 gn Mario Kart 64 (U)
@@ -287,6 +340,14 @@ gn Mario Kart 64 (U)
   81150148 3F63
   810946BA 3FE3
   810947EE 3FE3
+  rs 81150146 0000
+  rs 81150148 3FAA
+  rs D10DC532 0001
+  rs 81150148 402A
+  rs D10DC532 0002
+  rs 81150148 3F2A
+  rs 810946BA 3FAA
+  rs 810947EE 3FAA
 
 crc 9C663069-80F24A80-C:50
 gn Mario Party (E)
@@ -434,6 +495,49 @@ gn Mario Party (U)
   8105EFE2 9344
   8105EFE4 8E06
   8105EFE6 0028
+  rs 8101D5F2 3FAA
+  rs 8101DA8A 3FAA
+  rs D10F8BF6 3FE3
+  rs 810F8BF6 3FAA
+  rs 8104BCC0 8E05
+  rs 8104BCC2 0004
+  rs 8104BCC4 8E06
+  rs 8104BCC6 0008
+  rs 8105EFA8 27BD
+  rs 8105EFAA FF98
+  rs 8105EFAC AFBF
+  rs 8105EFAE 0060
+  rs 8105EFB0 AFB5
+  rs 8105EFB2 005C
+  rs 8105EFB4 AFB4
+  rs 8105EFB6 0058
+  rs 8105EFB8 AFB3
+  rs 8105EFBA 0054
+  rs 8105EFBC AFB2
+  rs 8105EFBE 0050
+  rs 81024D08 8E05
+  rs 81024D0A 0024
+  rs 81024D0C 8E06
+  rs 81024D0E 0028
+  rs 8105EFC0 AFB1
+  rs 8105EFC2 004C
+  rs 8105EFC4 AFB0
+  rs 8105EFC6 0048
+  rs 8105EFC8 0080
+  rs 8105EFCA 9021
+  rs 8105EFCC 9243
+  rs 8105EFD0 3062
+  rs 8105EFD2 0001
+  rs 8105EFD4 1040
+  rs 8105EFD6 01F6
+  rs 8105EFD8 0000
+  rs 8105EFDA A821
+  rs 8105EFDC 9254
+  rs 8105EFDE 004D
+  rs 8105EFE0 3062
+  rs 8105EFE2 0004
+  rs 8105EFE4 1440
+  rs 8105EFE6 017A
 
 crc 82380387-DFC744D9-C:50
 gn Mario Party 2 (E) (M5)
@@ -495,6 +599,21 @@ gn Mario Party 2 (U)
   81077F5E 4D57
   81077F60 0000
   81077F62 0000
+  rs 8102045A 3FAA
+  rs 81053554 0000
+  rs 81053556 0000
+  rs 81053558 4606
+  rs 8105355A 0002
+  rs 81077F50 27BD
+  rs 81077F52 FF98
+  rs 81077F54 AFBF
+  rs 81077F56 0060
+  rs 81077F58 AFB5
+  rs 81077F5A 005C
+  rs 81077F5C AFB4
+  rs 81077F5E 0058
+  rs 81077F60 AFB3
+  rs 81077F62 0054
 
 crc 3BA7CDDC-464E52A0-C:4A
 gn Mario Story (J)
@@ -510,6 +629,7 @@ gn Mario Tennis (U)
   cd Draws the game wider, in 16:9. Also in This Game's Settings > Picture > Shape.
   ws
   81033CA6 3FE4
+  rs 81033CA6 3FAB
 
 crc C34304AC-2D79C021-C:45
 gn Mortal Kombat Mythologies - Sub-Zero (U)
@@ -579,6 +699,7 @@ gn Mystical Ninja Starring Goemon (U)
   cd Draws the game wider, in 16:9. Also in This Game's Settings > Picture > Shape. Some text boxes are too small.
   ws
   81017F2A 3FE3
+  rs 81017F2A 3FAA
 
 crc 67D20729-F696774C-C:4A
 gn Nintendo All-Star! Dairantou Smash Brothers (J)
@@ -598,6 +719,8 @@ gn Paper Mario (U)
   ws
   8102D574 2407
   8102D576 018A
+  rs 8102D574 8607
+  rs 8102D576 000A
 
 crc CA12B547-71FA4EE4-C:45
 gn Pokemon Snap (U)
@@ -616,6 +739,18 @@ gn Pokemon Snap (U)
   81043E1E 4202
   D10A80A6 A113
   810B0518 4300
+  rs 8101C7A0 0000
+  rs 8101C7A2 0000
+  rs 81043E10 496E
+  rs 81043E12 7465
+  rs 81043E14 7272
+  rs 81043E16 7570
+  rs 81043E18 7400
+  rs 81043E1A 0000
+  rs 81043E1C 544C
+  rs 81043E1E 4220
+  rs D10A80A6 A113
+  rs 810B0518 404C
 
 crc 90F5D9B3-9D0EDCF0-C:45
 gn Pokemon Stadium (U) (V1.0)
@@ -669,6 +804,7 @@ gn Star Fox 64 (U) (V1.1)
   cd Draws the game wider, in 16:9. Also in This Game's Settings > Picture > Shape.
   ws
   810031A2 3FE3
+  rs 810031A2 3FAA
 
 crc DDD93C85-DAE381E8-C:45
 gn Star Soldier - Vanishing Earth (U)
@@ -739,6 +875,51 @@ gn Star Wars Episode I - Racer (U)
   81057EEC 2405
   81057EEE FFCB
   81057EFE 43D5
+  rs 81085FC4 8C85
+  rs 81085FC6 0028
+  rs 81085FFE 3F00
+  rs 81011F40 844F
+  rs 81011F42 0000
+  rs 81011FDC 0000
+  rs 81011FDE 0000
+  rs 81011FE0 4500
+  rs 8103D508 4487
+  rs 8103D50A 7000
+  rs 810A82B0 4E61
+  rs 810A82B2 6D65
+  rs 810A82B4 3A20
+  rs 810A82B6 2573
+  rs 810A82B8 2025
+  rs 810A82BA 7300
+  rs 810A82BC 416E
+  rs 810A82BE 7469
+  rs 810A82C0 2053
+  rs 810A82C2 6B69
+  rs 810A82C4 6400
+  rs 810A82C6 0000
+  rs 810A82C8 5475
+  rs 810A82CA 726E
+  rs 810A82CC 2052
+  rs 810A82CE 6573
+  rs 810A82D0 706F
+  rs 810A82D2 6E73
+  rs 810A82D4 6500
+  rs 810A82D6 0000
+  rs 8100A726 41A0
+  rs 8100A768 0000
+  rs 8100A76A 2825
+  rs 8100A5D2 41A0
+  rs 8100A614 0000
+  rs 8100A616 2825
+  rs 8100A79A 41A0
+  rs 8100A7D8 0000
+  rs 8100A7DA 2825
+  rs 8101A690 0000
+  rs 8101A692 2825
+  rs 8101A6A2 3F00
+  rs 81057EEC 0000
+  rs 81057EEE 2825
+  rs 81057EFE 43A0
 
 crc 635A2BFF-8B022326-C:45
 gn Super Mario 64 (U)
@@ -749,6 +930,10 @@ gn Super Mario 64 (U)
   81325036 3FE3
   8127D6A0 1000
   8127D6D4 1000
+  rs 81325034 4407
+  rs 81325036 7000
+  rs 8127D6A0 4500
+  rs 8127D6D4 4500
 
 crc 916B8B5B-780B85A4-C:45
 gn Super Smash Bros. (U)
@@ -760,6 +945,11 @@ gn Super Smash Bros. (U)
   8110D28A 3FE8
   810D0F64 3C07
   810D0F66 3FE8
+  rs 8103B884 3FAA
+  rs 8110D288 8E07
+  rs 8110D28A 0024
+  rs 810D0F64 8E07
+  rs 810D0F66 0024
 
 crc A2E8F35B-C9DC87D9-C:45
 gn Superman (U) (M3)
@@ -790,6 +980,30 @@ gn Superman (U) (M3)
   8107A946 A328
   8107A948 240E
   8107A94A 0001
+  rs 810DE77C 3FAA
+  rs 810DE77E AAAB
+  rs 810DE780 3FE8
+  rs 810DE782 BA2F
+  rs 810DE784 3F2A
+  rs 810DE786 AAAB
+  rs 810DE788 402A
+  rs 810DE78A AAAB
+  rs 810DE78C 3FAA
+  rs 810DE78E AAAB
+  rs 810DE790 3FAA
+  rs 810DE792 AAAB
+  rs 810DE794 402A
+  rs 810DE796 AAAB
+  rs 810DE798 3FAA
+  rs 810DE79A AAAB
+  rs 810B1C0E 3FAA
+  rs 810B1C12 AAAB
+  rs 8107A940 95CE
+  rs 8107A942 A328
+  rs 8107A944 2DC1
+  rs 8107A946 000B
+  rs 8107A948 1020
+  rs 8107A94A 00DC
 
 crc 5354631C-03A2DEF0-C:45
 gn The Legend of Zelda - Majora's Mask (U)
@@ -798,6 +1012,8 @@ gn The Legend of Zelda - Majora's Mask (U)
   ws
   8113F834 3C07
   8113F836 3FE3
+  rs 8113F834 4407
+  rs 8113F836 8000
 
 crc B044B569-373C1985-C:50
 gn The Legend of Zelda - Ocarina of Time (E) (M3) (V1.0)
@@ -837,6 +1053,10 @@ gn The Legend of Zelda - Ocarina of Time (U) (V1.0)
   81024A1A 0023
   810920D8 3C07
   810920DA 3FE3
+  rs 81024A18 4500
+  rs 81024A1A 0024
+  rs 810920D8 4407
+  rs 810920DA 9000
 
 crc D43DA81F-021E1E19-C:45
 gn The Legend of Zelda - Ocarina of Time (U) (V1.1)
