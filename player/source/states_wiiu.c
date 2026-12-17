@@ -1044,14 +1044,16 @@ int states_take_action(void)
 /* Outside go(): the card read last replaces the game. No resume point of it
  * is taken now (Zach, 2026-11-10: only HOME, exit, power-down and in-game
  * saves take one); the next of those does. */
-void states_load_now(void)
+int states_load_now(void)
 {
 	OSTime t0 = OSGetSystemTime();
-	if (restore(g_load, g_load_size, g_load_version))
+	const int r = restore(g_load, g_load_size, g_load_version) ? -1 : 0;
+	if (r)
 		report_line("STATES: the card no longer matches (checked when read); the game runs on unchanged");
 	else
 		report_line("STATES: loaded in %.0f ms", OSTicksToMicroseconds(OSGetSystemTime() - t0) / 1e3);
 	states_after_reset();
+	return r;
 }
 
 /* After a load or reset: once a resume point was taken here at once, so a crash

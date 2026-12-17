@@ -2750,9 +2750,11 @@ static int play_game(int index)
 			extern int our64_tlb_links; /* Not64's Recomp-Cache-Heap.c */
 			if (our64_tlb_links)
 				player_reset_machine();
-			states_load_now();
+			const int loaded = states_load_now() == 0;
 			our64_dynarec_unlink();
-			cheats_wiiu_started(0); /* a state load: no boot codes, every code from the first VI */
+			/* GameShark: a load, no boot codes and every code from the first VI;
+			 * a load that failed after the reset above is a fresh start */
+			cheats_wiiu_started(!loaded && our64_tlb_links);
 		} else {
 			player_reset_machine();
 			cheats_wiiu_started(1); /* Reset game: GameShark boot codes again at the first VI */

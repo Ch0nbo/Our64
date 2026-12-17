@@ -12,10 +12,11 @@
 #include "saves.h"
 #include "ui.h"
 
-#include <errno.h>
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 
 extern const char our64_cheatdb[];                 /* cheatdb_wiiu.c, NUL-terminated */
@@ -23,6 +24,8 @@ extern int our64_ram_4mb;                          /* Not64's dma.c: the game ru
 void invalidate_func(unsigned int addr);           /* Not64's r4300/ppc/Wrappers.c */
 
 #define CODES_FILE_MAX (1u << 20) /* a player's file past 1 MB is not read */
+#define RAM_FULL 0x800000u        /* RDRAM with the Expansion Pak */
+_Static_assert(sizeof(rdram) == RAM_FULL, "Not64's memory.h: player/Makefile builds it with USE_EXPANSION");
 
 static cheat_list g_list;
 static cheat_state *g_state;
@@ -52,7 +55,8 @@ static char *read_text(const char *path, unsigned max, int *why)
 	*why = READ_OK;
 	FILE *f = fopen(path, "rb");
 	if (!f) {
-		*why = errno == ENOENT ? READ_MISSING : READ_FAILED;
+		struct stat st;
+		*why = stat(path, &st) ? READ_MISSING : READ_FAILED; /* there but not opened: unreadable, never written over */
 		return NULL;
 	}
 	char *text = NULL;
@@ -131,6 +135,53 @@ static void paths_for(const char *file)
 		g_dir[0] = g_path[0] = 0;
 }
 
+/* The names in cheats/, read once at the first rename and kept by our own
+ * writes and renames after, so a library scan's renames (every zip that takes
+ * a ROM's place) touch the card only for a file that is there. Matched
+ * ignoring case, as FAT and cheatstate_renamed do. */
+static char **g_names;
+static int g_nnames, g_names_cap, g_names_read;
+
+static int names_find(const char *name)
+{
+	for (int i = 0; i < g_nnames; i++)
+		if (!strcasecmp(g_names[i], name))
+			return i;
+	return -1;
+}
+
+static void names_add(const char *name)
+{
+	if (names_find(name) >= 0)
+		return;
+	if (g_nnames == g_names_cap) {
+		const int cap = g_names_cap ? g_names_cap * 2 : 32;
+		char **n = realloc(g_names, (size_t)cap * sizeof(*n));
+		if (!n)
+			return;
+		g_names = n;
+		g_names_cap = cap;
+	}
+	if ((g_names[g_nnames] = strdup(name)))
+		g_nnames++;
+}
+
+static void names_read(void)
+{
+	if (g_names_read || !root())
+		return;
+	g_names_read = 1;
+	char dir[300];
+	snprintf(dir, sizeof(dir), "%s/cheats", root());
+	DIR *d = opendir(dir);
+	struct dirent *e;
+	while (d && (e = readdir(d)))
+		if (e->d_name[0] != '.')
+			names_add(e->d_name);
+	if (d)
+		closedir(d);
+}
+
 static int codes_write(const char *text)
 {
 	if (!g_path[0])
@@ -140,6 +191,11 @@ static int codes_write(const char *text)
 	mkdir(dir, 0777); /* first write: the folder is made; there already, nothing */
 	const int r = savefile_write(g_path, text, (unsigned)strlen(text));
 	report_line("CHEATS: cheats/%s.txt %s", g_file, r ? "NOT written" : "written");
+	if (!r && g_names_read) {
+		char name[300];
+		snprintf(name, sizeof(name), "%s.txt", g_file);
+		names_add(name);
+	}
 	return r;
 }
 
@@ -175,38 +231,50 @@ static int state_fit(void)
 	return 0;
 }
 
-/* The lists read into g_list and the on/off from config/cheats.txt; file,
- * CRCs and country kept for a reload. */
-static int load(void)
+/* The game's lists (file, CRCs and country kept for a reload) into a new
+ * g_list, and the on/off from config/cheats.txt. The old list is freed, or
+ * handed to *old. -1 when memory or the player's file ran short (logged:
+ * what was read is listed), else 0. */
+static int load(cheat_list *old)
 {
-	cheats_free(&g_list);
 	state_read();
-	const int db = cheats_db_game(&g_list, our64_cheatdb, g_crc1, g_crc2, g_country);
-	if (db < 0)
-		report_line("CHEATS: out of memory reading the bundled list (%d kept)", g_list.n);
+	cheat_list l;
+	memset(&l, 0, sizeof(l));
+	int r = 0;
+	if (cheats_db_game(&l, our64_cheatdb, g_crc1, g_crc2, g_country) < 0) {
+		report_line("CHEATS: out of memory reading the bundled list (%d kept)", l.n);
+		r = -1;
+	}
 	/* Our64's own list (cheats plan Task 16) goes here, before the player's. */
-	int mine = 0;
 	if (g_path[0]) {
 		int why;
 		char *text = read_text(g_path, CODES_FILE_MAX, &why);
-		if (text)
-			mine = cheats_user_parse(&g_list, text);
-		else if (why == READ_NO_MEMORY)
-			report_line("CHEATS: out of memory reading cheats/%s.txt", g_file);
-		else if (why != READ_MISSING)
-			report_line("CHEATS: cheats/%s.txt %s", g_file, g_read_why[why]);
-		if (mine < 0)
+		if (text && cheats_user_parse(&l, text) < 0) {
 			report_line("CHEATS: out of memory listing the codes of cheats/%s.txt", g_file);
+			r = -1;
+		} else if (!text && why == READ_NO_MEMORY) {
+			report_line("CHEATS: out of memory reading cheats/%s.txt", g_file);
+			r = -1;
+		} else if (!text && why != READ_MISSING) {
+			report_line("CHEATS: cheats/%s.txt %s", g_file, g_read_why[why]);
+			r = -1;
+		}
 		free(text);
 	}
+	if (old)
+		*old = g_list;
+	else
+		cheats_free(&g_list);
+	g_list = l;
 	if (state_fit()) {
 		report_line("CHEATS: out of memory: %d cheats not listed", g_list.n);
 		cheats_free(&g_list);
+		r = -1;
 	}
 	if (g_list.n)
 		cheatstate_get(g_file, &g_list, g_state);
 	flags();
-	return g_list.n;
+	return r;
 }
 
 int cheats_wiiu_load(const char *file, uint32_t crc1, uint32_t crc2, unsigned char country)
@@ -216,7 +284,8 @@ int cheats_wiiu_load(const char *file, uint32_t crc1, uint32_t crc2, unsigned ch
 	g_crc2 = crc2;
 	g_country = country;
 	paths_for(g_file);
-	return load();
+	load(NULL);
+	return g_list.n;
 }
 
 void cheats_wiiu_game_start(int run)
@@ -225,7 +294,8 @@ void cheats_wiiu_game_start(int run)
 	g_gs_last = 0;
 	g_run = run;
 	g_vis = CHEATS_WIIU_DELAY;
-	report_line("CHEATS: %d listed, %d on%s", g_list.n, count_on(), run ? "" : " (the sweep: none run)");
+	report_line("CHEATS: %d listed, %d on (%08X-%08X-C:%02X)%s", g_list.n, count_on(), (unsigned)g_crc1, (unsigned)g_crc2,
+	            (unsigned)g_country, run ? "" : " (the sweep: none run)");
 }
 
 void cheats_wiiu_started(int fresh)
@@ -251,7 +321,7 @@ const char *cheats_wiiu_codes_path(void) { return g_path; }
 
 static uint32_t ram_size(void)
 {
-	return our64_ram_4mb ? 0x400000 : (uint32_t)sizeof(rdram); /* sizeof: 8 MB with USE_EXPANSION (memory.h) */
+	return our64_ram_4mb ? RAM_FULL / 2 : RAM_FULL;
 }
 
 /* A byte a code changed may hold compiled code: as dma.c after a PI DMA. */
@@ -316,20 +386,28 @@ int cheats_wiiu_append(const char *name, const char *code_line)
 		return -1;
 	int why;
 	char *text = read_text(g_path, CODES_FILE_MAX, &why);
-	if (!text && why != READ_MISSING)
+	if (!text && why != READ_MISSING) {
+		report_line("CHEATS: cheats/%s.txt %s: no code added", g_file, g_read_why[why]);
 		return -1;
+	}
 	const size_t size = (text ? strlen(text) : 0) + strlen(name ? name : "") + strlen(code_line ? code_line : "") + 4;
 	char *out = malloc(size);
 	int r = out ? cheats_user_append(text, name, code_line, out, (unsigned)size) : -1;
-	if (!r)
+	if (!out)
+		report_line("CHEATS: out of memory adding a code to cheats/%s.txt", g_file);
+	else if (r == -2)
+		report_line("CHEATS: code refused: name or code line can't be read back");
+	else if (!r)
 		r = codes_write(out) ? -1 : 0;
 	free(text);
 	free(out);
 	if (r)
 		return r;
-	load();
+	/* Written: a short reload is logged and still a success (the code is in the file). */
+	if (load(NULL))
+		report_line("CHEATS: cheats/%s.txt written, but not all of it listed again", g_file);
 	report_line("CHEATS: %d listed, %d on (\"%s\" added)", g_list.n, count_on(), g_list.n ? g_list.c[g_list.n - 1].name : "");
-	return g_list.n - 1;
+	return g_list.n ? g_list.n - 1 : 0;
 }
 
 int cheats_wiiu_delete(int i)
@@ -341,57 +419,43 @@ int cheats_wiiu_delete(int i)
 		first--;
 	int why;
 	char *text = read_text(g_path, CODES_FILE_MAX, &why);
-	if (!text)
+	if (!text) {
+		report_line("CHEATS: cheats/%s.txt %s: nothing deleted", g_file, g_read_why[why]);
 		return -1;
+	}
 	const size_t len = strlen(text);
 	char *out = malloc(len + 1);
-	/* Each cheat's shown name and on/off before, to move entries after. */
-	const int n0 = g_list.n;
-	typedef struct { char name[96]; int on, var, vars; } before;
-	before *old = malloc((size_t)n0 * sizeof(*old));
-	int r = out && old ? cheats_user_delete(text, i - first, out, (unsigned)len + 1) : -1;
-	if (!r)
-		r = codes_write(out) ? -1 : 0;
+	cheat_state *was = malloc((size_t)g_list.n * sizeof(*was)); /* on/off before, for cheatstate_deleted */
+	int r = out && was ? cheats_user_delete(text, i - first, out, (unsigned)len + 1) : -1;
+	if (!out || !was)
+		report_line("CHEATS: out of memory deleting from cheats/%s.txt", g_file);
 	else if (r == -2)
 		report_line("CHEATS: cheat %d is not in cheats/%s.txt", i - first, g_file);
+	else if (!r)
+		r = codes_write(out) ? -1 : 0;
 	free(text);
 	free(out);
 	if (r) {
-		free(old);
+		free(was);
 		return r;
 	}
-	for (int k = 0; k < n0; k++) {
-		memcpy(old[k].name, g_list.c[k].name, sizeof(old[k].name));
-		old[k].on = g_state[k].on;
-		old[k].var = g_state[k].var;
-		old[k].vars = g_list.c[k].nvars;
-	}
-	char deleted_name[96];
-	memcpy(deleted_name, old[i].name, sizeof(deleted_name));
-	load();
-	/* new cheat j was old cheat j before i, old j + 1 from i on. Every entry
-	 * that goes (the deleted cheat's, one whose shown name changed) goes
-	 * first, then the moved ones are written under their new names. */
-	int moved = 0;
-	for (int k = 0; k < n0; k++) {
-		const int j = k < i ? k : k - 1;
-		const int same = k != i && j < g_list.n && !strcmp(g_list.c[j].name, old[k].name);
-		if (old[k].on && !same) {
-			cheatstate_set(g_file, old[k].name, 0, -1);
-			moved = 1;
-		}
-	}
-	for (int j = 0; j < g_list.n; j++) {
-		const int k = j < i ? j : j + 1;
-		if (k < n0 && old[k].on && strcmp(g_list.c[j].name, old[k].name))
-			if (cheatstate_set(g_file, g_list.c[j].name, 1, entry_var(&g_list.c[j], 1, old[k].var)))
-				report_line("CHEATS: \"%s\" can't keep its On (no room)", g_list.c[j].name);
-	}
-	free(old);
+	memcpy(was, g_state, (size_t)g_list.n * sizeof(*was));
+	char deleted_name[sizeof(g_list.c[0].name)];
+	memcpy(deleted_name, g_list.c[i].name, sizeof(deleted_name));
+	cheat_list before;
+	if (load(&before))
+		report_line("CHEATS: cheats/%s.txt written, but not all of it listed again", g_file);
+	const int moved = cheatstate_deleted(g_file, &before, was, i, &g_list);
+	cheats_free(&before);
+	free(was);
 	if (g_list.n)
 		cheatstate_get(g_file, &g_list, g_state);
 	flags();
 	report_line("CHEATS: %d listed, %d on (\"%s\" deleted)", g_list.n, count_on(), deleted_name);
+	/* With a config/cheats.txt that could not be read (g_state_bad) the moves
+	 * stay in memory only and the save is refused (1); once a later load
+	 * reads the file, its lines win, and a cheat whose shown name changed
+	 * reads Off (its old entry is under the old name). */
 	return moved && cheats_wiiu_save_state() ? 1 : 0;
 }
 
@@ -399,21 +463,32 @@ int cheats_wiiu_delete(int i)
 
 int cheats_wiiu_renamed(const char *from, const char *to)
 {
-	if (!root())
+	if (!root() || !from || !to)
 		return 0;
 	state_read();
+	names_read();
 	const int moved = cheatstate_renamed(from, to);
-	char a[600], b[600];
-	struct stat st;
-	snprintf(a, sizeof(a), "%s/cheats/%s.txt", root(), from);
-	snprintf(b, sizeof(b), "%s/cheats/%s.txt", root(), to);
-	if (!stat(a, &st)) {
-		if (!stat(b, &st))
-			report_line("CHEATS: cheats/%s.txt kept: cheats/%s.txt is already there", from, to);
-		else if (rename(a, b))
-			report_line("CHEATS: cheats/%s.txt NOT renamed to %s.txt", from, to);
-		else
-			report_line("CHEATS: cheats/%s.txt renamed to %s.txt", from, to);
+	char a[300], b[300];
+	snprintf(a, sizeof(a), "%s.txt", from);
+	snprintf(b, sizeof(b), "%s.txt", to);
+	const int i = names_find(a);
+	if (i >= 0) {
+		const int j = names_find(b);
+		char pa[600], pb[600];
+		snprintf(pa, sizeof(pa), "%s/cheats/%s", root(), g_names[i]);
+		snprintf(pb, sizeof(pb), "%s/cheats/%s", root(), b);
+		if (j >= 0 && j != i) /* another file of that name; one differing only in case is this one */
+			report_line("CHEATS: cheats/%s kept: cheats/%s is already there", g_names[i], g_names[j]);
+		else if (rename(pa, pb))
+			report_line("CHEATS: cheats/%s NOT renamed to %s", g_names[i], b);
+		else {
+			report_line("CHEATS: cheats/%s renamed to %s", g_names[i], b);
+			char *n = strdup(b);
+			if (n) {
+				free(g_names[i]);
+				g_names[i] = n;
+			}
+		}
 	}
 	if (!strcmp(g_file, from)) /* the list held is that game's: it keeps its file */
 		cheats_wiiu_load(to, g_crc1, g_crc2, g_country);
