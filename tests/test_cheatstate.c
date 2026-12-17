@@ -31,6 +31,33 @@ static void add(const char *name, int nvars)
 	g_c[g_l.n++].nvars = nvars;
 }
 
+/* cheatstate_deleted's lists: names, each with nvars (0 for a plain cheat) */
+static cheat g_b[8], g_a[8];
+static cheat_list g_before = { g_b, 0, 8, NULL, 0, 0, NULL, 0, 0 }, g_after = { g_a, 0, 8, NULL, 0, 0, NULL, 0, 0 };
+static void list_of(cheat_list *l, const char *const *names, const int *nvars, int n)
+{
+	l->n = n;
+	for (int i = 0; i < n; i++) {
+		memset(&l->c[i], 0, sizeof(l->c[i]));
+		snprintf(l->c[i].name, sizeof(l->c[i].name), "%s", names[i]);
+		l->c[i].nvars = nvars ? nvars[i] : 0;
+	}
+}
+
+/* The state file before, the lists and the deleted row: the result and the text after. */
+static int deleted_case(const char *text, const char *const *before, const int *bvars, int nb, int del,
+                        const char *const *after, const int *avars, int na, char *out, unsigned size)
+{
+	cheat_state s[8];
+	cheatstate_parse(text);
+	list_of(&g_before, before, bvars, nb);
+	list_of(&g_after, after, avars, na);
+	cheatstate_get("T.z64", &g_before, s);
+	const int r = cheatstate_deleted("T.z64", &g_before, s, del, &g_after);
+	cheatstate_text(out, size);
+	return r;
+}
+
 int main(void)
 {
 	char t[1024];
@@ -222,6 +249,61 @@ int main(void)
 	assert(cheatstate_set("G1.z64", "X", 0, -1) == 0 && cheatstate_set("Not.z64", "X", 1, -1) == 0);
 	cheatstate_text(g_big, sizeof g_big);
 	assert(lines(g_big) == CHEATSTATE_GAMES && !strstr(g_big, "G1.z64") && strstr(g_big, "\nNot.z64\tX\n"));
+
+	/* cheatstate_deleted: the (2)/(3) renumber; the deleted one's entry goes,
+	 * the later one's moves to its new name, the rest and other games stay */
+	{
+		static const char *const b[] = { "Infinite Lives", "Speed", "Infinite Lives (2)", "Infinite Lives (3)", "Mine" };
+		static const char *const a[] = { "Infinite Lives", "Speed", "Infinite Lives (2)", "Mine" };
+		static const int bv[] = { 0, 3, 0, 0, 0 }, av[] = { 0, 3, 0, 0 };
+		char o[512];
+		cheat_state st[8];
+		int r = deleted_case("T.z64\tInfinite Lives\tSpeed=1\tInfinite Lives (2)\tInfinite Lives (3)\tMine\nOther.z64\tInfinite Lives (3)\n",
+		                     b, bv, 5, 2, a, av, 4, o, sizeof o);
+		assert(r == 1 && !strcmp(o, "T.z64\tInfinite Lives\tSpeed=1\tMine\tInfinite Lives (2)\nOther.z64\tInfinite Lives (3)\n"));
+		cheatstate_get("T.z64", &g_after, st);
+		assert(st[0].on && st[1].on && st[1].var == 1 && st[2].on && st[3].on);
+		/* the same with the deleted one off and the later one off: nothing to write */
+		r = deleted_case("T.z64\tMine\n", b, bv, 5, 2, a, av, 4, o, sizeof o);
+		assert(r == 0 && !strcmp(o, "T.z64\tMine\n"));
+	}
+	/* bare name: "X (2)" becomes "X" */
+	{
+		static const char *const b[] = { "X", "X (2)" };
+		static const char *const a[] = { "X" };
+		char o[256];
+		/* both on: X stays on, as the later one */
+		assert(deleted_case("T.z64\tX\tX (2)\n", b, NULL, 2, 0, a, NULL, 1, o, sizeof o) == 1 && !strcmp(o, "T.z64\tX\n"));
+		/* the deleted one off, the later one on: X on */
+		assert(deleted_case("T.z64\tX (2)\n", b, NULL, 2, 0, a, NULL, 1, o, sizeof o) == 1 && !strcmp(o, "T.z64\tX\n"));
+		/* the deleted one on, the later one off: X off, the game's line gone */
+		assert(deleted_case("T.z64\tX\nU.z64\tX\n", b, NULL, 2, 0, a, NULL, 1, o, sizeof o) == 1 && !strcmp(o, "U.z64\tX\n"));
+		/* the last one deleted: nothing else moves */
+		assert(deleted_case("T.z64\tX\tX (2)\n", b, NULL, 2, 1, a, NULL, 1, o, sizeof o) == 1 && !strcmp(o, "T.z64\tX\n"));
+	}
+	/* a player-typed "A (2)": the third "A" was "A (3)" and is "A" now; "A (2)" keeps its entry */
+	{
+		static const char *const b[] = { "A", "A (2)", "A (3)" };
+		static const char *const a[] = { "A (2)", "A" };
+		char o[256];
+		assert(deleted_case("T.z64\tA (2)\tA (3)\n", b, NULL, 3, 0, a, NULL, 2, o, sizeof o) == 1 && !strcmp(o, "T.z64\tA (2)\tA\n"));
+		assert(deleted_case("T.z64\tA\tA (3)\n", b, NULL, 3, 0, a, NULL, 2, o, sizeof o) == 1 && !strcmp(o, "T.z64\tA\n"));
+		assert(deleted_case("T.z64\tA\tA (2)\n", b, NULL, 3, 0, a, NULL, 2, o, sizeof o) == 1 && !strcmp(o, "T.z64\tA (2)\n"));
+	}
+	/* variants kept: "V (2)" at variant 3 becomes "V=3" */
+	{
+		static const char *const b[] = { "V", "V (2)", "P" };
+		static const char *const a[] = { "V", "P" };
+		static const int bv[] = { 4, 4, 0 }, av[] = { 4, 0 };
+		char o[256];
+		cheat_state st[8];
+		assert(deleted_case("T.z64\tP\tV (2)=3\n", b, bv, 3, 0, a, av, 2, o, sizeof o) == 1 && !strcmp(o, "T.z64\tP\tV=3\n"));
+		cheatstate_get("T.z64", &g_after, st);
+		assert(st[0].on && st[0].var == 3 && st[1].on);
+		/* a row past the list, or no list: nothing */
+		assert(deleted_case("T.z64\tP\n", b, bv, 3, 3, a, av, 2, o, sizeof o) == 0 && !strcmp(o, "T.z64\tP\n"));
+		assert(cheatstate_deleted("T.z64", NULL, st, 0, &g_after) == 0);
+	}
 
 	puts("cheatstate ok");
 	return 0;

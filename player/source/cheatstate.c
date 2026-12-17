@@ -274,3 +274,25 @@ int cheatstate_renamed(const char *from, const char *to)
 	}
 	return 0;
 }
+
+int cheatstate_deleted(const char *file, const cheat_list *before, const cheat_state *s, int deleted, const cheat_list *after)
+{
+	if (!before || !s || !after || deleted < 0 || deleted >= before->n)
+		return 0;
+	/* after->c[j] was before->c[j] before the deleted row, before->c[j + 1] from it on */
+	int changed = 0;
+	for (int k = 0; k < before->n; k++) {
+		const int j = k < deleted ? k : k - 1;
+		const int same = k != deleted && j < after->n && !strcmp(after->c[j].name, before->c[k].name);
+		if (s[k].on && !same) {
+			cheatstate_set(file, before->c[k].name, 0, -1);
+			changed = 1;
+		}
+	}
+	for (int j = 0; j < after->n; j++) {
+		const int k = j < deleted ? j : j + 1;
+		if (k < before->n && s[k].on && strcmp(after->c[j].name, before->c[k].name))
+			cheatstate_set(file, after->c[j].name, 1, after->c[j].nvars ? s[k].var : -1);
+	}
+	return changed;
+}

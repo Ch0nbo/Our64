@@ -60,6 +60,17 @@ int  cheatstate_set(const char *file, const char *name, int on, int var);
  * Settings' value); 0 with l NULL. */
 int  cheatstate_count_on(const char *file, const cheat_list *l);
 int  cheatstate_renamed(const char *from, const char *to); /* as gameopt_renamed: the line follows; 1 when it moved */
+/* The player deleted before->c[deleted] (one of their own) and after is the
+ * game's list read again: before's cheats past it sit one row up, and a later
+ * one's shown name may have changed (" (3)" now " (2)", "X (2)" now "X").
+ * s: on/off for before (s[i] for before->c[i]). The entries follow: the
+ * deleted cheat's goes, as does a cheat's whose name changed; then each such
+ * cheat that was on is written under its new name with its variant. All go
+ * before any is written, so a name moving onto one that went (the deleted
+ * cheat's) takes it, and there is always room: no more are written than
+ * went. Other entries, the game's held ones and other games' stay. 1 when an
+ * entry changed (write the file); 0 none, or deleted not a row of before. */
+int  cheatstate_deleted(const char *file, const cheat_list *before, const cheat_state *s, int deleted, const cheat_list *after);
 
 #ifdef __cplusplus
 }
