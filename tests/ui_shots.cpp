@@ -800,7 +800,7 @@ void shots_cheats()
 	cheats_ui_open(&cv.cheats, &from); // a search is open: on Find a new code..., the path under it
 	shot("cheats-find-row", v);
 	from.search_open = 0;
-	cheats_ui_open(&cv.cheats, &from); // the first row: a variant at the right, its note under the list
+	cheats_ui_open(&cv.cheats, &from); // the first row: a variant at the right; in the panel its note and its choices, 5 Laps ringed
 	shot("cheats", v);
 	cheats_ui_event(&cv.cheats, PEV_DOWN, -1); // a game-start code
 	shot("cheats-boot", v);
@@ -813,7 +813,8 @@ void shots_cheats()
 	cheats_ui_done(&cv.cheats, CUF_CONFIG);
 	shot("cheats-red", v);
 	cheats_ui_open(&cv.cheats, &from);
-	cheats_ui_event(&cv.cheats, PEV_OK, -1); // Laps of Race's variant picker
+	need(cheats_ui_event(&cv.cheats, PEV_OK, -1) == CUA_NONE && cv.cheats.screen == CUS_VARIANT,
+	     "cheats-variant: A puts the selection in the panel's choices"); // on 5 Laps, the row's mark quieter
 	shot("cheats-variant", v);
 	cheats_ui_open(&cv.cheats, &from);
 	cheats_ui_event(&cv.cheats, PEV_DOWN, -1);
@@ -944,11 +945,15 @@ void shots_cheats()
 		snprintf(cv.game, sizeof(cv.game), "Super Mario 64");
 		cheats_free(&rl);
 	}
-	{ // a long name with both tags, and a variant picker of 140 (Mupen's longest lists), scrolled
+	{ // a long name with both tags, and a cheat with 140 choices (Mupen's longest lists): the panel's choices scroll
 		static cheat_list big;
 		static cheat_state bst[4];
 		cheats_free(&big);
-		std::string db = "crc 635A2BFF-8B022326-C:45\ngn Super Mario 64 (U)\n cn Level Select\\Pick The Course To Start In\n  80000000 ????";
+		// a long note over the choices: cut at a word with "..." in the room they leave (R35)
+		std::string db = "crc 635A2BFF-8B022326-C:45\ngn Super Mario 64 (U)\n cn Level Select\\Pick The Course To Start In\n"
+		                 "  cd Starts the game in the course and star picked here, the next time a file is loaded from the castle. "
+		                 "Turn it off before saving, or the save may start there every time. Some stars need others first.\n"
+		                 "  80000000 ????";
 		char one[48];
 		for (int i = 1; i <= CHEATS_VARIANTS_MAX; i++) {
 			snprintf(one, sizeof(one), "%s%04X:\"Course %d, Star %d\"", i == 1 ? " " : ",", i, (i - 1) / 7 + 1, (i - 1) % 7 + 1);
@@ -964,10 +969,10 @@ void shots_cheats()
 		cheats_ui_open(&cv.cheats, &bf);
 		select(1);
 		shot("cheats-long-name-tags", v);
-		select(0);
+		select(0); // on the list: the panel's choices show the saved one (Course 10, Star 7) in view
 		shot("cheats-variant-value", v);
 		cheats_ui_event(&cv.cheats, PEV_OK, -1);
-		need(cv.cheats.screen == CUS_VARIANT && cv.cheats.pick.count == CHEATS_VARIANTS_MAX + 1, "cheats-variant-long: the picker");
+		need(cv.cheats.screen == CUS_VARIANT && cv.cheats.pick.count == CHEATS_VARIANTS_MAX + 1, "cheats-variant-long: the choices");
 		shot("cheats-variant-long", v);
 		for (int i = 0; i < 30; i++)
 			cheats_ui_event(&cv.cheats, PEV_DOWN, -1);
@@ -977,6 +982,30 @@ void shots_cheats()
 		need(cv.cheats.pick.row == cv.cheats.pick.count - 1, "cheats-variant-long-end: the last variant");
 		shot("cheats-variant-long-end", v);
 		cheats_free(&big);
+	}
+	{ // Mario Kart 64's "Have Bonus Mode and All Gold Cups" (0000:"Off",00FF:"On"): a plain cheat, On/Off with A, no choices
+		static cheat_list mk;
+		static cheat_state mst[4];
+		cheats_free(&mk);
+		cheats_db_game(&mk, "crc 3E5055B6-2E92DA52-C:45\ngn Mario Kart 64 (U)\n cn Have Bonus Mode and All Gold Cups\n"
+		                    "  50000401 0000\n  8018ED10 ???? 0000:\"Off\",00FF:\"On\"\n cn Always Have Lap 1 Time\n  8118CB9C 0000\n",
+		                    0x3E5055B6, 0x2E92DA52, 0x45);
+		memset(mst, 0, sizeof(mst));
+		cheats_ui_from mf = { &mk, mst, "Mario Kart 64 (USA).z64", "sd:/wiiu/our64/cheats/", 1, 0, 0, 0, 0, -1 };
+		cheats_ui_open(&cv.cheats, &mf);
+		snprintf(cv.game, sizeof(cv.game), "Mario Kart 64");
+		char value[CHEATS_VALUE_MAX];
+		cheats_ui_row(&cv.cheats, 0, nullptr, 0, nullptr, 0, value, sizeof(value));
+		need(cv.cheats.row == 0 && cv.cheats.pick.count == 0 && !strcmp(value, "Off"), "cheats-bonus-plain: Off, no choices");
+		need(cheats_ui_event(&cv.cheats, PEV_OK, -1) == CUA_VARIANT && cv.cheats.act.on == 1, "cheats-bonus-plain: A turns it on");
+		mst[0].on = 1; // as the caller does once the write worked
+		mst[0].var = cv.cheats.act.var;
+		cheats_ui_done(&cv.cheats, CUF_OK);
+		cheats_ui_row(&cv.cheats, 0, nullptr, 0, nullptr, 0, value, sizeof(value));
+		need(!strcmp(value, "On") && cv.cheats.screen == CUS_LIST, "cheats-bonus-plain: On");
+		shot("cheats-bonus-plain", v);
+		snprintf(cv.game, sizeof(cv.game), "Super Mario 64");
+		cheats_free(&mk);
 	}
 
 	// Find a code's states
