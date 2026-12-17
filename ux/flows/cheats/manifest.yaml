@@ -96,6 +96,9 @@ screens:
         - what: "A row Cheats after Fixes, its value at the right: \"2 on\", \"Off\" or \"None for this game\""
           why: "Cheats such as widescreen codes can be set before the game starts"
           story: 6
+        - what: "With Cheats selected, the line under the list reads \"GameShark codes for this game\", as each row of this page has its line (added at build, 2026-12-16)"
+          why: "Each row of This Game's Settings says what it is"
+          story: 6
       actions:
         - do: "A on Cheats"
           result: "cheats opens without the Find a new code... row"
