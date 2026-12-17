@@ -1,0 +1,74 @@
+/* Our64 player: GameShark codes on the console (2026-12-16, cheats plan
+ * Task 12). Holds one game's cheat_list and its on/off array, built from the
+ * bundled list (our64_cheatdb, by the ROM header's CRCs and country), then
+ * Our64's own list (none yet), then the player's file
+ * <root>/cheats/<ROM file name>.txt; on/off comes from config/cheats.txt
+ * (cheatstate.h), read once, at the first call that needs it.
+ *
+ * main.c: cheats_wiiu_game_start at game start, cheats_wiiu_vi each VI after
+ * the controllers are read, cheats_wiiu_boot before the first instruction of
+ * a fresh start and after Reset game. setup_renamed: cheats_wiiu_renamed.
+ *
+ * The Cheats page (Task 13) reads cheats_wiiu_list and cheats_wiiu_state and
+ * changes them only through the functions below; each writes its file at
+ * once. Everything runs on the CPU core: the pause menu runs there with the
+ * game stopped, so no VI runs codes while a page changes them. */
+#ifndef OUR64_CHEATS_WIIU_H
+#define OUR64_CHEATS_WIIU_H
+#include <stdint.h>
+#include "cheats.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* The running game (ROM_HEADER, player_rom_file): loads its cheats and logs
+ * "CHEATS: N listed, M on". */
+void cheats_wiiu_game_start(void);
+/* Any game's (This Game's Settings from Our ROMs): the list for file and its
+ * header's CRCs and country. Replaces what is held. The count listed. */
+int  cheats_wiiu_load(const char *file, uint32_t crc1, uint32_t crc2, unsigned char country);
+/* Each VI: the GameShark button's notice, then the codes that are on (none:
+ * nothing runs). A changed byte's compiled code is thrown away. */
+void cheats_wiiu_vi(void);
+/* Codes at boot (F0/F1), once; nothing compiled yet, so nothing to throw away. */
+void cheats_wiiu_boot(void);
+
+const cheat_list  *cheats_wiiu_list(void);   /* never NULL; n 0 before a load */
+const cheat_state *cheats_wiiu_state(void);  /* s[i] for list->c[i]; NULL when n is 0 */
+void cheats_wiiu_counts(int *listed, int *on); /* This Game's Settings' options_cheats */
+
+/* Cheat i on or off; var: its variant (kept in memory when turned off, as
+ * the page's CUA_VARIANT asks). config/cheats.txt is written at once.
+ * 0 done; -1 the file could not be written (CUF_CONFIG, OUR-0203: nothing
+ * changed); -2 no room for it (CUF_FULL: 512 entries, or a name the file
+ * can't hold; nothing changed). Logs "CHEATS: N listed, M on". */
+int  cheats_wiiu_set(int i, int on, int var);
+/* A code of the player's: name and one code line (cheats_code_line) added at
+ * the end of their file (the cheats folder made on first write), the list
+ * read again. Its row (>= 0, the list's last) when done; -1 the file could
+ * not be read or written (CUF_CODES, OUR-0207); -2 refused by
+ * cheats_user_append (nothing written). */
+int  cheats_wiiu_append(const char *name, const char *code_line);
+/* Deletes the player's cheat i: its lines go from their file, the list is
+ * read again, its on/off entry goes, and a later cheat whose shown name
+ * changes (" (3)" becoming " (2)") takes its old on/off with it.
+ * 0 done; 1 done, but config/cheats.txt could not be written (the codes are
+ * gone; the on/off in memory is right and the next write keeps it);
+ * -1 the player's file could not be read or written (CUF_CODES, OUR-0207:
+ * nothing changed); -2 i is not a cheat of the player's. */
+int  cheats_wiiu_delete(int i);
+/* "<root>/cheats/" and "<root>/cheats/<file>.txt" for the loaded game ("" without an SD). */
+const char *cheats_wiiu_codes_dir(void);
+const char *cheats_wiiu_codes_path(void);
+
+/* The ROM file from became to (setup_renamed): its on/off line follows
+ * (1 when it moved: write it with cheats_wiiu_save_state), and the player's
+ * cheats/<from>.txt is renamed at once to cheats/<to>.txt, unless that file
+ * is already there (both stay, logged). */
+int  cheats_wiiu_renamed(const char *from, const char *to);
+int  cheats_wiiu_save_state(void);           /* config/cheats.txt; 0 when written */
+
+#ifdef __cplusplus
+}
+#endif
+#endif

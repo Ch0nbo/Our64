@@ -45,6 +45,7 @@
 #include "pause_wiiu.h"
 #include "gamedb.h"
 #include "fixes.h"
+#include "cheats_wiiu.h"
 #include "tpak_wiiu.h"
 #include "usbfs_wiiu.h"
 #include "update_wiiu.h"
@@ -931,6 +932,7 @@ void new_vi(void)
 		ai_stream_tick();
 	gfx_watch_vi(g_bench.vis);
 	pad_read();
+	cheats_wiiu_vi(); /* GameShark codes that are on, with the button as read just now */
 	if (g_closing && !g_quit)
 		quit(QUIT_SYSTEM);
 	if (g_sweep_s && !g_quit && report_now_us() - g_sweep_t0_us >= g_sweep_s * 1e6)
@@ -2311,6 +2313,7 @@ static int play_game(int index)
 	fixes_for(lg->file);
 	const fixes_header *fix = fixes_now();
 	const char *fixname = fix->name;
+	cheats_wiiu_game_start(); /* GameShark codes: by the ROM's own header, as the bundled list keys them */
 	init_memory();
 	player_plugins_init();
 	input_game_start(); /* after the plugins: their init has only port 1 present */
@@ -2727,6 +2730,8 @@ static int play_game(int index)
 	cpuprof_start(report_sd_root(), &g_paused);
 	if (g_capture_at_start) /* the first graphics tasks, e.g. a game that goes black at once */
 		player_capture_start();
+	if (launch != LAUNCH_RESUME) /* GameShark boot codes (F0/F1): a fresh start, never a resume from the autosave */
+		cheats_wiiu_boot();
 	/* go() stops for a load or a reset chosen in the pause menu, and runs again. */
 	for (;;) {
 		go();
@@ -2750,6 +2755,7 @@ static int play_game(int index)
 			our64_dynarec_unlink();
 		} else {
 			player_reset_machine();
+			cheats_wiiu_boot(); /* Reset game: GameShark boot codes again, before the first instruction */
 			states_after_reset();
 			if (g_capture_at_start) { /* a fresh one: the start's may never have filled */
 				if (g_capture_left)

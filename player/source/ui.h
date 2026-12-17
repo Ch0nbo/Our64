@@ -20,6 +20,7 @@ extern "C" {
 #define UI_KEY_PORT(port) (port)
 #define UI_KEY_BATTERY(id) (16 + (id))
 #define UI_KEY_DEV 32 /* the developer's own switches */
+#define UI_KEY_CHEATS 33 /* the GameShark button pressed with no button code on */
 
 enum {
 	UI_LOADING,  /* headline and portrait while the ROM is read */

@@ -53,10 +53,11 @@ void setup_start(const char *root, const our_settings *s); /* settings.cfg as re
 const our_settings *setup_settings(void);
 int  setup_save_settings(void);    /* 0 when written */
 /* The ROM file from became to (Rename, or a zip of its name that replaced it):
- * Recent, the last game and its own settings follow. Which files changed
+ * Recent, the last game, its own settings and its cheats (on/off and the
+ * player's codes file, renamed at once) follow. Which files changed
  * (SETUP_RENAMED_*, 0 none); with save, those are written at once, else
  * setup_save_renamed writes them later (a scan saves each file once). */
-enum { SETUP_RENAMED_SETTINGS = 1, SETUP_RENAMED_OPTIONS = 2 };
+enum { SETUP_RENAMED_SETTINGS = 1, SETUP_RENAMED_OPTIONS = 2, SETUP_RENAMED_CHEATS = 4 };
 int  setup_renamed(const char *from, const char *to, int save);
 void setup_save_renamed(int changed);
 /* Our Settings, from the pause menu or Our ROMs. HOME there: settings_take_home is 1 after. */

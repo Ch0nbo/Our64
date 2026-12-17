@@ -10,6 +10,7 @@
 #include "player.h"
 #include "gameopt.h"
 #include "fixes.h"
+#include "cheats_wiiu.h"
 #include "input.h"
 #include "ui.h"
 #include "report.h"
@@ -866,12 +867,15 @@ void setup_save_renamed(int changed)
 		setup_save_settings();
 	if (changed & SETUP_RENAMED_OPTIONS)
 		gameopt_save();
+	if (changed & SETUP_RENAMED_CHEATS)
+		cheats_wiiu_save_state();
 }
 
 int setup_renamed(const char *from, const char *to, int save)
 {
 	const int changed = (settings_renamed(&g_settings, from, to) ? SETUP_RENAMED_SETTINGS : 0) |
-	                    (gameopt_renamed(from, to) ? SETUP_RENAMED_OPTIONS : 0);
+	                    (gameopt_renamed(from, to) ? SETUP_RENAMED_OPTIONS : 0) |
+	                    (cheats_wiiu_renamed(from, to) ? SETUP_RENAMED_CHEATS : 0);
 	if (save)
 		setup_save_renamed(changed);
 	return changed;
