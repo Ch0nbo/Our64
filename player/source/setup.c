@@ -1142,13 +1142,16 @@ const char *options_row_about(const options_ui *o)
  * closer than Our Settings' five, so the about line stays above the legend;
  * the gap of 5 keeps a selected row's frame off the next. From the pause
  * menu: four, Settings' own. */
+#define OPT6_Y 128
+#define OPT6_STEP 42
+#define OPT6_H 37
 void options_row_rect(const options_ui *o, int row, int r[4])
 {
 	if (options_rows(o) > 4) {
 		r[0] = SROW_X;
-		r[1] = 128 + row * 42;
+		r[1] = OPT6_Y + row * OPT6_STEP;
 		r[2] = SROW_W;
-		r[3] = 37;
+		r[3] = OPT6_H;
 	} else {
 		settings_row_rect(row, r);
 	}
@@ -1159,6 +1162,8 @@ int options_hit(const options_ui *o, int x, int y)
 	int r[4];
 	for (int row = 0; row < options_rows(o); row++) {
 		options_row_rect(o, row, r);
+		if (options_rows(o) > 4) /* six rows: the gap under a row is its own, no dead strip between */
+			r[3] = OPT6_STEP;
 		if (inside(x, y, r))
 			return row;
 	}

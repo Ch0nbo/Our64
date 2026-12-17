@@ -1373,7 +1373,16 @@ static void options_six_rows_fit_above_the_legend(void)
 	}
 	options_row_rect(&o, options_rows(&o), under);
 	CHECK(under[1] >= r[1] + r[3] + 5 && under[1] + 4 + 20 <= 412);
+	for (int row = 0; row + 1 < options_rows(&o); row++) { /* a tap in the gap under a row is that row's */
+		options_row_rect(&o, row, r);
+		for (int y = r[1] + r[3]; y < r[1] + 42; y++)
+			CHECK(options_hit(&o, r[0] + 10, y) == row);
+		options_row_rect(&o, row + 1, prev);
+		CHECK(options_hit(&o, r[0] + 10, prev[1]) == row + 1);
+	}
 	options_open(&o, 0, COVER_NONE, 0, 0, 1); /* four from the pause menu: Settings' own rows */
+	options_row_rect(&o, 0, r);
+	CHECK(options_hit(&o, r[0] + 10, r[1] + r[3] + 2) == -1); /* their gaps as they were */
 	options_row_rect(&o, 3, r);
 	options_row_rect(&o, 4, under);
 	CHECK(r[3] == 54 && under[1] >= r[1] + r[3] && under[1] + 24 <= 412);
