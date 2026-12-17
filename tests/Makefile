@@ -102,13 +102,14 @@ $(BUILD)/test_cheatsearch_m32: test_cheatsearch.c ../player/source/cheatsearch.c
 	$(CC) $(CFLAGS) $(CHEATS_M32) -o $@ test_cheatsearch.c $(BUILD)/cheatsearch_m32.o
 
 # The Cheats page's logic; pause.c for the confirm's exit_ask_ and pause_button_rect;
+# cheats.c for Make a code's next name, code line and name check;
 # _m32 as above.
-CHEATS_UI_SRC := ../player/source/cheats_ui.c ../player/source/pause.c ../player/source/prompt.c ../player/source/theme.c
-$(BUILD)/test_cheats_ui: test_cheats_ui.c $(CHEATS_UI_SRC) ../player/source/cheats_ui.h ../player/source/cheats.h
+CHEATS_UI_SRC := ../player/source/cheats_ui.c ../player/source/cheats.c ../player/source/pause.c ../player/source/prompt.c ../player/source/theme.c
+$(BUILD)/test_cheats_ui: test_cheats_ui.c $(CHEATS_UI_SRC) ../player/source/cheats_ui.h ../player/source/cheats.h ../player/source/cheatsearch.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ test_cheats_ui.c $(CHEATS_UI_SRC) -lm
 
-$(BUILD)/test_cheats_ui_m32: test_cheats_ui.c $(CHEATS_UI_SRC) ../player/source/cheats_ui.h ../player/source/cheats.h
+$(BUILD)/test_cheats_ui_m32: test_cheats_ui.c $(CHEATS_UI_SRC) ../player/source/cheats_ui.h ../player/source/cheats.h ../player/source/cheatsearch.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(CHEATS_M32) -o $@ test_cheats_ui.c $(CHEATS_UI_SRC) -lm
 
