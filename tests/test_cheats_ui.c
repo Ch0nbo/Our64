@@ -859,6 +859,12 @@ static void a_plain_on_cheat_switches_with_a(void)
 	cheats_ui_row(&g_u, LAPS, NULL, 0, NULL, 0, value, sizeof value);
 	CHECK(!strcmp(value, "Off") && !strcmp(ok_label(), "Turn on"));
 	CHECK(ev(PEV_OK) == CUA_VARIANT && g_u.act.on == 1 && g_u.act.var == 1);
+	/* saved on its dropped Off named "OFF ": reads Off, never the raw name */
+	give_choices(LAPS, 2, lower);
+	g_s[LAPS].on = 1;
+	g_s[LAPS].var = 0;
+	cheats_ui_row(&g_u, LAPS, NULL, 0, NULL, 0, value, sizeof value);
+	CHECK(!strcmp(value, "Off"));
 }
 
 /* The picker's rows are Off then the choices shown: never Off twice. */

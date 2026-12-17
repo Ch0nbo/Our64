@@ -423,10 +423,12 @@ void cheats_ui_row(const cheats_ui *c, int row, char *name, unsigned name_size, 
 			snprintf(v, sizeof v, "Off");
 		else if (plain_on(c, row))
 			snprintf(v, sizeof v, "On");
+		else if (plain_var(c, row) >= 0) /* a plain cheat on another variant (its dropped Off, none): Off */
+			snprintf(v, sizeof v, "Off");
 		else if (has_variants(ch) && c->state[row].var >= 0 && c->state[row].var < ch->nvars)
 			snprintf(v, sizeof v, "%s", c->list->vars[ch->var0 + c->state[row].var].name);
 		else
-			snprintf(v, sizeof v, plain_var(c, row) >= 0 ? "Off" : "On"); /* a plain cheat on no variant writes nothing */
+			snprintf(v, sizeof v, "On");
 	} else if (row == cheats_ui_find_row(c)) {
 		snprintf(n, sizeof n, FIND_NAME);
 		if (c->search_open)
@@ -967,7 +969,6 @@ int find_ui_event(find_ui *f, int event, int target)
 	return FUA_NONE;
 }
 
-/* text without the spaces and tabs at its ends: [*b, *e) */
 int find_ui_number(const char *text, uint32_t limit, uint32_t *value)
 {
 	if (!text)

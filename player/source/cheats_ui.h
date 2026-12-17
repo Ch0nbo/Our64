@@ -42,7 +42,7 @@
  * at the next A. A saved variant not among the picker's rows (a stale config/
  * entry, or a choice named Off, left out) reads by its name in the list and
  * has no ring in the picker. A plain-"On" cheat (cheats_ui_plain_var) reads On
- * or Off and switches with A, no picker.
+ * only when on with its On variant, else Off, and switches with A, no picker.
  *
  * The variant picker (cheats_ui.screen CUS_VARIANT) is its own list here, not
  * setup.h's choice_ui: Off, then up to CHEATS_VARIANTS_MAX choices
@@ -185,8 +185,9 @@ int  cheats_ui_legend(const cheats_ui *c, int type, pause_key *keys, int max);
 int  cheats_ui_choices(const cheat_list *l, int cheat, int *map, int max);
 /* A cheat whose choices shown are exactly one, named "On" (as above): that
  * variant's index; else -1. Such a cheat is a plain cheat on the page: it
- * reads On/Off, A switches it with CUA_VARIANT (on = !on, var = this index),
- * and it has no picker. */
+ * reads On only when on with this variant (else Off), A switches it with
+ * CUA_VARIANT (on = !(on with this variant), var = this index), and it has no
+ * picker. */
 int  cheats_ui_plain_var(const cheat_list *l, int cheat);
 
 /* ---- the variant picker (c->pick while c->screen is CUS_VARIANT) ---- */
