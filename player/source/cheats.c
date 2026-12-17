@@ -134,17 +134,22 @@ static cheat *add_cheat(cheat_list *l, const char *name, size_t len, int mine)
 		}
 	}
 	copy_name(c->name, sizeof(c->name), tmp, o, !mine);
-	c->code0 = l->ncodes;
+	c->code0 = c->rcode0 = l->ncodes;
 	c->var0 = l->nvars;
 	c->mine = mine;
 	return c;
 }
 
+/* c is the list's last cheat: its own codes, then its restore codes, end codes */
 static int add_code(cheat_list *l, cheat *c, uint32_t word, uint16_t value, int type, int var)
 {
 	if (grow((void **)&l->codes, &l->ccap, l->ncodes + 1, sizeof(cheat_code)))
 		return -1;
-	cheat_code *k = &l->codes[l->ncodes++];
+	/* after the cheat's own codes: its restore codes, read before this line, move up one */
+	cheat_code *k = &l->codes[c->rcode0];
+	memmove(k + 1, k, (size_t)c->nrcodes * sizeof(*k));
+	l->ncodes++;
+	c->rcode0++;
 	k->addr = word & 0xFFFFFF;
 	k->value = value;
 	k->type = (uint8_t)type;
@@ -154,6 +159,25 @@ static int add_code(cheat_list *l, cheat *c, uint32_t word, uint16_t value, int 
 		c->button = 1;
 	if (type == CT_BOOT8 || type == CT_BOOT16)
 		c->boot = 1;
+	return 0;
+}
+
+/* an "rs" line's code, at the end of codes (c is the list's last cheat). A
+ * type not run at CHEATS_VI (88/89, F0/F1) is CT_IGNORED, kept in its place
+ * so a conditional before it skips it as written. */
+static int add_restore(cheat_list *l, cheat *c, uint32_t word, uint16_t value)
+{
+	if (grow((void **)&l->codes, &l->ccap, l->ncodes + 1, sizeof(cheat_code)))
+		return -1;
+	int t = code_type(word >> 24);
+	if (t < 0 || t == CT_BTN8 || t == CT_BTN16 || t == CT_BOOT8 || t == CT_BOOT16)
+		t = CT_IGNORED;
+	cheat_code *k = &l->codes[l->ncodes++];
+	k->addr = word & 0xFFFFFF;
+	k->value = value;
+	k->type = (uint8_t)t;
+	k->var = 0;
+	c->nrcodes++;
 	return 0;
 }
 
@@ -287,6 +311,15 @@ int cheats_db_game(cheat_list *l, const char *db, uint32_t crc1, uint32_t crc2, 
 				return out_of_memory(l, NULL, n0);
 		} else if (c && e - p >= 3 && !strncmp(p, "cd ", 3)) {
 			copy_cut(c->note, sizeof(c->note), p + 3, (size_t)(e - p - 3));
+		} else if (c && e - p == 2 && !strncmp(p, "ws", 2)) {
+			c->wide = 1;
+		} else if (c && e - p >= 16 && !strncmp(p, "rs ", 3)) {
+			/* a restore code: a value that is not 4 hex digits (???? too) is skipped, as a code line's is */
+			uint32_t v;
+			if (p[11] != ' ' || hexn(p + 3, 8, &w) || hexn(p + 12, 4, &v))
+				continue;
+			if (add_restore(l, c, w, (uint16_t)v))
+				return out_of_memory(l, c, n0);
 		} else if (c && e - p >= 13 && p[8] == ' ' && !hexn(p, 8, &w)) {
 			int t = code_type(w >> 24);
 			if (t < 0)
@@ -602,6 +635,46 @@ static int code_span(const cheat_code *k, const cheat_code *end)
 	return k->type == CT_REPEAT && k + 1 < end ? 2 : 1;
 }
 
+/* codes k to end of cheat c (its own or its restore codes), at variant var */
+static void run_codes(const cheat_list *l, const cheat *c, const cheat_code *k, const cheat_code *end,
+                      int var, const cheat_mem *m, int when, int gs_held)
+{
+	while (k < end) {
+		uint16_t v;
+		switch (k->type) {
+		case CT_IF8_EQ: case CT_IF16_EQ: case CT_IF8_NE: case CT_IF16_NE:
+			if (when != CHEATS_VI || k + 1 >= end) {
+				k++;
+				break;
+			}
+			if (cond_true(m, k++))
+				break;
+			k += code_span(k, end);
+			break;
+		case CT_REPEAT:
+			if (k + 1 >= end) {
+				k++;
+				break;
+			}
+			{
+				const cheat_code *n = k + 1;
+				uint32_t count = k->addr >> 8 & 0xFF, step = k->addr & 0xFF;
+				uint16_t inc = k->value;
+				if (write_runs(n->type, when, gs_held) && code_value(l, c, n, var, &v))
+					for (uint32_t i = 0; i < count; i++)
+						write_code(m, n->type, n->addr + i * step, (uint16_t)(v + i * inc));
+				k += 2;
+			}
+			break;
+		default:
+			if (write_runs(k->type, when, gs_held) && code_value(l, c, k, var, &v))
+				write_code(m, k->type, k->addr, v);
+			k++;
+			break;
+		}
+	}
+}
+
 void cheats_run(const cheat_list *l, const cheat_state *s, const cheat_mem *m, int when, int gs_held)
 {
 	if (!m->size || (m->size & (m->size - 1)))
@@ -610,40 +683,24 @@ void cheats_run(const cheat_list *l, const cheat_state *s, const cheat_mem *m, i
 		const cheat *c = &l->c[ci];
 		if (!s[ci].on || c->bad_line)
 			continue;
-		const cheat_code *k = &l->codes[c->code0], *end = k + c->ncodes;
-		while (k < end) {
-			uint16_t v;
-			switch (k->type) {
-			case CT_IF8_EQ: case CT_IF16_EQ: case CT_IF8_NE: case CT_IF16_NE:
-				if (when != CHEATS_VI || k + 1 >= end) {
-					k++;
-					break;
-				}
-				if (cond_true(m, k++))
-					break;
-				k += code_span(k, end);
-				break;
-			case CT_REPEAT:
-				if (k + 1 >= end) {
-					k++;
-					break;
-				}
-				{
-					const cheat_code *n = k + 1;
-					uint32_t count = k->addr >> 8 & 0xFF, step = k->addr & 0xFF;
-					uint16_t inc = k->value;
-					if (write_runs(n->type, when, gs_held) && code_value(l, c, n, s[ci].var, &v))
-						for (uint32_t i = 0; i < count; i++)
-							write_code(m, n->type, n->addr + i * step, (uint16_t)(v + i * inc));
-					k += 2;
-				}
-				break;
-			default:
-				if (write_runs(k->type, when, gs_held) && code_value(l, c, k, s[ci].var, &v))
-					write_code(m, k->type, k->addr, v);
-				k++;
-				break;
-			}
-		}
+		const cheat_code *k = &l->codes[c->code0];
+		run_codes(l, c, k, k + c->ncodes, s[ci].var, m, when, gs_held);
 	}
+}
+
+int cheats_wide(const cheat_list *l)
+{
+	for (int i = 0; i < l->n; i++)
+		if (l->c[i].wide)
+			return i;
+	return -1;
+}
+
+void cheats_restore(const cheat_list *l, int i, const cheat_mem *m)
+{
+	if (i < 0 || i >= l->n || !m->size || (m->size & (m->size - 1)))
+		return;
+	const cheat *c = &l->c[i];
+	const cheat_code *k = &l->codes[c->rcode0];
+	run_codes(l, c, k, k + c->nrcodes, 0, m, CHEATS_VI, 0);
 }

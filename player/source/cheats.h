@@ -10,6 +10,15 @@
  * - Our64's own list (third_party/mupencheat/our64cheat.txt, built in as
  *   our64_owncheats): the same format, read the same way, after the bundled
  *   list's cheats for the game.
+ * - Two Our64 lines in a cheat, read in either list (mupencheat.txt has none):
+ *   "  ws" marks the game's widescreen cheat (wide); "  rs AAAAAAAA VVVV" is a
+ *   restore code: the game's own value, run once by cheats_restore, never by
+ *   cheats_run, not counted in ncodes and never shown. An rs line's value must
+ *   be 4 hex digits (one that is not, "????" too, is skipped, as a code line's
+ *   is); an rs of a type not run at CHEATS_VI (88/89, F0/F1) or of an unknown
+ *   first byte is CT_IGNORED, kept in its place. ws and rs lines before any
+ *   cn are skipped, as a cd is. The player's file has no such lines: "ws"
+ *   there names a cheat.
  * - the player's file: a line of 8 hex digits, a space and 4 hex digits is a
  *   code of the cheat above it; a line that looks like a code but is not one
  *   (a first word of 8 or more hex digits, or of 6 or 7 with one more word of
@@ -46,6 +55,8 @@ typedef struct {
 	int mine;            /* from the player's file */
 	int bad_line;        /* the player's file: the first line of this cheat that can't be read, 0 none */
 	int button, boot;    /* has an 88/89 code; has an F0/F1 code (the row's tags) */
+	int wide;            /* a "ws" line: the game's widescreen cheat */
+	int rcode0, nrcodes; /* "rs" lines: restore codes, into cheat_list.codes right after the cheat's own (rcode0 = code0 + ncodes) */
 } cheat;
 typedef struct { cheat *c; int n, cap; cheat_code *codes; int ncodes, ccap; cheat_variant *vars; int nvars, vcap; } cheat_list;
 /* Both append to l and return the count of cheats added. Names are unique in
@@ -116,6 +127,13 @@ enum { CHEATS_VI, CHEATS_BOOT };
  *   nothing.
  * - A var code takes the value of the cheat's variant var. */
 void cheats_run(const cheat_list *l, const cheat_state *s, const cheat_mem *m, int when, int gs_held);
+/* The first cheat with wide ("ws"), -1 none. */
+int  cheats_wide(const cheat_list *l);
+/* Runs cheat i's restore codes ("rs") once, by cheats_run's rules at
+ * CHEATS_VI (conditionals; a byte written and reported through changed only
+ * when it changes), the cheat on or off. Nothing for an i not in l, a cheat
+ * with none, or a size cheats_run refuses. */
+void cheats_restore(const cheat_list *l, int i, const cheat_mem *m);
 
 #ifdef __cplusplus
 }

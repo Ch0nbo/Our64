@@ -741,6 +741,115 @@ int main(void)
 	assert(l.codes[0].type == CT_BTN16 && l.codes[0].addr == 0x123456 && l.codes[0].value == 0x1234);
 	cheats_free(&l);
 
+	/* Our64's lines in the bundled format: "ws" marks the game's widescreen cheat; "rs" lines are its
+	 * restore codes, after its own in codes and not counted in ncodes; a code line after an rs line is
+	 * still the cheat's own; an rs of a type not run at CHEATS_VI (F1) is CT_IGNORED, kept in its place;
+	 * an rs with a value that is not hex, or ????, is skipped as a code line's is; ws and rs before any
+	 * cn are skipped as a cd is */
+	{
+		static const char ws[] =
+			"crc 3E5055B6-2E92DA52-C:45\n"
+			"gn Mario Kart 64 (U)\n"
+			"  ws\n"
+			"  rs 80001000 0000\n"
+			" cn Other\n"
+			"  80001000 0001\n"
+			" cn Widescreen 16:9\n"
+			"  cd Draws the game wider.\n"
+			"  81002000 3FE3\n"
+			"  ws\n"
+			"  rs 81002000 3FAA\n"
+			"  rs D1003000 0002\n"
+			"  81002010 4063\n"
+			"  rs 81002010 402A\n"
+			"  rs F1002020 0001\n"
+			"  rs 8900202A 0001\n"
+			"  rs 81002030 00G1\n"
+			"  rs 81002030 ????\n"
+			" cn After\n"
+			"  80001001 0001\n";
+		cheat_list w = {0};
+		assert(cheats_db_game(&w, ws, 0x3E5055B6, 0x2E92DA52, 0x45) == 3 && w.n == 3);
+		assert(cheats_wide(&w) == 1 && !w.c[0].wide && w.c[1].wide && !w.c[2].wide);
+		assert(w.c[0].ncodes == 1 && !w.c[0].nrcodes && w.c[0].code0 == 0);
+		const cheat *c1 = &w.c[1];
+		assert(!strcmp(c1->note, "Draws the game wider.") && !c1->button && !c1->boot && !c1->nvars);
+		assert(c1->code0 == 1 && c1->ncodes == 2 && c1->rcode0 == 3 && c1->nrcodes == 5);
+		const cheat_code *o = &w.codes[c1->code0], *r = &w.codes[c1->rcode0];
+		assert(o[0].type == CT_W16 && o[0].addr == 0x2000 && o[0].value == 0x3FE3);
+		assert(o[1].type == CT_W16 && o[1].addr == 0x2010 && o[1].value == 0x4063);
+		assert(r[0].type == CT_W16 && r[0].addr == 0x2000 && r[0].value == 0x3FAA && !r[0].var);
+		assert(r[1].type == CT_IF16_EQ && r[1].addr == 0x3000 && r[1].value == 0x0002);
+		assert(r[2].type == CT_W16 && r[2].addr == 0x2010 && r[2].value == 0x402A);
+		assert(r[3].type == CT_IGNORED && r[4].type == CT_IGNORED);
+		assert(w.c[2].code0 == 8 && w.c[2].ncodes == 1 && w.codes[8].addr == 0x1001 && w.ncodes == 9);
+
+		/* cheats_restore runs the restore codes once at CHEATS_VI, the cheat off: a byte written and
+		 * reported only when it changes; a false D1 skips the next code; F1 and 89 write nothing */
+		memset(ram, 0, sizeof ram);
+		ram[0x2000] = 0x3F, ram[0x2001] = 0xE3, ram[0x2010] = 0x40, ram[0x2011] = 0x63, ram[0x3001] = 0x01;
+		nchg = 0;
+		cheats_restore(&w, 1, &M);
+		assert(rd16(0x2000) == 0x3FAA && rd16(0x2010) == 0x4063 && nchg == 1 && chg[0] == 0x2001);
+		assert(!ram[0x2020] && !ram[0x2021] && !ram[0x202A] && !ram[0x202B] && !ram[0x2030] && !ram[0x2031]);
+		ram[0x3001] = 0x02; /* D1 true: the next code runs */
+		nchg = 0;
+		cheats_restore(&w, 1, &M);
+		assert(rd16(0x2000) == 0x3FAA && rd16(0x2010) == 0x402A && nchg == 1 && chg[0] == 0x2011);
+		nchg = 0;
+		cheats_restore(&w, 1, &M); /* nothing left to change */
+		assert(nchg == 0);
+		/* a cheat with no restore codes, no such cheat, or a size not a power of two: nothing */
+		ram[0x1000] = 0x55;
+		cheats_restore(&w, 0, &M);
+		cheats_restore(&w, -1, &M);
+		cheats_restore(&w, 3, &M);
+		ram[0x2001] = 0xE3;
+		const cheat_mem m3 = { ram, 3 * 0x4000, on_changed, ram };
+		cheats_restore(&w, 1, &m3);
+		assert(ram[0x1000] == 0x55 && ram[0x2001] == 0xE3 && nchg == 0);
+
+		/* cheats_run never runs restore codes, the cheat on or off */
+		memset(ram, 0, sizeof ram);
+		ram[0x3001] = 0x02;
+		run_list(&w, 0, CHEATS_VI, 1);
+		assert(rd16(0x2000) == 0x3FE3 && rd16(0x2010) == 0x4063 && ram[0x1000] == 1 && ram[0x1001] == 1 && nchg == 6);
+		assert(!ram[0x2020] && !ram[0x2021] && !ram[0x202A] && !ram[0x202B]);
+		cheat_state st[3] = { { 1, 0 }, { 0, 0 }, { 1, 0 } };
+		memset(ram, 0, sizeof ram);
+		ram[0x3001] = 0x02;
+		cheats_run(&w, st, &M, CHEATS_VI, 1);
+		assert(!rd16(0x2000) && !rd16(0x2010) && ram[0x1000] == 1 && ram[0x1001] == 1);
+		run_list(&w, 0, CHEATS_BOOT, 1); /* the restore's F1 never runs at boot either */
+		assert(!rd16(0x2000) && !ram[0x2021] && nchg == 0);
+		cheats_free(&w);
+
+		/* no ws: -1 */
+		assert(cheats_db_game(&w, db, 0x80F41131, 0x384645F6, 0x4A) == 11 && cheats_wide(&w) == -1);
+		cheats_free(&w);
+		/* the player's file has no keyword lines: "ws" and "rs ..." name cheats */
+		assert(cheats_user_parse(&w, "ws\nrs 80001000 0001\n") == 2 && !strcmp(w.c[0].name, "ws"));
+		assert(!strcmp(w.c[1].name, "rs 80001000 0001") && cheats_wide(&w) == -1 && !w.ncodes);
+		cheats_free(&w);
+
+		/* out of memory at an rs line: as at a code line, the cheat is taken back, those before it stay */
+		calls = 0, fail_at = 2; /* the cheats, the codes (A's rs) */
+		assert(cheats_db_game(&w, "crc 3E5055B6-2E92DA52-C:45\n cn Z\n cn A\n  ws\n  rs 80001000 0000\n",
+		                      0x3E5055B6, 0x2E92DA52, 0x45) == -1 && w.n == 1 && !strcmp(w.c[0].name, "Z") && !w.ncodes);
+		fail_at = 0;
+		cheats_free(&w);
+		/* a code line that grows codes after rs lines: the restore codes move up whole */
+		char many[2048] = "crc 3E5055B6-2E92DA52-C:45\n cn A\n  ws\n  rs 81000000 0001\n  rs 81000002 0002\n";
+		for (i = 0; i < 20; i++)
+			snprintf(many + strlen(many), sizeof many - strlen(many), "  810001%02X %04X\n", i * 2, i);
+		assert(cheats_db_game(&w, many, 0x3E5055B6, 0x2E92DA52, 0x45) == 1);
+		assert(w.c[0].ncodes == 20 && w.c[0].rcode0 == 20 && w.c[0].nrcodes == 2 && w.ncodes == 22);
+		for (i = 0; i < 20; i++)
+			assert(w.codes[i].addr == 0x100u + (uint32_t)i * 2 && w.codes[i].value == i);
+		assert(w.codes[20].addr == 0 && w.codes[20].value == 1 && w.codes[21].addr == 2 && w.codes[21].value == 2);
+		cheats_free(&w);
+	}
+
 	/* Our64's own list: each game's widescreen code by its key, after mupencheat.txt's cheats */
 	{
 		char *mupen = slurp(OUR64_CHEATDB_TXT), *own = slurp(OUR64_OWNCHEATS_TXT);
