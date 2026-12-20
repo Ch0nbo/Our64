@@ -216,7 +216,31 @@ void dynarec(unsigned int address){
 			dst_block = blocks_get(address>>12); 
 			paddr = update_invalid_addr(address);
 		}
-		
+
+#ifdef __WIIU__
+		/* Our64: code where the N64 has no memory, such as 0x80800000 past the
+		 * 8 MB of RDRAM (gc_memory/memory.c). Nothing is compiled or run there:
+		 * the CPU waits for the next event, as in an idle loop, and handles it
+		 * here; an interrupt it takes runs its handler, which returns here. So
+		 * the game stays stopped while VIs, the pause menu and resume points go
+		 * on. Compiling from there read through NULL and crashed Our64. */
+		{
+			extern int our64_no_memory_at(unsigned long address, unsigned long paddr);
+			if(our64_no_memory_at(address, paddr)){
+				link_branch = NULL;
+				if((long)(next_interupt - Count) > 0)
+					Count = next_interupt;
+				last_addr = interp_addr = address;
+				our64_at_dispatcher = our64_at_boundary = 1;
+				gen_interupt();
+				our64_at_dispatcher = our64_at_boundary = 0;
+				address = interp_addr;
+				noCheckInterrupt = 0;
+				continue;
+			}
+		}
+#endif
+
 		if(!dst_block){
 			/*sprintf(txtbuffer, "block at %08x doesn't exist\n", address&~0xFFF);
 			DEBUG_print(txtbuffer, DBG_USBGECKO);*/

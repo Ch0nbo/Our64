@@ -3297,10 +3297,73 @@ void write_pifd()
      }
 }
 
+#ifdef __WIIU__
+/* Our64: code where the N64 has no memory, such as 0x80800000, just past the
+ * 8 MB of RDRAM. fast_mem_access gave NULL there and the recompiler read
+ * through it: Our64 itself crashed (DSI in pass0) in Super Mario 64 Chaos
+ * Edition and Simpsons Arcade (logs in GitHub issues 61 and 66) and in Sail
+ * Away 64, whose boot jumps there. The cartridge past the ROM's end counts too
+ * (ROMCache_pointer would read past the ROM's buffer).
+ *
+ * The dispatcher asks our64_no_memory_at before compiling and runs nothing
+ * there (ppc/Wrappers.c): the game stops where it jumped, as a game that
+ * crashed on an N64 does, while VIs, interrupts and HOME go on. A first try
+ * compiled a page of branches to themselves there instead: Sail Away 64 then
+ * made no VI again and the console froze (2026-12-19). Any other reader gets
+ * a page of zeros (nops) rather than NULL. */
+extern int rom_length;
+static unsigned long our64_no_memory[1024];
+
+static unsigned long *physical_lookup(unsigned long address)
+{
+   address &= 0x1ffffffc;
+
+   if (address < TOPOFMEM)
+     return (unsigned long*)(rdramb + address);
+   else if (address >= 0x10000000 && address - 0x10000000 < (unsigned long)rom_length)
+     return (unsigned long*)ROMCache_pointer(address - 0x10000000);
+   else if ((address & 0xffffe000) == 0x04000000)
+     return (unsigned long*)(SP_DMEMb + (address & 0x1ffc));
+   else
+     return NULL;
+}
+
+static unsigned long *mem_lookup(unsigned long address)
+{
+   if ((address & 0xc0000000) != 0x80000000)
+     address = virtual_to_physical_address(address, 2);
+   return physical_lookup(address);
+}
+
+/* Code at address (paddr: what update_invalid_addr gave for it, the address
+ * itself in KSEG0 and KSEG1, else the physical one) has no memory behind it:
+ * 1, and the first few such pages logged. No TLB lookup here (a miss would
+ * raise a TLB exception): it runs at every entry to the dispatcher. */
+int our64_no_memory_at(unsigned long address, unsigned long paddr)
+{
+   static unsigned long told_page = 1; /* no page starts at 1 */
+   static unsigned int told;
+   if (physical_lookup(paddr))
+     return 0;
+   if ((address & ~0xFFFul) != told_page && told < 8)
+     {
+	extern void report_line(const char *fmt, ...);
+	told_page = address & ~0xFFFul;
+	told++;
+	report_line("CPU: the game ran code at 0x%08lX, where the N64 has no memory: it stops there", address);
+     }
+   return 1;
+}
+#endif
+
 unsigned long *fast_mem_access(unsigned long address)
 {
    /* This code is performance critical, specially on pure interpreter mode.
     * Removing error checking saves some time, but the emulator may crash. */
+#ifdef __WIIU__
+   unsigned long *at = mem_lookup(address);
+   return at ? at : our64_no_memory + ((address & 0xffc) >> 2);
+#else
 
    if ((address & 0xc0000000) != 0x80000000)
      address = virtual_to_physical_address(address, 2);
@@ -3315,4 +3378,5 @@ unsigned long *fast_mem_access(unsigned long address)
      return (unsigned long*)(SP_DMEMb + (address & 0x1ffc));
    else
      return NULL;
+#endif
 }
