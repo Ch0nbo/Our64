@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include "GLideN64.h"
 #include "N64.h"
 #include "GBI.h"
@@ -1063,6 +1064,8 @@ void gDPTextureRectangle(f32 ulx, f32 uly, f32 lrx, f32 lry, s32 tile, s16 s, s1
 	gSP.tri_num += 2;
 }
 
+extern "C" void report_line(const char * _fmt, ...) __attribute__((weak)); // Our64's log (bench/source/report.c)
+
 void gDPFullSync()
 {
 	enum
@@ -1079,6 +1082,42 @@ void gDPFullSync()
 		DPC_STATUS_END_VALID = 0x200,		// Bit  9: End valid
 		DPC_STATUS_START_VALID = 0x400,		// Bit 10: Start valid
 	};
+
+	// Our64: the coverage Ocarina of Time (and the games of its engine with
+	// hack_subscreen) draws for its pause screen is read by the CPU: every
+	// pixel under full coverage goes through PreRender_AntiAliasFilter. This
+	// image stays on the GPU (copyAuxToRDRAM is off), so the CPU read whatever
+	// RDRAM held and filtered all 76,800 pixels: the pause menu took about
+	// 5 s to open, the game making no frame meanwhile (GitHub issue 26; Zach
+	// on the console, 2026-12-19). GLideN64 draws no partial coverage, so the
+	// image is full coverage (0xFF) everywhere, written once here, when the
+	// display list that drew it ends: the rows drawn into it only (the game
+	// draws smaller ones too, 64 wide), never past them. Its size is taken
+	// when the game leaves it (saveBuffer): by the end of the display list a
+	// 16-bit buffer the game set at the same address has replaced it.
+	if (gDP.m_subscreenCvg != 0) {
+		const u32 addr = gDP.m_subscreenCvg;
+		FrameBuffer * pCur = frameBufferList().getCurrent();
+		if (gDP.m_subscreenCvgRows == 0 && pCur != nullptr && pCur->m_startAddress == addr &&
+				pCur->m_size == G_IM_SIZ_8b) {
+			gDP.m_subscreenCvgWidth = pCur->m_width;
+			gDP.m_subscreenCvgRows = pCur->m_height;
+		}
+		const u32 width = gDP.m_subscreenCvgWidth, rows = gDP.m_subscreenCvgRows, bytes = width * rows;
+		gDP.m_subscreenCvg = gDP.m_subscreenCvgWidth = gDP.m_subscreenCvgRows = 0;
+		static unsigned told;
+		if (our64_rdram_writes && bytes != 0 && isRDRAMRangeValid(addr, bytes)) {
+			memset(RDRAM + addr, 0xFF, bytes);
+			if (report_line != nullptr && told < 8) {
+				told++;
+				report_line("GFX: pause screen coverage at 0x%06X (%u x %u) written as full", addr, width, rows);
+			}
+		} else if (report_line != nullptr && told < 8) {
+			told++;
+			report_line("GFX: pause screen coverage at 0x%06X not written (%s)", addr,
+				!our64_rdram_writes ? "RDRAM writes off" : bytes == 0 ? "its size was not seen" : "past RDRAM");
+		}
+	}
 
 	if (config.frameBufferEmulation.copyAuxToRDRAM != 0) {
 		frameBufferList().copyAux();

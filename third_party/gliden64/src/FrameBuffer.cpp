@@ -886,6 +886,13 @@ void FrameBufferList::saveBuffer(u32 _address, u16 _format, u16 _size, u16 _widt
 		bPrevIsDepth = m_pCurrent->m_isDepthBuffer;
 		m_pCurrent->m_readable = true;
 		m_pCurrent->updateEndAddress();
+		// Our64: the pause screen's coverage image is left: its size as drawn,
+		// for gDPFullSync. The game sets a 16-bit image at its address before
+		// the display list ends, and that buffer replaces it.
+		if (gDP.m_subscreenCvg == m_pCurrent->m_startAddress && m_pCurrent->m_size == G_IM_SIZ_8b) {
+			gDP.m_subscreenCvgWidth = m_pCurrent->m_width;
+			gDP.m_subscreenCvgRows = m_pCurrent->m_height;
+		}
 
 		if (!m_pCurrent->m_isDepthBuffer &&
 			!m_pCurrent->m_copiedToRdram &&
@@ -1031,8 +1038,15 @@ void FrameBufferList::saveBuffer(u32 _address, u16 _format, u16 _size, u16 _widt
 	}
 
 	if ((config.generalEmulation.hacks & hack_subscreen) != 0u &&
-		_format == G_IM_FMT_I && _size == G_IM_SIZ_8b)
+		_format == G_IM_FMT_I && _size == G_IM_SIZ_8b) {
 		gDP.m_subscreen = gDP.otherMode._u64 == 0x00000cf00f0a0004;
+		// Our64: this I8 image is the pause screen's coverage (Ocarina of
+		// Time's PreRender_CoverageRgba16ToI8; gDPFullSync fills it).
+		if (gDP.m_subscreen) {
+			gDP.m_subscreenCvg = _address;
+			gDP.m_subscreenCvgWidth = gDP.m_subscreenCvgRows = 0;
+		}
+	}
 
 	m_pCurrent->m_isDepthBuffer = _address == gDP.depthImageAddress;
 	m_pCurrent->m_isPauseScreen = m_pCurrent->m_isOBScreen = false;

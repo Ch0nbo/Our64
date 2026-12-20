@@ -367,6 +367,8 @@ struct gDPInfo
 	gDPTexrectInfo lastTexRectInfo;
 	texCoordBounds m_texCoordBounds;
 	bool m_subscreen{ false };
+	// Our64: the Zelda pause screen's coverage buffer (FrameBuffer.cpp, gDPFullSync)
+	u32 m_subscreenCvg{ 0 }, m_subscreenCvgWidth{ 0 }, m_subscreenCvgRows{ 0 };
 };
 
 extern gDPInfo gDP;
