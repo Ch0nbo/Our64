@@ -617,7 +617,30 @@ void aiLenChanged(void)
 }
 DWORD aiReadLength(void) { return 0; }
 void controllerCommand(int Control, BYTE *Command) { controller_command(Control, Command); }
-void getKeys(int Control, BUTTONS *Keys) { get_keys(Control, Keys); }
+/* Issue 38 (Bomberman 64: The Second Attack! loses the stick's left and
+ * right about 10 minutes in): with the hardware's SI times on (that game
+ * only), each change of the stick's side the game is given is logged, so a
+ * push the game ignored can be told from one it never got. */
+extern unsigned long (*our64_si_dma_delay)(int read); /* Not64's dma.c */
+static void stick_trace(int port, const BUTTONS *k)
+{
+	static int side[4];
+	static unsigned told;
+	const int x = k->X_AXIS, y = k->Y_AXIS;
+	const int now = x <= -30 ? -1 : x >= 30 ? 1 : 0;
+	if (now == side[port & 3] || told >= 2000)
+		return;
+	side[port & 3] = now;
+	told++;
+	report_line("STICK: VI %u port %d %s (x %d y %d)", player_vis(), port + 1,
+	            now < 0 ? "left" : now > 0 ? "right" : "centre", x, y);
+}
+void getKeys(int Control, BUTTONS *Keys)
+{
+	get_keys(Control, Keys);
+	if (our64_si_dma_delay)
+		stick_trace(Control, Keys);
+}
 void readController(int Control, BYTE *Command) { read_controller(Control, Command); }
 void (*fBRead)(DWORD addr) = 0;
 void (*fBWrite)(DWORD addr, DWORD size) = 0;
@@ -711,7 +734,6 @@ static void boot_patches_vi(void)
 
 /* SI DMA times (si_timing.h): Not64's 0x900 Count ticks, or the hardware's
  * as ares times them. */
-extern unsigned long (*our64_si_dma_delay)(int read); /* Not64's dma.c */
 static unsigned long si_dma_delay_hardware(int read)
 {
 	if (!read)
