@@ -317,6 +317,9 @@ inline bool keepDiscardsInPlace(const char * _romName)
 // Mario Party 2: characters, snowballs and ice slopes covered in speckles
 // (Ch0nbo/Our64 #50, the widescreen patch, which keeps the header name).
 // Mario Party 3 is confirmed fine without it (Zach, 2026-11-22): not here.
+// Bomberman 64: The Second Attack! shows the same wrong texels (Zach on the
+// console, 2026-12-20). "BOMBERMAN64U2" is the USA header name; Bomberman 64
+// ("BOMBERMAN64U") does not match it.
 // Whole texels from every texture (the debug word "fetchall", per game):
 // Batman Beyond: Return of the Joker had speckles on Batman; all highp moved
 // them onto the whole environment instead, whole texels cleared both (Zach on
@@ -351,7 +354,7 @@ inline bool allHighp(const char * _romName)
 		strstr(_romName, "DRACULA MOKUSHIROKU") != nullptr || // the Castlevanias in Japan
 		strstr(_romName, "Kirby64") != nullptr || strstr(_romName, "Lode Runner 3D") != nullptr ||
 		strstr(_romName, "CONKER BFD") != nullptr || strstr(_romName, "SMASH BROTHERS") != nullptr ||
-		strstr(_romName, "MarioParty2") != nullptr);
+		strstr(_romName, "MarioParty2") != nullptr || strstr(_romName, "BOMBERMAN64U2") != nullptr);
 }
 
 inline std::string highpEverywhere(std::string _ps)
