@@ -570,11 +570,59 @@ static int g_rumble_allowed[INPUT_PORTS] = { 1, 1, 1, 1 }; /* the player's Rumbl
 static int g_motor_on[INPUT_CONTROLLERS];
 static int g_motors_held;                       /* a menu is up: every motor off */
 
-/* Not64's PIF code, when the game writes the Rumble Pak's motor register. */
+/* Resident Evil 2 turns the motor on and off again inside one VI, every VI or
+ * two while it rumbles: seen only at the controller reads, once or twice a VI,
+ * the motor was always off and nothing rumbled (GitHub issue 64; holding each
+ * pulse is the reporter's fix). For that game only (input_rumble_short_pulses)
+ * a pulse runs the motor until MOTOR_HOLD_VIS VIs after it, to the next pulse:
+ * other games' are long enough to be read, and a hold would fill the gaps
+ * between them (Super Smash Bros.: 2 VIs on, 3 off). */
+#define MOTOR_HOLD_VIS 2
+#define MOTOR_BURST_GAP 12 /* VIs without a pulse: that rumble is over (the log) */
+static int g_motor_short;                      /* the game's pulses are held */
+static unsigned g_motor_pulse_vi[INPUT_PORTS]; /* the last pulse's VI + 1, 0 none */
+static struct { unsigned first, pulses, gap; } g_motor_burst[INPUT_PORTS]; /* for the log; first is a VI + 1 */
+static unsigned g_motor_bursts_told;
+
+/* Not64's PIF code, when the game writes the Rumble Pak's motor register. The
+ * game's thread, as motors() is in play. */
 void our64_rumble(int port, int on)
 {
-	if (port >= 0 && port < INPUT_PORTS)
-		g_motor_want[port] = on;
+	if (port < 0 || port >= INPUT_PORTS)
+		return;
+	g_motor_want[port] = on;
+	if (!on || !g_motor_short)
+		return;
+	unsigned now = player_vis() + 1;
+	if (!g_motor_burst[port].pulses) {
+		g_motor_burst[port].first = now;
+		g_motor_burst[port].gap = 0;
+	} else if (now - g_motor_pulse_vi[port] > g_motor_burst[port].gap)
+		g_motor_burst[port].gap = now - g_motor_pulse_vi[port];
+	g_motor_burst[port].pulses++;
+	g_motor_pulse_vi[port] = now;
+}
+
+/* The motor of a port whose game's pulses are held; logs each rumble once over. */
+static int motor_held(int port)
+{
+	if (!g_motor_short || !g_motor_pulse_vi[port])
+		return 0;
+	unsigned since = player_vis() + 1 - g_motor_pulse_vi[port];
+	if (since > MOTOR_BURST_GAP && g_motor_burst[port].pulses) {
+		if (g_motor_bursts_told++ < 100)
+			report_line("RUMBLE: port %d VI %u to %u, %u pulses, at most %u VIs apart", port + 1,
+			            g_motor_burst[port].first - 1, g_motor_pulse_vi[port] - 1, g_motor_burst[port].pulses,
+			            g_motor_burst[port].gap);
+		g_motor_burst[port].pulses = 0;
+	}
+	return since <= MOTOR_HOLD_VIS;
+}
+
+void input_rumble_short_pulses(int on)
+{
+	g_motor_short = on;
+	g_motor_bursts_told = 0;
 }
 
 void input_rumble_allow(int port, int on)
@@ -589,7 +637,7 @@ void input_rumble_hold(int held) { g_motors_held = held; }
 void input_rumble_reset(void)
 {
 	for (int p = 0; p < INPUT_PORTS; p++)
-		g_motor_want[p] = 0;
+		g_motor_want[p] = g_motor_pulse_vi[p] = g_motor_burst[p].pulses = 0;
 }
 
 /* Each read: the GamePad's motor plays a short pattern, renewed while on;
@@ -600,7 +648,8 @@ static void motors(void)
 	                               0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
 	for (int id = 0; id < INPUT_CONTROLLERS; id++) {
 		int port = input_port_of(&g_ports, id);
-		int want = !g_motors_held && port >= 0 && g_type[id] >= 0 && g_motor_want[port] && g_rumble_allowed[port];
+		int motor = port >= 0 && (g_motor_want[port] | motor_held(port));
+		int want = !g_motors_held && port >= 0 && g_type[id] >= 0 && motor && g_rumble_allowed[port];
 		if (id == 0) {
 			if (want)
 				VPADControlMotor(VPAD_CHAN_0, pattern, sizeof(pattern));

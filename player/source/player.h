@@ -125,6 +125,7 @@ void input_set_joining(int on);   /* off while the prompt runs: presses put no c
 void input_withhold(void);        /* a menu closes: buttons held now reach the game only once released */
 void input_rumble_allow(int port, int on); /* the player's Rumble setting for an N64 port */
 void input_rumble_hold(int held); /* a menu is up: every motor stops until released */
+void input_rumble_short_pulses(int on); /* the game's motor pulses are too short to read: hold each one (Resident Evil 2) */
 void input_rumble_reset(void);    /* a game ended, loaded or reset: every motor off */
 void input_claim(int id);         /* the controller that answered the prompt is player 1; its held
                                      buttons reach the game once released */

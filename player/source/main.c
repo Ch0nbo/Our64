@@ -2589,6 +2589,15 @@ static int play_game(int index)
 		}
 	if ((g_game_paks & GAMEDB_RUMBLE) && !strncmp(fixname, "Chameleon Twist ", 16))
 		player_pak_rumble_only(); /* not Chameleon Twist 2 */
+	/* Resident Evil 2's motor pulses end before a controller read sees them
+	 * (GitHub issue 64, input_wiiu.c). Every Western version by its header
+	 * name, Biohazard 2 by its checksums. */
+	{
+		int held = !strncmp(fixname, "Resident Evil II", 16) || (fix->crc1 == 0x7EAE2488 && fix->crc2 == 0x9D40A35A);
+		input_rumble_short_pulses(held);
+		if (held)
+			report_line("INPUT: each rumble pulse is held (Resident Evil 2's are too short to read)");
+	}
 	/* A Transfer Pak game: a Game Boy game's save from RetroArch, a Virtual
 	 * Console inject or OurGB, when there is one, goes in port 1's Transfer
 	 * Pak (tpak_wiiu.c). */
