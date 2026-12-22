@@ -12,7 +12,9 @@
 // for Star Fox 64 (U) V1.0 and V1.1 (commit 429ee3a647). Each note says, in
 // plain words, the problem Project64's file notes for the entry, if any.
 //
-// Not yet confirmed on a Wii U: every entry.
+// Tested on a Wii U, including but not limited to (2026-12-16 and 12-17):
+// Mario Kart 64 (U), Super Mario 64 (U), Star Fox 64 (U) V1.1, Mario Party 2
+// (U), Majora's Mask (U) and Paper Mario (U).
 //
 // Our64's two lines (cheats.h): "  ws" marks the game's widescreen cheat (the
 // one This Game's Settings > Picture > Shape offers); "  rs AAAAAAAA VVVV" is

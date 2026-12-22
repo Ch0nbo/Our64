@@ -40,4 +40,4 @@ way, change the commit above and in the header and README's License, and update 
 and code counts in `tests/test_cheats.c` (`pj64[]`) and its count of 54; an entry whose codes
 changed loses its `rs` lines until its values are found again (`pj64[]` holds their counts).
 
-The file's header names the source and whether each entry is confirmed on a Wii U.
+The file's header names the source and games tested on a Wii U.
