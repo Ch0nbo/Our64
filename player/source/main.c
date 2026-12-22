@@ -2515,14 +2515,19 @@ static int play_game(int index)
 		 * Armorines (Turok 2's engine, code at 0x0024xxxx-0x0029xxxx): unlinked
 		 * its busy seconds took 600-920 ms of game emulation, 36-57 VI/s and
 		 * 87-180 audio underruns in 2 min; linked 135-700 ms, 59.2-59.9 VI/s,
-		 * 4 underruns, "works well" (Zach, 2026-11-25). */
+		 * 4 underruns, "works well" (Zach, 2026-11-25).
+		 * South Park (the same engine, GitHub issue 55): unlinked, its busiest
+		 * 40 s took 96-99% of the CPU core, 57-59.5 VI/s and 37 underruns;
+		 * linked at most 49%, 59.7-59.9 VI/s and none (2026-12-22). */
 		our64_tlb_links = g_tlb_links_switch || !strncmp(fixname, "GAUNTLET LEGENDS", 16) ||
 		                  !strncmp(fixname, "CONKER BFD", 10) ||
 		                  !strncmp(fixname, "GOLDENEYE", 9) ||
 		                  !strncmp(fixname, "Indiana Jones", 13) ||
 		                  !strncmp(fixname, "Battle for Naboo", 16) ||
 		                  !strncasecmp(fixname, "Perfect Dark", 12) ||
-		                  !strncmp(fixname, "Armorines", 9);
+		                  !strncmp(fixname, "Armorines", 9) ||
+		                  /* not South Park Rally or Chef's Luv Shack: other engines */
+		                  (!strncasecmp(fixname, "South Park", 10) && strspn(fixname + 10, " ") == strlen(fixname + 10));
 		if (our64_tlb_links)
 			report_line("CPU: code at TLB addresses is linked; a TLB write cuts the links into its pages (tlb-links)");
 		{ /* Page-edge code (Not64's genEdgeGuard and linked pad, 2026-11-11): on with
