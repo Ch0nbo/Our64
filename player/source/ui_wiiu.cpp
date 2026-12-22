@@ -510,6 +510,39 @@ static GX2ColorBuffer g_shaped;
 
 void ui_gfx_set_picture_43(bool on) { g_picture_43 = on; }
 
+// The black at both sides of a picture w wide in the middle of "to", again for
+// every frame. Aroma draws its notifications into the very buffer given to
+// GX2CopyColorBufferToScanBuffer (its NotificationModule, function_patches.cpp),
+// so on sides drawn black only once, each place a notification slid through
+// stayed until Our64 closed (GitHub issue 59). Only the sides are written, from
+// a black surface: a clear of the whole buffer is up to 1920x1080.
+static GX2ColorBuffer g_black; // as large as the largest side asked for
+
+static void black_sides(GX2ColorBuffer & to, uint32_t w)
+{
+	const uint32_t W = to.surface.width, h = to.surface.height;
+	if (w >= W || g_copy_ctx == nullptr)
+		return;
+	const uint32_t left = (W - w) / 2, right = W - w - left; // right >= left
+	if (g_black.surface.image != nullptr && (g_black.surface.width < right || g_black.surface.height < h)) {
+		GX2DrawDone(); // the last copy may still read it
+		MEMFreeToDefaultHeap(g_black.surface.image);
+		g_black.surface.image = nullptr;
+	}
+	if (g_black.surface.image == nullptr) {
+		if (!alloc_color_buffer(g_black, right, h))
+			return;
+		memset(g_black.surface.image, 0, g_black.surface.imageSize);
+		DCFlushRange(g_black.surface.image, g_black.surface.imageSize);
+		GX2Invalidate(GX2_INVALIDATE_MODE_CPU, g_black.surface.image, g_black.surface.imageSize);
+	}
+	GX2Rect from[2] = { { 0, 0, int32_t(left), int32_t(h) }, { 0, 0, int32_t(right), int32_t(h) } };
+	GX2Point at[2] = { { 0, 0 }, { int32_t(left + w), 0 } };
+	const uint32_t skip = left == 0 ? 1 : 0;
+	GX2SetContextState(g_copy_ctx);
+	GX2CopySurfaceEx(&g_black.surface, 0, 0, &to.surface, 0, 0, 2 - skip, from + skip, at + skip);
+}
+
 // Settings > Picture's Filter (SHADER_, prompt.h). Scanlines, CRT and CRT
 // Curved are drawn for each screen at its own size (tv_pass.cpp), into
 // g_fx: for the TV WHB's TV buffer size, 1920x1080 for a 1080i/p TV, 1280x720
@@ -657,6 +690,8 @@ static GX2ColorBuffer * filtered(GX2ColorBuffer * frame, int which)
 		return nullptr;
 	}
 	fx.shape = g_picture_43;
+	if (g_picture_43)
+		black_sides(fx.buffer, (fx.buffer.surface.height * 4 / 3 + 1) & ~1u); // tv_pass_draw's width
 #ifndef OUR64_RELEASE
 	if (pad)
 		pad_rows_check(fx.buffer);
@@ -677,7 +712,7 @@ static GX2ColorBuffer * shaped(GX2ColorBuffer * frame)
 	if (g_shaped.surface.image == nullptr) {
 		if (!alloc_color_buffer(g_shaped, wide, h))
 			return frame;
-		// Black once: only the middle is written after.
+		// Black whole once; after, the middle and the sides are written each frame.
 		memset(g_shaped.surface.image, 0, g_shaped.surface.imageSize);
 		DCFlushRange(g_shaped.surface.image, g_shaped.surface.imageSize);
 	}
@@ -685,6 +720,7 @@ static GX2ColorBuffer * shaped(GX2ColorBuffer * frame)
 	GX2Point at = { int32_t((wide - w) / 2), 0 };
 	GX2SetContextState(g_copy_ctx);
 	GX2CopySurfaceEx(&frame->surface, 0, 0, &g_shaped.surface, 0, 0, 1, &from, &at);
+	black_sides(g_shaped, w);
 	GX2Flush();
 	return &g_shaped;
 }
