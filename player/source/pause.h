@@ -14,7 +14,11 @@
  * several discs (OurPS1's .m3u) has a seventh, Change disc, in the second
  * column's fourth place (every other item where it always is); while the
  * panel of what failed takes the room under the items, the items are three
- * columns of three and Change disc heads the third (hci review 2026-10-23). */
+ * columns of three and Change disc heads the third (hci review 2026-10-23).
+ * Now 4 and 4 (Zach's ruling 2026-12-16, cheats D1): Cheats heads the second
+ * column, one press from pause, as cheats are switched mid-play. Our64 never
+ * has a second disc, so Change disc left that grid; with the panel up the
+ * third column is This Game's Settings, Cheats, then Change disc. */
 #ifndef OUR64_PAUSE_H
 #define OUR64_PAUSE_H
 #include <stdint.h>
@@ -25,14 +29,16 @@ extern "C" {
 #endif
 
 enum { PAUSE_MENU, PAUSE_SLOTS, PAUSE_ASK };
-/* Two columns of three (Zach, 2026-10-17), the first column first: Resume,
- * Settings, Exit to Our ROMs; then Save state, Load state, Reset game.
- * Change disc only for a game on several discs (pause_ui.discs). */
+/* Two columns of four (first two of three, Zach, 2026-10-17), the first column
+ * first: Resume, This Game's Settings, Settings, Exit to Our ROMs; then Cheats,
+ * Save state, Load state, Reset game (cheats D1). Change disc only for a game
+ * on several discs (pause_ui.discs), and only in the three-column layout. */
 /* This Game's Settings (2026-11-11): the running game's own settings, the first
  * column's second, above Settings (Zach). Up on a column's first item goes to
- * its last and Down on the last to the first (Zach: seven items now). */
-enum { ITEM_RESUME, ITEM_SETTINGS, ITEM_EXIT, ITEM_SAVE, ITEM_LOAD, ITEM_RESET, ITEM_DISC, ITEM_OPTIONS, ITEMS };
-#define ITEM_ROWS 3 /* items in a column, without Change disc */
+ * its last and Down on the last to the first (Zach: seven items now).
+ * Cheats (2026-12-16, cheats D1): the second column's first, above Save state;
+ * "Cheats (2 on)" while any is on (pause_ui.cheats_on). */
+enum { ITEM_RESUME, ITEM_SETTINGS, ITEM_EXIT, ITEM_SAVE, ITEM_LOAD, ITEM_RESET, ITEM_DISC, ITEM_OPTIONS, ITEM_CHEATS, ITEMS };
 enum { SLOTS_SAVE, SLOTS_LOAD };
 enum { CARD_EMPTY, CARD_FILLED, CARD_DAMAGED, CARD_OTHER_VERSION, CARD_OTHER_GAME };
 /* Dialogs. ASK_HOME: "Exit to the Wii U Menu?". ASK_FAILED: what went wrong, one OK. */
@@ -59,6 +65,7 @@ typedef struct {
 	int discs, disc;   /* the game's discs (Change disc shows for 2 or more) and the one in, from 0 */
 	int disc_wanted;   /* PACT_DISC: the disc to put in; disc changes only when the engine took it */
 	int failure_shown; /* the panel of what failed is under the items: three columns, no fourth row */
+	int cheats_on;     /* cheats turned on for this game: Cheats reads "Cheats (2 on)" */
 	pause_card cards[CARDS];
 	char line[160];    /* save-slots: what the last action did ("Saved to Slot 2") */
 	char failed_title[64], failed_body[320]; /* ASK_FAILED */
@@ -71,7 +78,8 @@ enum { PEV_UP, PEV_DOWN, PEV_LEFT, PEV_RIGHT, PEV_OK, PEV_BACK, PEV_DELETE, PEV_
 /* What the caller must do; the card is p->card (PACT_SAVE) or p->ask_card. */
 enum { PACT_NONE, PACT_RESUME, PACT_SAVE, PACT_OVERWRITE, PACT_LOAD, PACT_DELETE, PACT_RESET,
        PACT_EXIT_ROMS, PACT_EXIT_WIIU, PACT_SETTINGS, PACT_OPTIONS,
-       PACT_DISC /* put in p->disc_wanted; the caller sets p->disc once the engine took it */ };
+       PACT_DISC, /* put in p->disc_wanted; the caller sets p->disc once the engine took it */
+       PACT_CHEATS /* open the Cheats page */ };
 /* target: for touches, pause_hit at the touch, -1 for none. A tap selects;
  * a tap on the selected thing acts as A. A touch counts only when it goes
  * down and comes up on the same thing. */
@@ -80,6 +88,7 @@ int pause_event(pause_ui *p, int event, int target);
  * own buttons, e.g. 2 for OK and 1 for Back on a Wii Remote held sideways,
  * and minus for Delete where there is no Y. Returns the count. */
 int pause_events(int type, uint32_t pressed, int *out, int max);
+uint32_t pause_ok_bits(int type); /* the SRC_ buttons pause_events reads as PEV_OK: A, and 2 on a Wii Remote alone */
 void pause_back_to_slots(pause_ui *p);   /* after a slot action: the same card stays selected */
 void pause_fail(pause_ui *p, const char *title, const char *body); /* ASK_FAILED over the current screen */
 void pause_exit_failed(pause_ui *p);     /* Exit found failed writes: back on the menu, Resume selected */
@@ -88,7 +97,7 @@ int  pause_card_kept(const pause_ui *p, int card); /* loadable, so overwriting i
 /* ---- layout, on the 854x480 canvas ---- */
 /* -1 in r[2] for an item the menu does not show (Change disc for one disc). */
 void pause_item_rect(const pause_ui *p, int item, int r[4]);
-int  pause_item_shown(const pause_ui *p, int item);
+int  pause_item_shown(const pause_ui *p, int item); /* the game has it; not that it is drawn: pause_item_rect's r[2] says that */
 /* Where the panel of what failed goes: under the items, above the legend. */
 void pause_failure_rect(int r[4]);
 void pause_card_rect(int shown, int card, int r[4]); /* one row of shown (pause_cards_shown), centred */

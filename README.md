@@ -98,14 +98,15 @@ as the SD card. Stroopwafel then has to be installed to the SLC, not the SD card
 
 Files Our64 writes, all under `sd:/wiiu/our64`:
 
-| Folder           | Holds                                            |
-| ---------------- | ------------------------------------------------ |
-| `saves/`         | in-game saves (cartridge saves, Controller Paks) |
-| `states/`        | save states and the autosave                     |
-| `config/`        | settings and button mappings                     |
-| `art/`           | covers (Fetch covers); `art/custom/` your own    |
-| `trash/`         | ROMs deleted in This Game's Settings             |
-| `player-log.txt` | which games ran and how, errors, crashes         |
+| Folder           | Holds                                             |
+| ---------------- | ------------------------------------------------- |
+| `saves/`         | in-game saves (cartridge saves, Controller Paks)  |
+| `states/`        | save states and the autosave                      |
+| `config/`        | settings, button mappings and which cheats are on |
+| `cheats/`        | your own cheat codes, one file per game           |
+| `art/`           | covers (Fetch covers); `art/custom/` your own     |
+| `trash/`         | ROMs deleted in This Game's Settings              |
+| `player-log.txt` | which games ran and how, errors, crashes          |
 
 Error screens show a code such as `OUR-0104`. What each one means and how to fix it:
 [docs/errors.md](docs/errors.md).
@@ -144,20 +145,68 @@ name. The magnifier at the start of the letter bar searches titles and file name
 Each game has its own settings: press X on it in Our ROMs (Game Settings), or pause the game and choose
 This Game's Settings.
 
-- **Picture:** this game's own Screen mode, Shape, Speed display, Filter and Resolution. Default follows
-  Settings > Picture. Changing a running game's Resolution restarts it.
+- **Picture:** this game's own Screen mode, Shape, Speed display, Filter and Resolution. Default follows Settings >
+  Picture. Changing a running game's Resolution restarts it. Some games can draw in 16:9 with a widescreen cheat:
+  This Game's Settings > Picture > Shape > 16:9 widescreen cheat, or the game's Widescreen 16:9 cheat.
 - **Fixes:** for a ROM hack. Our64 finds a game's fixes by its ROM header, which a hack often changes, so
   a hack can miss the fixes of the game it is made from (Rumble Pak, picture fixes, save size, speed). Auto
   finds that game for some hacks (GoldenEye X, Goldfinger 64, hacks that keep their game's code) and never
   changes a retail game. None uses the ROM's own header alone, for a hack Auto gets wrong. Or pick the game
   here and the hack gets its fixes. The list holds the games most hacks are made from and the games whose
   fixes no other game has. A change in a running game restarts it.
+- **Cheats:** this game's GameShark codes, as in the pause menu (see [Cheats](#cheats)). From Our ROMs it has no
+  Find a new code..., which needs the game running.
 - **Cover:** the fetched cover (fetched now for this game when the card has none), or a PNG image you choose from the SD card. A PNG named like the ROM file in
   `sd:/wiiu/our64/art/custom/` (`My Game.z64` or `My Game.zip` takes `My Game.png`) works too.
-- **Rename:** changes the ROM file's name. Its favorite star, options and cover go with it.
-- **Delete:** moves the ROM to `sd:/wiiu/our64/trash/`. Its saves and save states stay.
+- **Rename:** changes the ROM file's name. Its favorite star, options, cover, codes file and cheats' On/Off go
+  with it.
+- **Delete:** moves the ROM to `sd:/wiiu/our64/trash/`. Its saves, save states and codes file stay.
 
 Rename and Delete need the game closed and its ROM on the SD card.
+
+## Cheats
+
+Pause the game and choose Cheats, or open This Game's Settings > Cheats. The box beside the list shows the selected
+cheat's full name, what it does and its choices. Press A on a cheat to switch it On or Off; on a cheat with
+choices, A moves to them, A picks one and B goes back. A cheat stays On for its game until you turn it off. As the
+Cheats page warns, cheats can crash the game or corrupt its saves.
+
+- **Bundled cheats:** mupen64plus's cheat list and Our64's widescreen cheats, found by the ROM's header.
+- **Widescreen 16:9:** the same setting as This Game's Settings > Picture > Shape > 16:9 widescreen cheat. Turned
+  off in a running game, or in one that will resume, it gives back the game's own picture at once, or after Reset
+  game for some games (the box says so).
+- **Your codes:** a text file in `sd:/wiiu/our64/cheats/`, the ROM file's name with `.txt` added
+  (`My Game.z64` takes `My Game.z64.txt`). With the last row selected, the box beside the list names it. Each
+  cheat is a name line, then its code lines: 8 hex digits (0-9, A-F), a space, 4 hex digits. Lines starting with
+  `//` or `#` are skipped. A cheat with a line Our64 can't read can't be turned on, and the Cheats page names that
+  line. Codes work only on the game version they were made for. Y (minus on a Wii Remote) deletes one of your
+  codes, after asking.
+
+  An example codes file, `Legend of Zelda, The - Ocarina of Time (USA).z64.txt`:
+
+  ```
+  // Ocarina of Time (USA) 1.0
+  Max heart containers
+  8111A5FE 0140
+  Infinite magic
+  D011A609 0008
+  8011A60A 0001
+  8011A60C 0001
+  8011A603 0060
+  ```
+
+- **GameShark button:** cheats with codes starting with 88 or 89 run only while you hold it; the list tags them
+  "(GameShark button)". Set it in Settings > Controllers > Edit buttons, the GameShark button row. Hold it on any
+  controller.
+- **Find a new code...:** finds where the game keeps a number, such as lives or coins, and makes a code that sets
+  it. It is the last row of the Cheats list in a paused game.
+  1. Size: Small numbers (0-255) or Large numbers (0-65535).
+  2. Start: I know the value (type the number the game shows), or Start: I don't know the value.
+  3. Choose Resume, play until the number changes, pause, and open Find a new code... again. Say what happened:
+     It is now... (type the new number), It went up, It went down, It changed or It stayed the same.
+  4. Repeat until Show matches lists the places (50 or fewer).
+  5. Choose one. Set it now changes it once, to test. Make a code: set its Value and Name, then Save code: the code
+     goes into your codes file and is switched On.
 
 ## Reporting a problem
 
@@ -207,7 +256,7 @@ The other scripts in `tools/` say what they do in their first lines.
 
 ## License
 
-Our64's own code is GPL-2.0-or-later ([LICENSE](LICENSE)). The code in `third_party/` keeps its own license: Not64 and GLideN64 are GPL-2.0, CafeGLSL is MIT, FatFs R0.16 has its own BSD-style license. The updater links devkitPro's builds of curl (the curl license) and Mbed TLS (Apache-2.0 or GPL-2.0-or-later), and includes Mozilla's root certificates as extracted by the curl project (MPL-2.0).
+Our64's own code is GPL-2.0-or-later ([LICENSE](LICENSE)). The code in `third_party/` keeps its own license: Not64 and GLideN64 are GPL-2.0, CafeGLSL is MIT, FatFs R0.16 has its own BSD-style license, and the bundled cheat list is mupen64plus's mupencheat.txt (GPL-2.0-or-later). Our64's own widescreen cheats (`third_party/mupencheat/our64cheat.txt`) are the 16:9 entries of Project64's enhancement files (`Config/Enhancements` of Project64 develop 0cb25d1130, GPL-2.0). The updater links devkitPro's builds of curl (the curl license) and Mbed TLS (Apache-2.0 or GPL-2.0-or-later), and includes Mozilla's root certificates as extracted by the curl project (MPL-2.0).
 
 ## History
 

@@ -88,7 +88,7 @@ OFILES		:=	$(addprefix $(BUILD)/not64/,$(NOT64_SRC:.c=.o)) \
 			$(BUILD)/source/main.o $(BUILD)/source/plugins.o $(BUILD)/source/audio.o $(BUILD)/source/video.o \
 			$(BUILD)/source/alloc_stats.o $(BUILD)/source/saves.o $(BUILD)/source/saves_wiiu.o $(BUILD)/source/states.o $(BUILD)/source/states_wiiu.o $(BUILD)/source/writer.o $(BUILD)/source/input.o $(BUILD)/source/input_wiiu.o \
 			$(BUILD)/source/prompt.o $(BUILD)/source/notices.o $(BUILD)/source/ui_wiiu.o $(BUILD)/source/tv_pass.o $(BUILD)/source/ui_draw.o $(BUILD)/source/theme.o $(BUILD)/source/pause.o $(BUILD)/source/pause_wiiu.o \
-			$(BUILD)/source/library.o $(BUILD)/source/library_wiiu.o $(BUILD)/source/romzip.o $(BUILD)/source/setup.o $(BUILD)/source/setup_wiiu.o $(BUILD)/source/gamedb.o $(BUILD)/source/covertitles.o $(BUILD)/source/covertitles_find.o $(BUILD)/source/covercodes.o $(BUILD)/source/covers.o $(BUILD)/source/covers_wiiu.o $(BUILD)/source/gameopt.o $(BUILD)/source/fixes.o $(BUILD)/source/keyboard_wiiu.o \
+			$(BUILD)/source/library.o $(BUILD)/source/library_wiiu.o $(BUILD)/source/romzip.o $(BUILD)/source/setup.o $(BUILD)/source/setup_wiiu.o $(BUILD)/source/gamedb.o $(BUILD)/source/covertitles.o $(BUILD)/source/covertitles_find.o $(BUILD)/source/covercodes.o $(BUILD)/source/covers.o $(BUILD)/source/covers_wiiu.o $(BUILD)/source/gameopt.o $(BUILD)/source/fixes.o $(BUILD)/source/keyboard_wiiu.o $(BUILD)/source/cheatdb_wiiu.o $(BUILD)/source/cheats.o $(BUILD)/source/cheatstate.o $(BUILD)/source/cheatsearch.o $(BUILD)/source/cheats_ui.o $(BUILD)/source/cheats_wiiu.o \
 			$(BUILD)/source/update.o $(BUILD)/source/update_wiiu.o $(BUILD)/cacert_pem.o \
 			$(BUILD)/source/tpak.o $(BUILD)/source/tpak_wiiu.o $(BUILD)/source/mocha_wiiu.o $(BUILD)/source/usbfs.o $(BUILD)/source/usbfs_wiiu.o $(BUILD)/source/cpuprof.o $(BUILD)/source/blackbox.o $(BUILD)/minilzo.o $(BUILD)/cxd4.o $(BUILD)/source/gb_tower_hle.o \
 			$(BUILD)/replay/core_wiiu.o \
@@ -160,6 +160,14 @@ $(BUILD)/source/ui_wiiu.o: source/ui_wiiu.cpp data/cat1.jpg data/cat2.jpg data/n
 	@mkdir -p $(dir $@)
 	@echo ui_wiiu.cpp
 	@$(CXX) -MMD -MP $(UI_FLAGS) -I$(BENCH)/source -DOUR64_DATA='"$(CURDIR)/data"' -c $< -o $@
+
+# The bundled cheat list and Our64's own list (third_party/mupencheat), built in by .incbin.
+CHEATDB		:=	$(CURDIR)/../third_party/mupencheat/mupencheat.txt
+OWNCHEATS	:=	$(CURDIR)/../third_party/mupencheat/our64cheat.txt
+$(BUILD)/source/cheatdb_wiiu.o: source/cheatdb_wiiu.c $(CHEATDB) $(OWNCHEATS)
+	@mkdir -p $(dir $@)
+	@echo cheatdb_wiiu.c
+	@$(CC) -MMD -MP $(CFLAGS) -std=gnu23 -DOUR64_CHEATDB='"$(CHEATDB)"' -DOUR64_OWNCHEATS='"$(OWNCHEATS)"' -c $< -o $@
 
 # The system keyboard (nn::swkbd), drawn through the UI's video driver.
 $(BUILD)/source/keyboard_wiiu.o: source/keyboard_wiiu.cpp

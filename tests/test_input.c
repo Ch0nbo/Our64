@@ -278,6 +278,139 @@ static void test_names_for_people(void)
 	CHECK(!input_map_equal(&a, &b));
 }
 
+/* The GameShark button (cheats D12): its own line, written only when the map
+ * owns it; a file without it reads as not owning one. */
+static int file_has(const char *path, const char *what)
+{
+	char buf[4096];
+	FILE *f = fopen(path, "r");
+	if (!f)
+		return 0;
+	size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+	fclose(f);
+	buf[n] = 0;
+	return strstr(buf, what) != NULL;
+}
+
+static void test_gameshark_line(void)
+{
+	input_map maps[INPUT_TYPES], back[INPUT_TYPES];
+	for (int t = 0; t < INPUT_TYPES; t++)
+		input_default_map(t, &maps[t]);
+	CHECK(maps[INPUT_GAMEPAD].gs == 0 && maps[INPUT_GAMEPAD].gs_own == 0);
+	const char *path = "build/test_input_gs.cfg";
+	/* with the line */
+	maps[INPUT_GAMEPAD].gs = BIT(SRC_MINUS) | BIT(SRC_LSTICK_PRESS);
+	maps[INPUT_GAMEPAD].gs_own = 1;
+	maps[INPUT_PRO].gs_own = 1; /* owns None */
+	CHECK(input_config_write(path, maps) == 0);
+	CHECK(file_has(path, "GameShark = - LStick-Press\n"));
+	CHECK(file_has(path, "GameShark = none\n"));
+	for (int t = 0; t < INPUT_TYPES; t++) {
+		input_default_map(t, &back[t]);
+		back[t].gs = BIT(SRC_X); /* what the file does not set is kept */
+	}
+	CHECK(input_config_read(path, back) == 0);
+	CHECK(back[INPUT_GAMEPAD].gs == (BIT(SRC_MINUS) | BIT(SRC_LSTICK_PRESS)) && back[INPUT_GAMEPAD].gs_own == 1);
+	CHECK(back[INPUT_PRO].gs == 0 && back[INPUT_PRO].gs_own == 1);
+	CHECK(back[INPUT_CLASSIC].gs == BIT(SRC_X) && back[INPUT_CLASSIC].gs_own == 0);
+	/* without it: a map that does not own one writes no line, and reads back not owning one */
+	for (int t = 0; t < INPUT_TYPES; t++)
+		input_default_map(t, &maps[t]);
+	maps[INPUT_GAMEPAD].gs = BIT(SRC_MINUS); /* a profile showing the default's */
+	CHECK(input_config_write(path, maps) == 0);
+	CHECK(!file_has(path, "GameShark"));
+	for (int t = 0; t < INPUT_TYPES; t++) {
+		input_default_map(t, &back[t]);
+		back[t].gs = BIT(SRC_Y);
+		back[t].gs_own = 1; /* seeded from a map that owns one: the section says it does not */
+	}
+	CHECK(input_config_read(path, back) == 0);
+	CHECK(back[INPUT_GAMEPAD].gs_own == 0 && back[INPUT_GAMEPAD].gs == BIT(SRC_Y));
+	/* a file from before the GameShark button reads with no lines skipped */
+	const char *old = write_tmp("[gamepad]\nA = A\nDead zone = 10%\nRange = 80\n");
+	input_default_map(INPUT_GAMEPAD, &back[INPUT_GAMEPAD]);
+	CHECK(input_config_read(old, back) == 0 && back[INPUT_GAMEPAD].gs_own == 0 && back[INPUT_GAMEPAD].gs == 0);
+	/* hand edited: case and commas, as the inputs */
+	const char *hand = write_tmp("[pro]\ngameshark = minus\n[classic]\nGAMESHARK = -, LStick-Press\n");
+	CHECK(input_config_read(hand, back) == 1); /* "minus" is not a button name */
+	CHECK(back[INPUT_CLASSIC].gs == (BIT(SRC_MINUS) | BIT(SRC_LSTICK_PRESS)) && back[INPUT_CLASSIC].gs_own == 1);
+	remove(path);
+}
+
+static void test_gameshark_equal_held_and_profiles(void)
+{
+	input_map a, b;
+	input_default_map(INPUT_GAMEPAD, &a);
+	b = a;
+	b.gs = BIT(SRC_MINUS);
+	CHECK(!input_map_equal(&a, &b));
+	b = a;
+	b.gs_own = 1; /* owning None is still None */
+	CHECK(input_map_equal(&a, &b));
+
+	a.gs = BIT(SRC_MINUS);
+	input_raw r = pressed(BIT(SRC_MINUS) | BIT(SRC_A));
+	CHECK(input_gs_held(&a, &r));
+	r = pressed(BIT(SRC_A));
+	CHECK(!input_gs_held(&a, &r));
+	b.gs = 0;
+	r = pressed(0xFFFFFFFFu);
+	CHECK(!input_gs_held(&b, &r)); /* None: never held */
+	/* a stick direction: held as a digital N64 input is pressed (past half, after the dead zone) */
+	a.gs = BIT(SRC_LSTICK_UP);
+	r = pressed(0);
+	r.ly = 0.9f;
+	CHECK(input_gs_held(&a, &r));
+	r.ly = 0.4f;
+	CHECK(!input_gs_held(&a, &r));
+	r.ly = -0.9f;
+	CHECK(!input_gs_held(&a, &r));
+	a.gs = BIT(SRC_RSTICK_LEFT);
+	r = pressed(0);
+	r.rx = -1.0f;
+	CHECK(input_gs_held(&a, &r));
+
+	/* names into a short buffer: cut, ended, and nothing written past it */
+	char small[16];
+	memset(small, '#', sizeof(small));
+	input_sources_text(small, 8, 0x0FFFFFFFu, INPUT_PRO);
+	CHECK(strlen(small) < 8 && !strncmp(small, "A, B, X", 7));
+	for (unsigned i = 8; i < sizeof(small); i++)
+		CHECK(small[i] == '#');
+
+	/* D12: a profile with none of its own takes the default's */
+	input_map all, prof;
+	input_default_map(INPUT_PRO, &all);
+	all.gs = BIT(SRC_MINUS);
+	all.gs_own = 1;
+	input_default_map(INPUT_PRO, &prof);
+	prof.gs = BIT(SRC_Y); /* stale */
+	input_profile_resolve(&prof, &all);
+	CHECK(prof.gs == BIT(SRC_MINUS) && prof.gs_own == 0);
+	prof.gs = 0;
+	prof.gs_own = 1; /* its own None */
+	input_profile_resolve(&prof, &all);
+	CHECK(prof.gs == 0 && prof.gs_own == 1);
+	/* C13 over D12: an inherited button the profile uses for an N64 input stays that input's */
+	input_default_map(INPUT_PRO, &prof);
+	prof.sources[N64_L] |= BIT(SRC_MINUS);
+	all.gs = BIT(SRC_MINUS) | BIT(SRC_LSTICK_PRESS);
+	input_profile_resolve(&prof, &all);
+	CHECK(prof.gs == BIT(SRC_LSTICK_PRESS) && prof.gs_own == 0);
+	CHECK(prof.sources[N64_L] == (BIT(SRC_L) | BIT(SRC_MINUS)));
+	all.gs = BIT(SRC_MINUS);
+	input_profile_resolve(&prof, &all);
+	CHECK(prof.gs == 0 && (prof.sources[N64_L] & BIT(SRC_MINUS)));
+	/* a profile that owns its button is untouched */
+	input_map owned = prof;
+	owned.gs = BIT(SRC_RSTICK_PRESS);
+	owned.gs_own = 1;
+	input_map before = owned;
+	input_profile_resolve(&owned, &all);
+	CHECK(!memcmp(&owned, &before, sizeof(owned)));
+}
+
 int main(void)
 {
 	test_default_gamepad();
@@ -291,6 +424,8 @@ int main(void)
 	test_reorder();
 	test_gone_controllers();
 	test_names_for_people();
+	test_gameshark_line();
+	test_gameshark_equal_held_and_profiles();
 	if (g_failed)
 		return 1;
 	printf("  all passed\n");

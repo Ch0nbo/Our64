@@ -15,3 +15,7 @@
   name: "Player who saves before a hard part"
   need: "Keep a copy of the game before a boss or a risky jump, go back to it as often as they like, and never lose a copy by pressing the wrong button"
   # Accepted by Zach with the pause flow (2026-10-16).
+- id: 6
+  name: "Player who uses GameShark codes"
+  need: "Turn on cheats and patch codes (widescreen hacks, codes from a ROM hack's FAQ) for one game without editing the ROM, switch them mid-game, and make a new code when none exists"
+  # Proposed with the cheats design (2026-12-16).

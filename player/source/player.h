@@ -119,6 +119,8 @@ uint32_t input_keys(int port);    /* BUTTONS.Value for N64 port 0-3 */
 void input_age_reset(void);       /* input delay: the reading's age at the game's polls (issue #19) */
 unsigned input_age_stats(double *median, double *p95, double *p99, double *most);
 int  input_waiting_port(void);    /* a port whose controller is gone, or -1 */
+int  input_gs_held_any(void);    /* the GameShark button held on any connected controller, at the last read */
+int  input_gs_set_any(void);     /* a connected controller has a GameShark button in the mapping in use */
 int  input_take_home(void);       /* HOME was pressed on any controller since the last call */
 void input_post_home(void);       /* HOME was pressed while the system keyboard read the controllers */
 void input_set_joining(int on);   /* off while the prompt runs: presses put no controller in a port */

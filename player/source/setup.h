@@ -249,11 +249,13 @@ int  start_legend(const start_ui *s, int type, pause_key *keys, int max);
  * Category does (Zach: what people are used to), or asks. Picture: Settings >
  * Picture's rows for this game, Resolution among them (2026-11-27, Zach: set
  * from the same Picture screen; it was a row of its own). Fixes (2026-11-13): Auto, None (2026-11-22), or a
- * retail game whose fixes a ROM hack of it gets (fixes.h), from a list A to Z. Cover: the
+ * retail game whose fixes a ROM hack of it gets (fixes.h), from a list A to Z. Cheats
+ * (2026-12-16): the Cheats page, from the pause menu too; its value is how many
+ * are on, Off, or None for this game (the caller gives the counts). Cover: the
  * fetched one, or an image picked with the folder finder. Delete: from Our
  * ROMs only (not while the game runs); greyed on a USB drive, which Our64
  * never writes to. ---- */
-enum { OPT_PICTURE, OPT_FIXES, OPT_COVER, OPT_RENAME, OPT_DELETE, OPT_ROWS }; /* Zach's order, 2026-11-11; Fixes 2026-11-13; Resolution into Picture 2026-11-27 */
+enum { OPT_PICTURE, OPT_FIXES, OPT_CHEATS, OPT_COVER, OPT_RENAME, OPT_DELETE, OPT_ROWS }; /* Zach's order, 2026-11-11; Fixes 2026-11-13; Resolution into Picture 2026-11-27; Cheats 2026-12-16 */
 enum { COVER_NONE, COVER_FETCHED, COVER_CUSTOM };
 typedef struct {
 	int row;
@@ -263,17 +265,20 @@ typedef struct {
 	int can_delete;   /* from Our ROMs: the Rename and Delete rows are there */
 	int delete_off;   /* on a USB drive: Rename and Delete are greyed */
 	int paused;       /* opened from the pause menu: the game is running */
+	int cheats_listed; /* the game's cheats, bundled and the player's (options_cheats) */
+	int cheats_on;     /* of them, turned on */
 	int touched;
 } options_ui;
-enum { OACT_NONE, OACT_BACK, OACT_HOME, OACT_PICTURE, OACT_FIXES, OACT_COVER, OACT_RENAME, OACT_DELETE };
+enum { OACT_NONE, OACT_BACK, OACT_HOME, OACT_PICTURE, OACT_FIXES, OACT_COVER, OACT_RENAME, OACT_DELETE, OACT_CHEATS };
 void options_open(options_ui *o, int picture_set, int cover, int can_delete, int delete_off, int paused);
+void options_cheats(options_ui *o, int listed, int on); /* Cheats' value: "N on", "Off", or "None for this game" (listed 0); 0, 0 after open */
 int  options_rows(const options_ui *o);
 int  options_event(options_ui *o, int event, int target);
 const char *options_row_name(int row);
 int  options_row_off(const options_ui *o, int row);   /* greyed: shown, A does nothing */
 void options_value(const options_ui *o, int row, char *out, unsigned size);
 const char *options_row_about(const options_ui *o);
-void options_row_rect(const options_ui *o, int row, int r[4]); /* five rows sit closer than Settings' four; row == rows: the about line's place */
+void options_row_rect(const options_ui *o, int row, int r[4]); /* six rows (Our ROMs) sit closer than Settings' four; row == rows: the about line's place */
 int  options_hit(const options_ui *o, int x, int y);   /* row, or -1 */
 int  options_legend(const options_ui *o, int type, pause_key *keys, int max);
 
@@ -284,25 +289,29 @@ int  options_legend(const options_ui *o, int type, pause_key *keys, int max);
  * what every game has until the player picks something else here; picking
  * Default again clears it. set[]: the game's own value per row, -1 Default.
  * pick[]: the column left/right is on (0 Default, then the values); A applies
- * it (GPACT_SET: row and pick, then gamepic_applied). */
+ * it (GPACT_SET: row and pick, then gamepic_applied). A game with a
+ * widescreen cheat (wide_cheat, 2026-12-17) has a 4th Shape column, "16:9
+ * widescreen cheat" (GAMEOPT_SHAPE_CHEAT); on a game without one, a Shape
+ * set to it reads as Default. */
 typedef struct {
 	int row;
 	int set[PIC_ROWS];
 	int pick[PIC_ROWS];
 	int gamepad;      /* a GamePad is connected: GamePad only can be picked */
+	int wide_cheat;   /* the game has a widescreen cheat: Shape's 4th column */
 	int touched;
 } gamepic_ui;
 enum { GPACT_NONE, GPACT_BACK, GPACT_HOME, GPACT_SET };
-void gamepic_open(gamepic_ui *g, int mode, int shape, int speed, int filter, int lines, int gamepad); /* each -1 for Default; lines GAMEOPT_DEFAULT */
+void gamepic_open(gamepic_ui *g, int mode, int shape, int speed, int filter, int lines, int gamepad, int wide_cheat); /* each -1 for Default; lines GAMEOPT_DEFAULT */
 int  gamepic_event(gamepic_ui *g, int event, int target);
 void gamepic_applied(gamepic_ui *g);
-int  gamepic_columns(int row);                       /* Default and the row's values */
-const char *gamepic_column_name(int row, int i);     /* "Default", "TV only", ... */
+int  gamepic_columns(const gamepic_ui *g, int row);  /* Default and the row's values (Shape's widescreen cheat with wide_cheat) */
+const char *gamepic_column_name(int row, int i);     /* "Default", "TV only", ..., "16:9 widescreen cheat" */
 int  gamepic_off(const gamepic_ui *g, int row, int i);
 void gamepic_value_rect(int row, int i, int r[4]);   /* four fit beside the row's name */
 int  gamepic_lines(const gamepic_ui *g);             /* Resolution's set value as lines: GAMEOPT_DEFAULT, 480, 720, GAMEOPT_NATIVE */
 int  gamepic_pick_lines(const gamepic_ui *g);        /* the same for the column picked */
-int  gamepic_hit(int x, int y);                      /* as picture_hit */
+int  gamepic_hit(const gamepic_ui *g, int x, int y); /* as picture_hit */
 int  gamepic_legend(const gamepic_ui *g, int type, pause_key *keys, int max);
 
 /* A page of choices, the one in use marked (Resolution, Cover, Fixes): A
@@ -431,7 +440,8 @@ int  order_press(order_ui *o, int id); /* A on controller id; 1 when every contr
 
 /* Edit buttons opens on the button list (test layout 2026-10-29,
  * docs/plans/2026-10-29-stable-release-decisions.md item 2): the 18 N64
- * inputs, then Dead zone and Range. A captures a new button, Y adds one, X
+ * inputs, the GameShark button (cheats, Zach 2026-12-16), then Dead zone
+ * and Range. A captures a new button, Y adds one, X
  * clears; on a Wii Remote or Nunchuk plus adds and minus clears. L or R
  * switches between All games and the paused game's tab. Minus resets the tab
  * shown (All games to Our64's buttons; the game's tab removes its profile)
@@ -439,7 +449,7 @@ int  order_press(order_ui *o, int id); /* A on controller id; 1 when every contr
  * at once: menus read the controllers' own buttons, never the mapping, so no
  * change can lock a player out. The actions are on the legend, not rows in
  * the list (Zach, 2026-10-18). */
-enum { MAP_DEAD_ZONE = N64_INPUTS, MAP_RANGE, MAP_ROWS };
+enum { MAP_GS = N64_INPUTS, MAP_DEAD_ZONE, MAP_RANGE, MAP_ROWS };
 enum { MAP_LIST, MAP_CAPTURE, MAP_FAILED };
 enum { MAP_TAB_ALL, MAP_TAB_GAME };
 /* Edit buttons' own presses, beside pause.h's PEV_ ones (mapping_events) */
@@ -489,6 +499,12 @@ void mapping_profile_removed(mapping_ui *m);
 void mapping_fail(mapping_ui *m, const char *title, const char *body);
 int  mapping_can_reset(const mapping_ui *m);    /* minus does something: a reset, or its undo */
 void mapping_row_text(const mapping_ui *m, int row, char *label, unsigned label_size, char *value, unsigned value_size);
+/* The capture's words: "Press the button for N64 A", "Press a button to add to GameShark button". */
+void mapping_capture_text(const mapping_ui *m, char *out, unsigned size);
+/* The line under the list for the selected row ("" for none): on the
+ * GameShark row, the buttons of this controller no row uses. out: MAP_UNDER_LINE bytes. */
+#define MAP_UNDER_LINE 320 /* every button free: "Free on this controller: " and all 28 names, 289 bytes */
+void mapping_under_line(const mapping_ui *m, char *out, unsigned size);
 void mapping_headline(const mapping_ui *m, char *out, unsigned size, char *sub, unsigned sub_size);
 const char *mapping_tab_name(const mapping_ui *m, int tab);
 void mapping_row_rect(int shown, int r[4]);     /* the shown-th row on screen */

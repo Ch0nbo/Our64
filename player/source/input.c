@@ -8,6 +8,7 @@
 #include <strings.h>
 
 #define BIT(s) (1u << (s))
+#define STICK_DIRS (0xFFu << SRC_LSTICK_UP) /* the eight stick directions, LStick-Up to RStick-Right */
 
 static const char *const g_src_name[SRC_COUNT] = {
 	"A", "B", "X", "Y", "L", "R", "ZL", "ZR", "+", "-",
@@ -158,6 +159,50 @@ uint32_t input_eval(const input_map *m, const input_raw *r)
 	return buttons << 16 | (uint32_t)(uint8_t)(int8_t)x << 8 | (uint8_t)(int8_t)y;
 }
 
+int input_gs_held(const input_map *m, const input_raw *r)
+{
+	if (!m->gs)
+		return 0;
+	if (r->buttons & m->gs & ~STICK_DIRS)
+		return 1;
+	if (!(m->gs & STICK_DIRS))
+		return 0;
+	/* a stick direction as a digital N64 input: one input pressed by gs alone */
+	input_map one;
+	memset(&one, 0, sizeof(one));
+	one.dead_zone = m->dead_zone;
+	one.range = m->range;
+	one.sources[N64_A] = m->gs & STICK_DIRS;
+	return (input_eval(&one, r) >> 16 & g_n64_bit[N64_A]) != 0;
+}
+
+void input_profile_resolve(input_map *profile, const input_map *all)
+{
+	if (profile->gs_own)
+		return;
+	uint32_t used = 0;
+	for (int i = 0; i < N64_INPUTS; i++)
+		used |= profile->sources[i];
+	profile->gs = all->gs & ~used; /* a source presses one input: the profile's N64 input wins */
+}
+
+uint32_t input_type_sources(int type)
+{
+	const uint32_t dpad = BIT(SRC_UP) | BIT(SRC_DOWN) | BIT(SRC_LEFT) | BIT(SRC_RIGHT);
+	const uint32_t lstick = BIT(SRC_LSTICK_UP) | BIT(SRC_LSTICK_DOWN) | BIT(SRC_LSTICK_LEFT) | BIT(SRC_LSTICK_RIGHT);
+	const uint32_t wiimote = BIT(SRC_A) | BIT(SRC_B) | BIT(SRC_PLUS) | BIT(SRC_MINUS) | dpad | BIT(SRC_1) | BIT(SRC_2);
+	const uint32_t classic = BIT(SRC_A) | BIT(SRC_B) | BIT(SRC_X) | BIT(SRC_Y) | BIT(SRC_L) | BIT(SRC_R) | BIT(SRC_ZL) |
+	                         BIT(SRC_ZR) | BIT(SRC_PLUS) | BIT(SRC_MINUS) | dpad | STICK_DIRS;
+	switch (type) {
+	case INPUT_GAMEPAD:
+	case INPUT_PRO: return classic | BIT(SRC_LSTICK_PRESS) | BIT(SRC_RSTICK_PRESS);
+	case INPUT_CLASSIC: return classic; /* its sticks do not click */
+	case INPUT_NUNCHUK: return wiimote | BIT(SRC_C) | BIT(SRC_Z) | lstick;
+	case INPUT_WIIMOTE: return wiimote;
+	}
+	return 0;
+}
+
 /* ---- the config file ---- */
 
 static char *trim(char *s)
@@ -223,8 +268,10 @@ int input_config_read_types(const char *path, input_map maps[INPUT_TYPES], unsig
 			type = lookup(g_type_key, INPUT_TYPES, trim(l + 1));
 			if (type < 0 || !end)
 				bad++;
-			else
+			else {
 				*types |= 1u << type;
+				maps[type].gs_own = 0; /* the section's own GameShark line says otherwise */
+			}
 			continue;
 		}
 		char *eq = strchr(l, '=');
@@ -242,6 +289,14 @@ int input_config_read_types(const char *path, input_map maps[INPUT_TYPES], unsig
 				bad++;
 			else
 				m->sources[n] = bits;
+		} else if (!strcasecmp(key, "GameShark")) {
+			uint32_t bits;
+			if (parse_sources(val, &bits))
+				bad++;
+			else {
+				m->gs = bits;
+				m->gs_own = 1;
+			}
 		} else if (!strcasecmp(key, "Dead zone")) {
 			float pct;
 			if (sscanf(val, "%f", &pct) == 1 && pct >= 0 && pct < 100)
@@ -291,6 +346,15 @@ int input_config_write_types(const char *path, const input_map maps[INPUT_TYPES]
 					fprintf(f, " %s", g_src_name[s]);
 			fprintf(f, "\n");
 		}
+		if (m->gs_own) { /* only a map that owns one: a game profile without it uses All games' (D12) */
+			fprintf(f, "GameShark =");
+			if (!m->gs)
+				fprintf(f, " none");
+			for (int s = 0; s < SRC_COUNT; s++)
+				if (m->gs & BIT(s))
+					fprintf(f, " %s", g_src_name[s]);
+			fprintf(f, "\n");
+		}
 		fprintf(f, "Dead zone = %g%%\nRange = %d\n", m->dead_zone * 100.0f, m->range);
 	}
 	return fclose(f) ? -1 : 0;
@@ -299,7 +363,7 @@ int input_config_write_types(const char *path, const input_map maps[INPUT_TYPES]
 int input_map_equal(const input_map *a, const input_map *b)
 {
 	return !memcmp(a->sources, b->sources, sizeof(a->sources)) && fabsf(a->dead_zone - b->dead_zone) < 0.001f &&
-	       a->range == b->range;
+	       a->range == b->range && a->gs == b->gs;
 }
 
 /* ---- names for people ---- */
@@ -324,11 +388,15 @@ const char *input_source_label(int src) { return src >= 0 && src < SRC_COUNT ? g
 void input_sources_text(char *out, unsigned size, uint32_t sources, int type)
 {
 	(void)type; /* the names are the same on every controller that has the button */
-	int n = 0;
+	if (!size)
+		return;
+	unsigned n = 0;
 	out[0] = 0;
-	for (int s = 0; s < SRC_COUNT; s++)
-		if (sources & BIT(s))
-			n += snprintf(out + n, n < (int)size ? size - n : 0, "%s%s", n ? ", " : "", g_src_label[s]);
+	for (int s = 0; s < SRC_COUNT && n + 1 < size; s++) /* stops at the end: cut, never past it */
+		if (sources & BIT(s)) {
+			int w = snprintf(out + n, size - n, "%s%s", n ? ", " : "", g_src_label[s]);
+			n = w < 0 ? size : n + (unsigned)w;
+		}
 	if (!sources)
 		snprintf(out, size, "None");
 }

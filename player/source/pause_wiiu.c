@@ -9,6 +9,7 @@
  * Exit, write everything, and stay on the menu once if a write failed,
  * saying what is not on the card (Exit then reads "Leave without saving"). */
 #include "pause_wiiu.h"
+#include "cheats_wiiu.h"
 #include "player.h"
 #include "input.h"
 #include "ui.h"
@@ -240,6 +241,11 @@ static int act(int what)
 		const int r = game_options_run(player_rom_file(), g_view.title, g_view.glyphs, 1, 0);
 		const int home = r == 1;
 		input_take_home();
+		cheats_wiiu_counts(NULL, &p->cheats_on); /* its Cheats row may have changed them */
+		if (r == 5) /* Resume on Find a code: as Resume here */
+			return PAUSE_RESUME;
+		if (r == 6 && !player_closing()) /* Exit answered on a Cheats page: as Exit here */
+			return leave(LEAVE_WIIU);
 		if (r == 3) { /* a new resolution, restart accepted: out as for Our ROMs, and straight back in */
 			player_restart_request();
 			return leave(LEAVE_ROMS);
@@ -247,6 +253,17 @@ static int act(int what)
 		g_view.ui.screen = PAUSE_MENU; /* back here, This Game's Settings still selected */
 		if (home) /* HOME there: asks here before the Wii U Menu */
 			pause_event(&g_view.ui, PEV_HOME, -1);
+		break;
+	}
+	case PACT_CHEATS: {
+		const int r = cheats_run_page(player_rom_file(), g_view.title, g_view.glyphs, 1, 0);
+		input_take_home();
+		cheats_wiiu_counts(NULL, &p->cheats_on); /* "Cheats (2 on)" as they are now */
+		if (r == CHEATS_RUN_RESUME) /* Resume on Find a code: as Resume here */
+			return PAUSE_RESUME;
+		if (r == CHEATS_RUN_HOME && !player_closing()) /* Exit answered over the page: as Exit here */
+			return leave(LEAVE_WIIU);
+		g_view.ui.screen = PAUSE_MENU; /* back here, Cheats still selected */
 		break;
 	}
 	case PACT_SAVE: save_slot(p->card, 0); break;
@@ -265,6 +282,7 @@ int pause_run(int captured)
 	pause_view *pv = &g_view;
 	memset(pv, 0, sizeof(*pv));
 	pause_open(&pv->ui, captured);
+	cheats_wiiu_counts(NULL, &pv->ui.cheats_on); /* "Cheats (2 on)" */
 	pv->busy_card = -1;
 	pv->us = player_us();
 	snprintf(pv->title, sizeof(pv->title), "%s", player_title());

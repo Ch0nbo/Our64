@@ -1047,7 +1047,7 @@ int start_legend(const start_ui *s, int type, pause_key *keys, int max)
 
 /* ---- This Game's Settings ---- */
 
-static const char *const g_opt_row[OPT_ROWS] = { "Picture", "Fixes", "Cover", "Rename", "Delete" };
+static const char *const g_opt_row[OPT_ROWS] = { "Picture", "Fixes", "Cheats", "Cover", "Rename", "Delete" };
 
 const char *options_row_name(int row) { return row >= 0 && row < OPT_ROWS ? g_opt_row[row] : ""; }
 
@@ -1062,6 +1062,12 @@ void options_open(options_ui *o, int picture_set, int cover, int can_delete, int
 	o->touched = -1;
 }
 
+void options_cheats(options_ui *o, int listed, int on)
+{
+	o->cheats_listed = listed;
+	o->cheats_on = on;
+}
+
 int options_rows(const options_ui *o) { return o->can_delete ? OPT_ROWS : OPT_RENAME; }
 
 int options_row_off(const options_ui *o, int row) { return (row == OPT_DELETE || row == OPT_RENAME) && o->delete_off; }
@@ -1070,7 +1076,7 @@ static int options_act(const options_ui *o)
 {
 	if (options_row_off(o, o->row))
 		return OACT_NONE;
-	return o->row == OPT_PICTURE ? OACT_PICTURE : o->row == OPT_FIXES ? OACT_FIXES
+	return o->row == OPT_PICTURE ? OACT_PICTURE : o->row == OPT_FIXES ? OACT_FIXES : o->row == OPT_CHEATS ? OACT_CHEATS
 	       : o->row == OPT_COVER ? OACT_COVER : o->row == OPT_RENAME ? OACT_RENAME : OACT_DELETE;
 }
 
@@ -1103,6 +1109,13 @@ int options_event(options_ui *o, int event, int target)
 
 void options_value(const options_ui *o, int row, char *out, unsigned size)
 {
+	if (row == OPT_CHEATS) { /* never "0 on" (cheats R19) */
+		if (o->cheats_on > 0)
+			snprintf(out, size, "%d on", o->cheats_on);
+		else
+			snprintf(out, size, "%s", o->cheats_listed > 0 ? "Off" : "None for this game");
+		return;
+	}
 	snprintf(out, size, "%s", row == OPT_PICTURE ? (o->picture_set ? "Custom" : "Default")
 	                          : row == OPT_FIXES ? (o->fixes ? o->fixes : "Auto")
 	                          : row == OPT_COVER ? (o->cover == COVER_CUSTOM ? "Custom" : o->cover == COVER_FETCHED ? "Fetched" : "None")
@@ -1114,6 +1127,7 @@ const char *options_row_about(const options_ui *o)
 	switch (o->row) {
 	case OPT_DELETE:
 		return o->delete_off ? "On a USB drive: delete it on a computer" : "Moves the ROM to the trash folder. Its saves stay";
+	case OPT_CHEATS: return "GameShark codes for this game";
 	case OPT_COVER: return "The picture shown for this game in Our ROMs";
 	case OPT_RENAME:
 		return o->delete_off ? "On a USB drive: rename it on a computer" : "Changes the ROM file's name. Its saves stay";
@@ -1124,19 +1138,43 @@ const char *options_row_about(const options_ui *o)
 	}
 }
 
+/* From Our ROMs (with Cheats, Rename and Delete): six in the room of four,
+ * closer than Our Settings' five, so the about line stays above the legend.
+ * The gap of 5 is a selected row's frame (it grows 5 px): the frame meets the
+ * next row without overlapping it. Unlike Our Settings' gaps, which take no
+ * tap, this screen's gap belongs to the row above (options_tap_rect), on
+ * purpose: no dead strip between rows this close. From the pause menu: four,
+ * Settings' own rows and gaps. */
+#define OPT6_Y 128
+#define OPT6_STEP 42
+#define OPT6_H 37
+static int options_six(const options_ui *o) { return options_rows(o) > 4; }
+
 void options_row_rect(const options_ui *o, int row, int r[4])
 {
-	if (options_rows(o) > 4) /* with Rename and Delete: five in the room of four, as Our Settings' own */
-		settings_main_rect(row, r);
-	else
+	if (options_six(o)) {
+		r[0] = SROW_X;
+		r[1] = OPT6_Y + row * OPT6_STEP;
+		r[2] = SROW_W;
+		r[3] = OPT6_H;
+	} else {
 		settings_row_rect(row, r);
+	}
+}
+
+/* Where a tap picks the row: the drawn row, and with six rows the gap under it. */
+static void options_tap_rect(const options_ui *o, int row, int r[4])
+{
+	options_row_rect(o, row, r);
+	if (options_six(o))
+		r[3] = OPT6_STEP;
 }
 
 int options_hit(const options_ui *o, int x, int y)
 {
 	int r[4];
 	for (int row = 0; row < options_rows(o); row++) {
-		options_row_rect(o, row, r);
+		options_tap_rect(o, row, r);
 		if (inside(x, y, r))
 			return row;
 	}
@@ -1155,23 +1193,27 @@ int options_legend(const options_ui *o, int type, pause_key *keys, int max)
 
 /* ---- This Game's Settings > Picture ---- */
 
-int gamepic_columns(int row) { return picture_values(row) + 1; }
+int gamepic_columns(const gamepic_ui *g, int row) { return picture_values(row) + 1 + (row == PIC_SHAPE && g->wide_cheat); }
 
-const char *gamepic_column_name(int row, int i) { return i == 0 ? "Default" : picture_value_name(row, i - 1); }
+const char *gamepic_column_name(int row, int i)
+{
+	return i == 0 ? "Default" : row == PIC_SHAPE && i == GAMEOPT_SHAPE_CHEAT + 1 ? "16:9 widescreen cheat" : picture_value_name(row, i - 1);
+}
 
 int gamepic_off(const gamepic_ui *g, int row, int i) { return i > 0 && row == PIC_SCREEN && !g->gamepad && mode_uses_gamepad(i - 1); }
 
-void gamepic_open(gamepic_ui *g, int mode, int shape, int speed, int filter, int lines, int gamepad)
+void gamepic_open(gamepic_ui *g, int mode, int shape, int speed, int filter, int lines, int gamepad, int wide_cheat)
 {
 	memset(g, 0, sizeof(*g));
+	g->wide_cheat = wide_cheat;
 	g->set[PIC_SCREEN] = mode;
 	g->set[PIC_SHAPE] = shape;
 	g->set[PIC_SPEED] = speed;
 	g->set[PIC_SHADER] = filter;
 	g->set[PIC_RES] = lines == 480 || lines == 720 || lines == GAMEOPT_NATIVE ? res_pick(lines) : -1;
 	for (int row = 0; row < GAMEPIC_ROWS; row++) {
-		if (g->set[row] < 0 || g->set[row] >= picture_values(row))
-			g->set[row] = -1;
+		if (g->set[row] < 0 || g->set[row] >= gamepic_columns(g, row) - 1)
+			g->set[row] = -1; /* Shape's widescreen cheat on a game without one too */
 		g->pick[row] = g->set[row] + 1;
 	}
 	g->gamepad = gamepad;
@@ -1199,7 +1241,7 @@ int gamepic_event(gamepic_ui *g, int event, int target)
 		int e = tap(&g->touched, event, target, arrow || now);
 		if (e == -2) {
 			gamepic_select(g, row);
-			if (value >= 0 && value < gamepic_columns(row) && !gamepic_off(g, row, value))
+			if (value >= 0 && value < gamepic_columns(g, row) && !gamepic_off(g, row, value))
 				g->pick[row] = value;
 			return GPACT_NONE;
 		}
@@ -1221,7 +1263,7 @@ int gamepic_event(gamepic_ui *g, int event, int target)
 	}
 	case PEV_LEFT:
 	case PEV_RIGHT: {
-		const int step = event == PEV_LEFT ? -1 : 1, n = gamepic_columns(g->row);
+		const int step = event == PEV_LEFT ? -1 : 1, n = gamepic_columns(g, g->row);
 		for (int i = g->pick[g->row] + step; i >= 0 && i < n; i += step)
 			if (!gamepic_off(g, g->row, i)) {
 				g->pick[g->row] = i;
@@ -1250,7 +1292,7 @@ static int gamepic_column_lines(int column) { return column <= 0 ? GAMEOPT_DEFAU
 int gamepic_lines(const gamepic_ui *g) { return gamepic_column_lines(g->set[PIC_RES] + 1); }
 int gamepic_pick_lines(const gamepic_ui *g) { return gamepic_column_lines(g->pick[PIC_RES]); }
 
-int gamepic_hit(int x, int y)
+int gamepic_hit(const gamepic_ui *g, int x, int y)
 {
 	int r[4];
 	for (int row = 0; row < GAMEPIC_ROWS; row++) {
@@ -1259,7 +1301,7 @@ int gamepic_hit(int x, int y)
 			if (inside(x, y, r))
 				return row * 8 + (right ? PIC_ARROW_RIGHT : PIC_ARROW_LEFT);
 		}
-		for (int i = 0; i < gamepic_columns(row) && !picture_cycler(row); i++) {
+		for (int i = 0; i < gamepic_columns(g, row) && !picture_cycler(row); i++) {
 			gamepic_value_rect(row, i, r);
 			if (inside(x, y, r))
 				return row * 8 + i + 1;
@@ -1882,8 +1924,10 @@ void mapping_open(mapping_ui *m, int type, const input_map *all, const input_map
 	m->type = type;
 	m->all = *all;
 	m->has_profile = profile != NULL;
-	if (profile)
+	if (profile) {
 		m->profile = *profile;
+		input_profile_resolve(&m->profile, &m->all); /* shows the GameShark button it uses (D12) */
+	}
 	m->has_game = game && game[0];
 	snprintf(m->game, sizeof(m->game), "%s", m->has_game ? game : "");
 	/* opens on the buttons in use: the game's profile when it has one */
@@ -1947,19 +1991,30 @@ static int change(mapping_ui *m, int pending)
 void mapping_written(mapping_ui *m)
 {
 	if (m->tab == MAP_TAB_GAME) {
+		input_profile_resolve(&m->edit, &m->all); /* a button freed from an N64 input may be All games' GameShark button */
 		m->profile = m->edit;
 		m->has_profile = 1; /* the first change on the game's tab makes its profile */
 	} else {
 		m->all = m->edit;
+		if (m->has_profile) /* a profile without its own GameShark button follows All games' */
+			input_profile_resolve(&m->profile, &m->all);
 	}
 	m->can_undo = m->pending == MPEND_RESET;
 	m->pending = MPEND_CHANGE;
 }
 
+/* The game's tab with no profile shows All games' buttons; a profile made
+ * from them owns no GameShark button, so it keeps following All games' (D12). */
+static void game_tab_from_all(mapping_ui *m)
+{
+	m->edit = m->all;
+	m->edit.gs_own = 0;
+}
+
 void mapping_profile_removed(mapping_ui *m)
 {
 	m->has_profile = 0;
-	m->edit = m->all;
+	game_tab_from_all(m);
 	m->can_undo = 1;
 }
 
@@ -1976,7 +2031,10 @@ static void show_tab(mapping_ui *m, int tab)
 	if (!m->has_game || tab == m->tab)
 		return;
 	m->tab = tab;
-	m->edit = tab == MAP_TAB_GAME && m->has_profile ? m->profile : m->all;
+	if (tab == MAP_TAB_GAME && !m->has_profile)
+		game_tab_from_all(m);
+	else
+		m->edit = tab == MAP_TAB_GAME ? m->profile : m->all;
 	m->can_undo = 0;
 	m->line[0] = 0;
 }
@@ -2007,7 +2065,7 @@ static int step_value(mapping_ui *m, int dir)
 
 static int capture(mapping_ui *m, int add, double now)
 {
-	if (m->row >= N64_INPUTS) {
+	if (m->row > MAP_GS) {
 		m->refused++;
 		return MACT_NONE;
 	}
@@ -2082,12 +2140,17 @@ int mapping_event(mapping_ui *m, int event, int target, double now)
 	case PEV_OK: return capture(m, 0, now);
 	case MEV_ADD: return capture(m, 1, now);
 	case MEV_CLEAR:
-		if (m->row >= N64_INPUTS || !m->edit.sources[m->row]) {
+		if (m->row > MAP_GS || !(m->row == MAP_GS ? m->edit.gs : m->edit.sources[m->row])) {
 			m->refused++;
 			return MACT_NONE;
 		}
 		change(m, MPEND_CHANGE);
-		m->edit.sources[m->row] = 0;
+		if (m->row == MAP_GS) {
+			m->edit.gs = 0;
+			m->edit.gs_own = 1;
+		} else {
+			m->edit.sources[m->row] = 0;
+		}
 		return MACT_WRITE;
 	case MEV_RESET: return reset(m);
 	case MEV_TAB:
@@ -2110,12 +2173,35 @@ static const char *short_n64(int n64)
 	return strncmp(s, "N64 ", 4) ? s : s + 4;
 }
 
+/* The GameShark row's capture: the button presses nothing else (cheats C13),
+ * so Add takes it off the N64 inputs as Change does, and Change gives no
+ * input the row's old buttons: they go free. */
+static int capture_gs(mapping_ui *m, uint32_t one)
+{
+	m->edit.gs = m->capture_add ? m->edit.gs | one : one;
+	m->edit.gs_own = 1;
+	for (int r = 0; r < N64_INPUTS; r++)
+		if (m->edit.sources[r] & one) {
+			m->other_row = r;
+			m->other_seq++;
+			m->edit.sources[r] &= ~one;
+			if (!m->edit.sources[r])
+				snprintf(m->line, sizeof(m->line), "Unmapped %s", short_n64(r));
+			else
+				snprintf(m->line, sizeof(m->line), "Moved from %s to GameShark button", short_n64(r));
+		}
+	m->screen = MAP_LIST;
+	return MACT_WRITE;
+}
+
 int mapping_capture(mapping_ui *m, uint32_t pressed)
 {
 	if (m->screen != MAP_CAPTURE || !pressed)
 		return MACT_NONE;
 	uint32_t one = pressed & (~pressed + 1); /* one button: the lowest pressed */
 	change(m, MPEND_CHANGE);
+	if (m->row == MAP_GS)
+		return capture_gs(m, one);
 	const uint32_t old = m->edit.sources[m->row];
 	m->edit.sources[m->row] = m->capture_add ? old | one : one;
 	/* Add shares the button (Zach, 2026-10-31: one button may press several
@@ -2143,6 +2229,16 @@ int mapping_capture(mapping_ui *m, uint32_t pressed)
 			else /* only the button changed hands (Zach, 2026-10-29: "Swapped" was untrue here) */
 				snprintf(m->line, sizeof(m->line), "Moved from %s to %s", short_n64(r), short_n64(m->row));
 		}
+	if (m->edit.gs & one) { /* the GameShark button presses nothing else, by Change or Add */
+		m->edit.gs &= ~one;
+		/* A game's profile that follows All games' button keeps following it:
+		 * the resolve in mapping_written leaves out what its N64 inputs use (D12). */
+		if (m->tab != MAP_TAB_GAME || m->edit.gs_own)
+			m->edit.gs_own = 1;
+		m->other_row = MAP_GS;
+		m->other_seq++;
+		snprintf(m->line, sizeof(m->line), "Moved from GameShark button to %s", short_n64(m->row));
+	}
 	m->screen = MAP_LIST;
 	return MACT_WRITE;
 }
@@ -2165,6 +2261,10 @@ void mapping_row_text(const mapping_ui *m, int row, char *label, unsigned label_
 		return;
 	}
 	switch (row) {
+	case MAP_GS:
+		snprintf(label, label_size, "GameShark button");
+		input_sources_text(value, value_size, m->edit.gs, m->type);
+		break;
 	case MAP_DEAD_ZONE:
 		snprintf(label, label_size, "Dead zone");
 		snprintf(value, value_size, "%d%%", (int)lroundf(m->edit.dead_zone * 100));
@@ -2174,6 +2274,30 @@ void mapping_row_text(const mapping_ui *m, int row, char *label, unsigned label_
 		snprintf(value, value_size, "%d", m->edit.range);
 		break;
 	}
+}
+
+void mapping_capture_text(const mapping_ui *m, char *out, unsigned size)
+{
+	const char *row = m->row == MAP_GS ? "GameShark button" : input_n64_label(m->row);
+	snprintf(out, size, m->capture_add ? "Press a button to add to %s" : "Press the button for %s", row);
+}
+
+void mapping_under_line(const mapping_ui *m, char *out, unsigned size)
+{
+	out[0] = 0;
+	if (m->row != MAP_GS)
+		return;
+	uint32_t used = m->edit.gs;
+	for (int i = 0; i < N64_INPUTS; i++)
+		used |= m->edit.sources[i];
+	const uint32_t free = input_type_sources(m->type) & ~used;
+	if (!free) {
+		snprintf(out, size, "No free button: set one and it leaves its N64 input");
+		return;
+	}
+	char list[MAP_UNDER_LINE];
+	input_sources_text(list, sizeof(list), free, m->type);
+	snprintf(out, size, "Free on this controller: %s", list);
 }
 
 /* The headline names the type; the line under it: the last action, else
@@ -2248,10 +2372,11 @@ int mapping_legend(const mapping_ui *m, int type, pause_key *keys, int max)
 		return n;
 	}
 	keys_add(keys, &n, max, back_glyph(type), "Back", 0);
-	if (m->row < N64_INPUTS) {
+	if (m->row <= MAP_GS) {
 		keys_add(keys, &n, max, ok_glyph(type), "Change", 0);
 		keys_add(keys, &n, max, wii ? GLYPH_PLUS : GLYPH_Y, "Add", 0);
-		keys_add(keys, &n, max, wii ? GLYPH_MINUS : GLYPH_X, "Unmap", !m->edit.sources[m->row]);
+		keys_add(keys, &n, max, wii ? GLYPH_MINUS : GLYPH_X, "Unmap",
+		         !(m->row == MAP_GS ? m->edit.gs : m->edit.sources[m->row]));
 	} else {
 		keys_add(keys, &n, max, GLYPH_DPAD, "Change", 0);
 	}

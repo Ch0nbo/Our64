@@ -7,6 +7,7 @@
 #include "library.h"
 #include "covers.h"
 #include "prompt.h"
+#include "player.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -34,7 +35,7 @@ int  states_writing(void);         /* an autosave or in-game save is going to th
 enum { ACTION_NONE, ACTION_LOAD, ACTION_RESET };
 int  states_take_action(void);
 void states_set_aside(void);       /* the autosave cannot be used: renamed, kept, not replaced */
-void states_load_now(void);        /* the card read last becomes the game */
+int  states_load_now(void);        /* the card read last becomes the game; -1 when it no longer matched (nothing loaded) */
 void states_after_reset(void);     /* nothing now: no resume point after a load or reset (2026-11-10) */
 int  states_forget_all(const char *root, void (*each)(int done, int total, void *ctx), void *ctx); /* Auto-Resume off: every game's resume points deleted; the count */
 int  states_autosaves(const char *root); /* the games with Auto-Saves on the card */
@@ -49,14 +50,27 @@ enum { PAUSE_RESUME, PAUSE_LOAD, PAUSE_RESET, PAUSE_EXIT, PAUSE_ROMS };
  * (save states work). */
 int  pause_run(int captured);
 /* ---- setup_wiiu.c ---- */
+/* One frame of a menu's input: the rest of the frame waited, the controllers read, HOME,
+ * each controller's presses as events (events: pause_events, or a page's own)
+ * in order, then touch: a touch's target is hit's at the touch (-1 with hit
+ * NULL), and a tap acts on release, on the row it went down on. glyphs (may be
+ * NULL): the INPUT_ type of the controller pressed last, for the legend. */
+typedef struct {
+	int events[24], targets[24], n;
+	input_menu m;
+} frame_input;
+void read_frame_with(frame_input *f, int (*events)(int type, uint32_t pressed, int *out, int max),
+                     int (*hit)(int x, int y), int *touching, int *target, int *glyphs);
 void setup_start(const char *root, const our_settings *s); /* settings.cfg as read at launch */
 const our_settings *setup_settings(void);
 int  setup_save_settings(void);    /* 0 when written */
+int  setup_save_game_options(void); /* config/game-options.txt (gameopt.h) as held; 0 when written */
 /* The ROM file from became to (Rename, or a zip of its name that replaced it):
- * Recent, the last game and its own settings follow. Which files changed
+ * Recent, the last game, its own settings and its cheats (on/off and the
+ * player's codes file, renamed at once) follow. Which files changed
  * (SETUP_RENAMED_*, 0 none); with save, those are written at once, else
  * setup_save_renamed writes them later (a scan saves each file once). */
-enum { SETUP_RENAMED_SETTINGS = 1, SETUP_RENAMED_OPTIONS = 2 };
+enum { SETUP_RENAMED_SETTINGS = 1, SETUP_RENAMED_OPTIONS = 2, SETUP_RENAMED_CHEATS = 4 };
 int  setup_renamed(const char *from, const char *to, int save);
 void setup_save_renamed(int changed);
 /* Our Settings, from the pause menu or Our ROMs. HOME there: settings_take_home is 1 after. */
@@ -83,7 +97,9 @@ int  settings_pick_rom_folder(int glyphs);
  * pause menu (paused: no Delete, HOME is the pause menu's to ask). 0 back,
  * 1 HOME (confirmed, or for the pause menu to ask), 2 Delete was chosen,
  * 3 the running game's resolution changed and the player accepted a restart,
- * 4 the ROM was renamed (the list was read again: file and title are gone). */
+ * 4 the ROM was renamed (the list was read again: file and title are gone),
+ * 5 Resume on Cheats > Find a code (paused), 6 HOME on a Cheats page and Exit
+ * answered there (paused: leave for the Wii U Menu; from Our ROMs that is 1). */
 void player_restart_request(void);            /* main.c: the game starts again right after it leaves */
 int  game_options_run(const char *file, const char *title, int glyphs, int paused, int usb);
 void library_custom_cover_path(const char *file, char *out, unsigned size);

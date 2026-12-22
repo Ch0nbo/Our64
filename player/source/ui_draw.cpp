@@ -113,24 +113,59 @@ void text(float x, float y, const char * s, int px, PixelColor c, uint32_t justi
 		g_checks->text(x, y, s, px, fontSystem->getWidth(s), justify, c);
 }
 
+// The byte where the UTF-8 character before byte i starts.
+static size_t char_start(const std::string & s, size_t i)
+{
+	while (i > 0 && (s[--i] & 0xC0) == 0x80) {
+	}
+	return i;
+}
+
 // How much of a word too wide for one line goes on it: up to its last "/"
 // that fits (a folder path); 0 when no "/" fits (the word stays whole).
-static size_t word_part(const std::string & word, int px, int max_w)
+// any (the cheats panel's): else up to its last ",", "_" or "-" that fits
+// ("Quietus,Wraithverge,", an underscore file name), else as many whole
+// characters as fit, at least one, so no line is wider than max_w by more
+// than one character.
+static size_t word_part(const std::string & word, int px, int max_w, bool any)
 {
-	size_t slash = 0;
-	for (size_t i = 1; i < word.size(); i++)
-		if (word[i - 1] == '/') {
-			if (text_width(word.substr(0, i).c_str(), px) > max_w)
-				break;
+	size_t slash = 0, mark = 0;
+	for (size_t i = 1; i < word.size(); i++) {
+		const char c = word[i - 1];
+		if (c != '/' && (!any || (c != ',' && c != '_' && c != '-')))
+			continue;
+		if (text_width(word.substr(0, i).c_str(), px) > max_w)
+			break;
+		if (c == '/')
 			slash = i;
-		}
-	return slash;
+		else
+			mark = i;
+	}
+	if (slash || !any)
+		return slash;
+	if (mark)
+		return mark;
+	size_t k = 0; // whole characters while they fit
+	for (size_t i = 1; i <= word.size(); i++) {
+		if (i < word.size() && (word[i] & 0xC0) == 0x80)
+			continue; // inside a character
+		if (text_width(word.substr(0, i).c_str(), px) > max_w)
+			break;
+		k = i;
+	}
+	if (k == 0) { // not even one character fits: one alone
+		k = 1;
+		while (k < word.size() && (word[k] & 0xC0) == 0x80)
+			k++;
+	}
+	return k < word.size() ? k : 0;
 }
 
 // Splits text into lines no wider than max_w, at spaces; a word wider than a
-// line (a long folder path) is split after a "/".
+// line (a long folder path) is split after a "/". any (the cheats panel's):
+// a word wider than a line is always split (word_part).
 // Returns the count.
-int wrap(const char * s, int px, int max_w, std::string * lines, int max_lines)
+int wrap(const char * s, int px, int max_w, std::string * lines, int max_lines, bool any = false)
 {
 	int n = 0;
 	std::string line;
@@ -146,7 +181,7 @@ int wrap(const char * s, int px, int max_w, std::string * lines, int max_lines)
 		}
 		// the line is one word that is too wide: its start fills the line
 		while (n < max_lines && line == word && text_width(line.c_str(), px) > max_w) {
-			const size_t k = word_part(word, px, max_w);
+			const size_t k = word_part(word, px, max_w, any);
 			if (k == 0)
 				break;
 			lines[n++] = word.substr(0, k);
@@ -467,7 +502,7 @@ void button_words(const int r[4], const char * s, int px, PixelColor c)
 // half a second, so the press is never a dead end (Zach, 2026-10-23, after
 // Nielsen). One per screen kind: a count that changed since the last frame
 // starts the flash.
-enum { FLASH_PAUSE, FLASH_CONTROLLERS, FLASH_MAPPING, FLASHES };
+enum { FLASH_PAUSE, FLASH_CONTROLLERS, FLASH_MAPPING, FLASH_CHEATS, FLASH_FIND, FLASHES };
 bool refused_flash(int which, int refused)
 {
 	static int seen[FLASHES];
@@ -1569,8 +1604,16 @@ void value_box(const int vr[4], const char * value, bool in_use, bool picked, bo
 	char label[48];
 	snprintf(label, sizeof(label), "%s%s", in_use ? "✓ " : "", value);
 	const our_surface & on = in_use ? T.panel : T.bar;
-	text(vr[0] + vr[2] / 2, vr[1] + (vr[3] - 20) / 2 - 1, label, fit(label, 20, 14, vr[2] - 24), dead ? rgb(theme_off(&on)) : rgb(on.ink),
-	     GUI_TEXT_JUSTIFY_CENTER);
+	const PixelColor ink = dead ? rgb(theme_off(&on)) : rgb(on.ink);
+	if (text_width(label, 14) > vr[2] - 24 && strchr(value, ' ') != nullptr) { // too long for one line: two (the value has a space: "✓ " never stands alone)
+		std::string lines[2];
+		int px = 14;
+		const int k = wrap_fit(label, px, 12, vr[2] - 24, lines, 2), step = px + 1;
+		for (int i = 0; i < k; i++)
+			text(vr[0] + vr[2] / 2, vr[1] + (vr[3] - (k * step - 1)) / 2 - 1 + i * step, lines[i].c_str(), px, ink, GUI_TEXT_JUSTIFY_CENTER);
+		return;
+	}
+	text(vr[0] + vr[2] / 2, vr[1] + (vr[3] - 20) / 2 - 1, label, fit(label, 20, 14, vr[2] - 24), ink, GUI_TEXT_JUSTIFY_CENTER);
 }
 
 void value_rows(int rows, int sel, const char * (*name)(int), int (*values)(int), const char * (*value)(int, int),
@@ -1918,8 +1961,55 @@ static std::string clipped(const char * s, int px, int room)
 	if (text_width(t.c_str(), px) <= room)
 		return t;
 	while (!t.empty() && (text_width((t + "...").c_str(), px) > room || t.back() == ' ' || t.back() == ':'))
-		t.pop_back();
+		t.erase(char_start(t, t.size())); // a whole character, never part of one
 	return t + "...";
+}
+
+// "Free on this controller: X, Y, ..." on two lines of room at 13 px, each
+// name whole on one line. When the names don't all fit, the last ones go
+// and line 2 ends ", and N more" (N the names not shown); "and 1 more" only
+// where the one name it stands for does not fit.
+static void pack_free_list(const char * s, int room, std::string out[2])
+{
+	const std::string all = s;
+	const size_t colon = all.find(": ");
+	const std::string lead = colon == std::string::npos ? std::string() : all.substr(0, colon + 1);
+	std::vector<std::string> names;
+	for (size_t at = colon == std::string::npos ? 0 : colon + 2; at <= all.size();) {
+		size_t comma = all.find(", ", at);
+		if (comma == std::string::npos)
+			comma = all.size();
+		names.push_back(all.substr(at, comma - at));
+		at = comma + 2;
+	}
+	const int n = int(names.size());
+	// the first `shown` names, then "and N more" when some are left out: false when that is more than two lines
+	auto pack = [&](int shown) {
+		std::vector<std::string> pieces;
+		for (int i = 0; i < shown; i++)
+			pieces.push_back(names[i] + (i + 1 < n ? "," : ""));
+		if (shown < n)
+			pieces.push_back("and " + std::to_string(n - shown) + " more");
+		int line = 0;
+		out[0] = lead;
+		out[1].clear();
+		for (const std::string & p : pieces) {
+			const std::string tried = out[line].empty() ? p : out[line] + " " + p;
+			if (text_width(tried.c_str(), 13) <= room) {
+				out[line] = tried;
+			} else if (line == 0 && text_width(p.c_str(), 13) <= room) {
+				out[line = 1] = p;
+			} else {
+				return false;
+			}
+		}
+		return true;
+	};
+	for (int shown = n; shown >= 0; shown--)
+		if (pack(shown))
+			return;
+	if (g_checks != nullptr)
+		g_checks->too_long(s, 13, 3, 2);
 }
 
 void draw_mapping(const setup_view & sv)
@@ -1968,19 +2058,48 @@ void draw_mapping(const setup_view & sv)
 			flash_edge(r[0], r[1], r[2], r[3], 4, 8);
 		char label[96], value[96];
 		mapping_row_text(&m, row, label, sizeof(label), value, sizeof(value));
-		// The label column fits "N64 C-Right" and "Dead zone".
-		const int label_w = 150;
+		// The label column fits "N64 C-Right" and "Dead zone"; "GameShark button" takes what its value leaves, up to its own width at 22.
+		const int label_w = row != MAP_GS ? 150 : std::max(150, std::min(text_width(label, 22), int(r[2] - 2 * pad) - 12 - text_width(value, 22)));
 		const int ls = fit(label, 22, 15, label_w);
 		text(r[0] + pad, r[1] + 14, label, ls, card_ink(sel, false));
-		const bool none = row < N64_INPUTS && !m.edit.sources[row]; // no button: "None" in gold
+		const bool none = row < N64_INPUTS ? !m.edit.sources[row] : row == MAP_GS && !m.edit.gs; // no button: "None" in gold
 		text(r[0] + r[2] - pad, r[1] + 14, value, fit(value, 22, 14, r[2] - 2 * pad - label_w - 12),
 		     none ? card_accent(sel) : card_ink(sel, false), GUI_TEXT_JUSTIFY_RIGHT);
 	}
 	if (m.line[0] && m.other_row >= 0 && pad_blink_age(m.other_seq) < PAD_BLINK_S) { // what the blink means
 		int tr[4];
 		mapping_tab_rect(MAP_TAB_GAME, tr);
-		const int left = tr[0] + tr[2] + 46;
-		text(UI_W - 40, tr[1] + 3, m.line, fit(m.line, 18, 13, UI_W - 40 - left), rgb(T.screen.muted), GUI_TEXT_JUSTIFY_RIGHT);
+		const int left = tr[0] + tr[2] + 46, room = UI_W - 40 - left;
+		if (text_width(m.line, 13) <= room) {
+			text(UI_W - 40, tr[1] + 3, m.line, fit(m.line, 18, 13, room), rgb(T.screen.muted), GUI_TEXT_JUSTIFY_RIGHT);
+		} else { // too long for one line there ("Moved from GameShark button to C-Right"): two or three, beside the tabs, above the photo
+			std::string lines[3];
+			int px = 14; // three lines end above the photo's cable
+			const int n = wrap_fit(m.line, px, 13, room, lines, 3);
+			const int y = tr[1] + tr[3] / 2 - (n * (px + 2) - 2) / 2;
+			for (int i = 0; i < n; i++)
+				text(UI_W - 40, y + i * (px + 2), lines[i].c_str(), px, rgb(T.screen.muted), GUI_TEXT_JUSTIFY_RIGHT);
+		}
+	}
+	char under[MAP_UNDER_LINE]; // the line under the list: the GameShark row's free buttons
+	mapping_under_line(&m, under, sizeof(under));
+	if (under[0]) {
+		int last[4];
+		mapping_row_rect(MAP_SHOWN - 1, last);
+		const int room = last[2] - 8;
+		if (text_width(under, 13) <= room) {
+			text(last[0] + 4, last[1] + last[3] + 8, under, fit(under, 17, 13, room), rgb(T.screen.muted));
+		} else { // a long free list: two lines of 13 px above the legend, names never split
+			static std::string for_text, lines[2]; // packed once per list, not per frame
+			static int for_room = -1;
+			if (for_text != under || for_room != room) {
+				for_text = under;
+				for_room = room;
+				pack_free_list(under, room, lines);
+			}
+			for (int i = 0; i < 2; i++) // between the selected row's ring (+4) and the legend's bar (412)
+				text(last[0] + 4, last[1] + last[3] + 2 + i * 13, lines[i].c_str(), 13, rgb(T.screen.muted));
+		}
 	}
 	draw_pad(500, 140, m.row < N64_INPUTS ? m.row : -1, m.other_row, m.other_seq);
 	pause_key keys[6];
@@ -1989,8 +2108,7 @@ void draw_mapping(const setup_view & sv)
 		box(0, 0, UI_W, UI_H, DIM);
 		box(177, 130, 500, 220, rgb(T.screen.fill), 16, 3, rgb(T.panel.fill), 12);
 		char q[96];
-		snprintf(q, sizeof(q), m.capture_add ? "Press a button to add to %s" : "Press the button for %s",
-		         input_n64_label(m.row));
+		mapping_capture_text(&m, q, sizeof(q));
 		text(UI_W / 2, 150, q, fit(q, 28, 18, 460), rgb(T.screen.ink), GUI_TEXT_JUSTIFY_CENTER);
 		double left = m.capture_until - now_us() / 1e6;
 		char count[12];
@@ -2457,6 +2575,7 @@ void draw_options(const setup_view & sv)
 // first in each; the game's name under the header (Zach, 2026-11-11).
 const gamepic_ui * g_rows_gamepic; // for gamepic_greyed
 bool gamepic_greyed(int row, int i) { return gamepic_off(g_rows_gamepic, row, i) != 0; }
+int gamepic_columns_drawn(int row) { return gamepic_columns(g_rows_gamepic, row); }
 
 void draw_gamepic(const setup_view & sv)
 {
@@ -2467,7 +2586,7 @@ void draw_gamepic(const setup_view & sv)
 	for (int row = 0; row < GAMEPIC_ROWS; row++)
 		in_use[row] = g.set[row] + 1;
 	g_rows_gamepic = &g;
-	value_rows(GAMEPIC_ROWS, g.row, picture_row_name, gamepic_columns, gamepic_column_name, g.pick, in_use, page, gamepic_greyed, picture_cycler,
+	value_rows(GAMEPIC_ROWS, g.row, picture_row_name, gamepic_columns_drawn, gamepic_column_name, g.pick, in_use, page, gamepic_greyed, picture_cycler,
 	           gamepic_value_rect, picture_row_rect);
 	row_about(GAMEPIC_ROWS, "Default uses Settings > Picture", picture_row_rect);
 	pause_key keys[6];
@@ -2555,6 +2674,434 @@ void draw_choice(const setup_view & sv)
 	draw_keys(keys, n, nullptr);
 }
 
+// ---- The cheats pages (ux/flows/cheats; cheats_ui.h says what each shows) ----
+
+// s cut with "..." to fit room, from px down to min_px first; used: the size.
+static std::string cut_name(const char * s, int px, int min_px, int room, int & used)
+{
+	while (px > min_px && text_width(s, px) > room)
+		px--;
+	used = px;
+	return clipped(s, px, room);
+}
+
+// The headline at the top left (above the list at y 80; in Comrade a
+// smaller portrait beside it), the warning in red beside it on Cheats (13
+// px at y 46, from x 196 or just past the headline), the game's title at the
+// right: smaller, then cut, in the room the warning leaves, never the warning.
+// The warning's red is the theme's warning color lightened toward the
+// screen's ink until it reads at 4.5:1 on the screen (Comrade's gold as is).
+static our_rgb cheats_warn_color()
+{
+	for (float t = 0; t < 1; t += 0.05f) {
+		const our_rgb c = theme_mix(T.warn.fill, T.screen.ink, t);
+		if (theme_contrast(c, T.screen.fill) >= 4.5)
+			return c;
+	}
+	return T.screen.ink;
+}
+
+void cheats_header(const char * headline, const char * game, const char * warning = nullptr)
+{
+	box(0, 0, UI_W, UI_H, rgb(T.screen.fill));
+	float x = 40;
+	if (theme_comrade()) {
+		portrait(44, 15, 50); // its frame ends at y 70, clear of the list's selection
+		x = 112;
+	}
+	text(x, 22, headline, 40, rgb(T.screen.ink));
+	float right = x + text_width(headline, 40);
+	if (warning != nullptr && *warning) {
+		const float wx = std::max(196.0f, right + 10);
+		text(wx, 46, warning, 13, rgb(cheats_warn_color()));
+		right = wx + text_width(warning, 13);
+	}
+	if (game == nullptr || !*game)
+		return;
+	int px;
+	const std::string t = cut_name(game, 20, 15, int(UI_W) - 40 - int(right) - 16, px);
+	text(UI_W - 40, 36 + (20 - px) / 2, t.c_str(), px, rgb(T.screen.muted), GUI_TEXT_JUSTIFY_RIGHT);
+}
+
+// A confirm over the page (Delete, Start over, Discard changes): pause's
+// two-button question, Cancel and the action on the right.
+void cheats_confirm(const char * q, int focus, const char * action)
+{
+	box(0, 0, UI_W, UI_H, DIM);
+	dialog_frame(DIALOG_SHORT);
+	int button[4];
+	pause_button_rect(0, button);
+	std::string lines[3];
+	int px = 32;
+	const int n = wrap_fit(q, px, 20, int(DIALOG_W) - 48, lines, 3);
+	const float h = n * (px + 8) - 8;
+	float y = DIALOG_SHORT + (button[1] - 14 - DIALOG_SHORT - h) / 2;
+	for (int i = 0; i < n; i++, y += px + 8)
+		text(UI_W / 2, y, lines[i].c_str(), px, rgb(T.screen.ink), GUI_TEXT_JUSTIFY_CENTER);
+	dialog_buttons(focus, false, action);
+}
+
+// s wrapped into at most max lines of w at px; when it does not all fit,
+// the last line is cut at a word and ends "..." (R35's rule for a note).
+static int wrap_cut(const char * s, int px, int w, std::string * lines, int max)
+{
+	if (max <= 0 || s == nullptr || !*s)
+		return 0;
+	std::vector<std::string> tried(size_t(max) + 1);
+	const int n = wrap(s, px, w, tried.data(), max + 1, true);
+	for (int i = 0; i < std::min(n, max); i++)
+		lines[i] = tried[i];
+	if (n <= max)
+		return n;
+	std::string last = tried[max - 1];
+	for (;;) {
+		while (!last.empty() && strchr(" ,;:.-", last.back()))
+			last.pop_back();
+		if (text_width((last + "...").c_str(), px) <= w)
+			break;
+		const size_t sp = last.rfind(' ');
+		if (sp == std::string::npos) { // one word: whole characters off it until "..." fits too
+			while (!last.empty() && text_width((last + "...").c_str(), px) > w)
+				last.erase(char_start(last, last.size()));
+			break;
+		}
+		last.erase(sp);
+	}
+	lines[max - 1] = last + "...";
+	return max;
+}
+
+// One list row (44 px, Cheats and Find a code's pages): its name at 20 px at
+// the left, cut with "..." before its tag (the tag never, R26), the tag after
+// it, the value at the right. The value gets the room the name leaves, never
+// less than half the row; past that it is cut too (a typed name on Make a code
+// is up to 95 bytes), smaller first. quiet: the row whose choices the panel
+// has the selection in: a quieter mark than the selection.
+void cheats_row(const int r[4], bool sel, bool off, const char * name, const char * tag, const char * value, int value_px,
+                bool quiet = false)
+{
+	if (quiet) {
+		box(r[0], r[1], r[2], r[3], rgb(theme_mix(T.bar.fill, T.select.fill, 0.35f)), 10);
+		box(r[0], r[1], r[2], r[3], PixelColor{ 0, 0, 0, 0 }, 10, 2, rgb(theme_mix(T.select.fill, T.screen.ink, 0.55f)));
+	} else {
+		selectable(r[0], r[1], r[2], r[3], sel, off, 5, 10); // a row that does nothing now: sunk, as the pause menu's
+	}
+	const int px = 20, tag_px = 16;
+	const int ty = r[1] + (r[3] - px) / 2 - 2;
+	const int inner = r[2] - 32; // 16 in at either side
+	const int tw = tag && *tag ? text_width(tag, tag_px) + 8 : 0;
+	std::string v;
+	int vpx = value_px, vw = 0;
+	if (value && *value) {
+		const int label = text_width(name, px) + tw;
+		const int room = std::max(inner / 2 - 24, inner - label - 24);
+		v = cut_name(value, value_px, value_px - 4, room, vpx);
+		vw = text_width(v.c_str(), vpx) + 24;
+	}
+	const std::string n = clipped(name, px, inner - vw - tw);
+	text(r[0] + 16, ty, n.c_str(), px, card_ink(sel && !quiet, off));
+	if (tw)
+		text(r[0] + 16 + text_width(n.c_str(), px) + 8, ty + (px - tag_px) - 1, tag, tag_px, card_muted(sel && !quiet));
+	if (vw)
+		text(r[0] + r[2] - 16, ty + (px - vpx) / 2, v.c_str(), vpx, card_muted(sel && !quiet), GUI_TEXT_JUSTIFY_RIGHT);
+}
+
+// The list's scroll bar while rows are out of view: the thumb's length is
+// the part shown, its place where the shown part is.
+void cheats_scrollbar(const int r[4], int top, int shown, int count)
+{
+	if (count <= shown)
+		return;
+	box(r[0], r[1], r[2], r[3], rgb(T.bar.fill), r[2] / 2.0f);
+	const float h = std::max(20.0f, float(r[3]) * shown / count);
+	const float y = r[1] + (r[3] - h) * top / float(count - shown);
+	box(r[0], y, r[2], h, rgb(T.bar.muted), r[2] / 2.0f);
+}
+
+// The panel's card at the right (cheats_ui_panel_rect), its place in pr.
+static void panel_card(int pr[4])
+{
+	cheats_ui_panel_rect(pr);
+	box(pr[0], pr[1], pr[2], pr[3], rgb(T.bar.fill), 10);
+}
+
+// The panel's heading (the Cheats panel's title, Find a code's count): 19 px
+// bold, wrapped as the bold glyphs measure into at most max lines of w, cut
+// with "..." past them; panel_heading draws them from y, PANEL_HEADING_STEP
+// apart, and returns the y under them.
+static const int PANEL_HEADING_PX = 19, PANEL_HEADING_STEP = 23;
+static int panel_heading_wrap(const char * s, int w, std::string * lines, int max)
+{
+	if (fontSystem != nullptr)
+		fontSystem->setBold(true);
+	const int n = wrap_cut(s, PANEL_HEADING_PX, w, lines, max);
+	if (fontSystem != nullptr)
+		fontSystem->setBold(false);
+	return n;
+}
+
+static float panel_heading(float x, float y, const std::string * lines, int n, PixelColor c)
+{
+	if (fontSystem != nullptr)
+		fontSystem->setBold(true);
+	for (int i = 0; i < n; i++, y += PANEL_HEADING_STEP)
+		text(x, y, lines[i].c_str(), PANEL_HEADING_PX, c);
+	if (fontSystem != nullptr)
+		fontSystem->setBold(false);
+	return y;
+}
+
+// The panel's line, lines from y, step apart: muted, or a failure on its
+// badge (the theme's failure color, or its warning badge where that is the
+// panel's own, Comrade's dark red). Returns the y under them.
+static float panel_lines(float x, float y, const std::vector<std::string> & ll, int px, int step, bool red)
+{
+	const our_surface & badge = same(rgb(T.fail.fill), T.bar.fill) ? T.warn : T.fail;
+	if (red) {
+		int lw = 0;
+		for (const std::string & l : ll)
+			lw = std::max(lw, text_width(l.c_str(), px));
+		box(x - 8, y - 4, lw + 16, int(ll.size()) * step + 6, rgb(badge.fill), 6);
+	}
+	for (const std::string & l : ll) {
+		text(x, y, l.c_str(), px, red ? rgb(badge.ink) : rgb(T.bar.muted));
+		y += step;
+	}
+	return y;
+}
+
+// The panel at the right: the selected row's full name (19 px bold, up to 3
+// lines), its note (15 px), the line (red for CUL_RED; a path broken where
+// the path starts, wrapped whole, never cut, R35), then the cheat's choices as
+// radio rows at the bottom (the filled ring on the one in use, the focused
+// one selected while the selection is in them). The note takes the room the
+// others leave, cut at a word with "..." when it has too little.
+static void cheats_panel(const cheats_ui & c)
+{
+	int pr[4];
+	panel_card(pr);
+	char title[CHEATS_NAME_MAX], note[CHEATS_NOTE_MAX], line[CHEATS_LINE_MAX];
+	int kind = CUL_NONE, wrap_at = 0;
+	cheats_ui_panel(&c, title, sizeof(title), note, sizeof(note), line, sizeof(line), &kind, &wrap_at);
+	const int x = pr[0] + 16, w = pr[2] - 32;
+	const int shown = std::min(c.pick.count, CHEATS_CHOICES_SHOWN);
+	int bottom = pr[1] + pr[3] - 14;
+	if (shown > 0) {
+		int cr[4];
+		cheats_ui_choice_rect(0, shown, cr);
+		bottom = cr[1] - 12; // 8 apart, and the focused choice's frame
+	}
+	const int title_step = PANEL_HEADING_STEP, gap = 8, note_step = 20;
+	std::string tl[3];
+	std::vector<std::string> ll;
+	int tn = 0, lpx = 15, lstep = 20;
+	// a note always gets a line: when the title and the line leave less, the
+	// title gives up a line ("..."), down to one
+	for (int tmax = 3; tmax >= 1; tmax--) {
+		tn = panel_heading_wrap(title, w, tl, tmax);
+		// the line: whole, at 15 px, else smaller down to 13; with the title
+		// down to one line, smaller also to leave a note its line
+		const bool note_line = *note && tn <= 1;
+		for (lpx = 15;; lpx--) {
+			lstep = lpx + 5;
+			ll.clear();
+			if (*line) {
+				std::string lines[12];
+				if (wrap_at > 0) {
+					std::string lead(line, size_t(wrap_at));
+					while (!lead.empty() && lead.back() == ' ')
+						lead.pop_back();
+					int n = wrap(lead.c_str(), lpx, w, lines, 12, true);
+					ll.assign(lines, lines + n);
+					// the folder, then the file name from a line of its own
+					const char * path = line + wrap_at;
+					const char * slash = strrchr(path, '/');
+					const std::string dir = slash ? std::string(path, size_t(slash + 1 - path)) : std::string();
+					if (!dir.empty()) {
+						n = wrap(dir.c_str(), lpx, w, lines, 12, true);
+						ll.insert(ll.end(), lines, lines + n);
+					}
+					n = wrap(slash ? slash + 1 : path, lpx, w, lines, 12, true);
+					ll.insert(ll.end(), lines, lines + n);
+				} else {
+					const int n = wrap(line, lpx, w, lines, 12, true);
+					ll.assign(lines, lines + n);
+				}
+			}
+			const int used = tn * title_step + (ll.empty() ? 0 : gap + int(ll.size()) * lstep) +
+			                 (note_line ? (tn ? gap : 0) + note_step : 0);
+			if (pr[1] + 14 + used <= bottom || lpx <= 13)
+				break;
+		}
+		const int note_room = bottom - (pr[1] + 14 + tn * title_step) - (tn ? gap : 0) - (ll.empty() ? 0 : gap + int(ll.size()) * lstep);
+		if (!*note || note_room >= note_step || tn <= 1)
+			break;
+	}
+	{
+		const int used = tn * title_step + (ll.empty() ? 0 : gap + int(ll.size()) * lstep);
+		if (pr[1] + 14 + used > bottom && g_checks != nullptr)
+			g_checks->too_long(line, lpx, int(ll.size()), (bottom - pr[1] - 14 - tn * title_step - gap) / lstep);
+	}
+	float y = panel_heading(x, pr[1] + 14, tl, tn, rgb(T.bar.ink));
+	const int note_room = bottom - int(y) - (tn ? gap : 0) - (ll.empty() ? 0 : gap + int(ll.size()) * lstep);
+	if (*note && note_room >= note_step) {
+		std::vector<std::string> nl(size_t(note_room / note_step));
+		const int nn = wrap_cut(note, 15, w, nl.data(), int(nl.size()));
+		if (tn)
+			y += gap;
+		for (int i = 0; i < nn; i++, y += note_step)
+			text(x, y, nl[i].c_str(), 15, rgb(T.bar.ink));
+	}
+	if (!ll.empty()) {
+		if (tn || *note)
+			y += gap;
+		y = panel_lines(x, y, ll, lpx, lstep, kind == CUL_RED);
+	}
+	// the choices
+	const variant_ui & v = c.pick;
+	const PixelColor row_fill = rgb(theme_mix(T.bar.fill, T.screen.fill, 0.35f));
+	for (int k = 0; k < shown && v.top + k < v.count; k++) {
+		const int row = v.top + k;
+		int r[4];
+		cheats_ui_choice_rect(k, shown, r);
+		const bool focus = c.screen == CUS_VARIANT && v.row == row;
+		if (focus)
+			selectable(r[0], r[1], r[2], r[3], true, false, 3, 8);
+		else
+			box(r[0], r[1], r[2], r[3], row_fill, 8);
+		const PixelColor ink = focus ? card_ink(true, false) : rgb(T.bar.ink);
+		const float cx = r[0] + 20, cy = r[1] + r[3] / 2.0f;
+		box(cx - 8, cy - 8, 16, 16, PixelColor{ 0, 0, 0, 0 }, 8, 2, focus ? ink : rgb(T.bar.muted));
+		if (variant_ring(&v, row))
+			box(cx - 4, cy - 4, 8, 8, ink, 4);
+		int npx;
+		const std::string n = cut_name(variant_name(&v, row), 18, 15, r[2] - 38 - 12, npx);
+		text(r[0] + 38, r[1] + (r[3] - npx) / 2 - 2, n.c_str(), npx, ink);
+	}
+	if (v.count > shown && shown > 0) { // more choices than fit: a bar at the panel's edge, as the list's
+		int first[4], last[4];
+		cheats_ui_choice_rect(0, shown, first);
+		cheats_ui_choice_rect(shown - 1, shown, last);
+		const int bar[4] = { pr[0] + pr[2] - 10, first[1], 4, last[1] + last[3] - first[1] };
+		cheats_scrollbar(bar, v.top, shown, v.count);
+	}
+}
+
+// Cheats: the warning beside the headline in every state (R22), the cheats
+// and Find a new code... in a game at the left, the selected row's panel at
+// the right. While the selection is in the panel's choices, the row they are
+// for keeps a quieter mark.
+void draw_cheats_list(const cheats_view & cv)
+{
+	const cheats_ui & c = cv.cheats;
+	cheats_header("CHEATS", cv.game, cheats_ui_warning());
+	const int rows = cheats_ui_rows(&c);
+	int sel_r[4] = { 0, 0, 0, 0 };
+	for (int pass = 0; pass < 2; pass++) // the selected row last, its frame over its neighbours
+		for (int i = 0; i < CHEATS_SHOWN && c.top + i < rows; i++) {
+			const int row = c.top + i;
+			const bool sel = c.row == row;
+			if (sel != (pass == 1))
+				continue;
+			int r[4];
+			cheats_ui_row_rect(i, r);
+			char name[CHEATS_NAME_MAX], tag[CHEATS_TAG_MAX], value[CHEATS_VALUE_MAX];
+			cheats_ui_row(&c, row, name, sizeof(name), tag, sizeof(tag), value, sizeof(value));
+			cheats_row(r, sel, false, name, tag, value, 20, sel && c.screen == CUS_VARIANT);
+			if (sel)
+				memcpy(sel_r, r, sizeof(sel_r));
+		}
+	if (c.row >= c.top && c.row < c.top + CHEATS_SHOWN && c.screen != CUS_VARIANT && refused_flash(FLASH_CHEATS, c.refused))
+		flash_edge(sel_r[0], sel_r[1], sel_r[2], sel_r[3], 5, 10);
+	int sb[4];
+	cheats_ui_scrollbar_rect(sb);
+	cheats_scrollbar(sb, c.top, CHEATS_SHOWN, rows);
+	cheats_panel(c);
+	if (c.screen == CUS_ASK) {
+		char q[CHEATS_ASK_MAX];
+		cheats_ui_ask(&c, q, sizeof(q));
+		cheats_confirm(q, c.focus, CHEATS_DELETE_BUTTON);
+	}
+	pause_key keys[6];
+	draw_keys(keys, cheats_ui_legend(&c, cv.glyphs, keys, 6), nullptr);
+}
+
+// Find a code's pages' panel: the count (19 px bold, as the Cheats panel's
+// title: the count, the every line or the no-match hint; dimmed while it
+// blinks, R60), then the row's line (15 px, red on its badge for FUL_RED).
+// No title: the count and the line only.
+static void find_panel(const find_ui & f, bool count_dim)
+{
+	int pr[4];
+	panel_card(pr);
+	char count[FIND_COUNT_MAX], line[FIND_LINE_MAX];
+	const int kind = find_ui_panel(&f, count, sizeof(count), line, sizeof(line));
+	const int x = pr[0] + 16, w = pr[2] - 32, gap = 8, lpx = 15, lstep = 20;
+	float y = pr[1] + 14;
+	if (*count) {
+		std::string cl[4];
+		const int n = panel_heading_wrap(count, w, cl, 4);
+		y = panel_heading(x, y, cl, n, count_dim ? rgb(theme_off(&T.bar)) : rgb(T.bar.ink));
+	}
+	if (*line) {
+		std::string lines[6];
+		const int n = wrap(line, lpx, w, lines, 6, true);
+		if (*count)
+			y += gap;
+		panel_lines(x, y, std::vector<std::string>(lines, lines + n), lpx, lstep, kind == FUL_RED);
+	}
+}
+
+// Find a code, Matches (each place's value, its address smaller at the right)
+// and Make a code in the Cheats page's frame: the rows at the left, the
+// selected one drawn last, a scroll bar past 7 rows, the panel at the right;
+// a match's two items in the list's place.
+void draw_find(const cheats_view & cv)
+{
+	const find_ui & f = cv.find;
+	cheats_header(find_ui_headline(&f), cv.game);
+	const bool ask = f.screen == FS_ASK || f.screen == FS_DISCARD;
+	const int page = f.screen == FS_ASK ? FS_FIND : f.screen == FS_DISCARD ? FS_MAKE : f.screen;
+	const int top = page == FS_FIND ? f.top : page == FS_MATCHES ? f.mtop : 0;
+	const int sel_row = page == FS_FIND ? f.row : page == FS_MATCHES ? f.mrow : page == FS_ITEMS ? f.irow : f.krow;
+	const int rows = find_ui_rows(&f);
+	for (int pass = 0; pass < 2; pass++) // the selected row last, its frame over its neighbours
+		for (int i = 0; i < CHEATS_SHOWN && top + i < rows; i++) {
+			const int row = top + i;
+			const bool sel = sel_row == row;
+			if (sel != (pass == 1))
+				continue;
+			int r[4];
+			cheats_ui_row_rect(i, r);
+			char name[CHEATS_NAME_MAX], value[FIND_VALUE_MAX];
+			const bool dim = find_ui_row(&f, row, name, sizeof(name), value, sizeof(value)) != 0;
+			cheats_row(r, sel, dim, name, nullptr, value, page == FS_MATCHES ? 16 : 20);
+			if (sel && dim && refused_flash(FLASH_FIND, f.refused))
+				flash_edge(r[0], r[1], r[2], r[3], 5, 10);
+		}
+	int sb[4];
+	cheats_ui_scrollbar_rect(sb);
+	cheats_scrollbar(sb, top, CHEATS_SHOWN, rows);
+	find_panel(f, cv.count_dim);
+	if (ask) {
+		char q[FIND_ASK_MAX];
+		find_ui_ask(&f, q, sizeof(q));
+		cheats_confirm(q, f.focus, find_ui_ask_button(&f));
+	}
+	pause_key keys[6];
+	draw_keys(keys, find_ui_legend(&f, cv.glyphs, keys, 6), nullptr);
+}
+
+void draw_cheats(const ui_view & v)
+{
+	const cheats_view & cv = *v.cheats;
+	if (cv.page == CHEATS_PAGE_FIND)
+		draw_find(cv);
+	else
+		draw_cheats_list(cv);
+	draw_notices(true);
+}
+
 void draw_setup(const ui_view & v)
 {
 	const setup_view & sv = *v.setup;
@@ -2623,6 +3170,7 @@ void draw_screen(const ui_view & v)
 	case UI_PAUSE: draw_pause(v); break;
 	case UI_ROMS: draw_roms(v); break;
 	case UI_SETUP: draw_setup(v); break;
+	case UI_CHEATS: draw_cheats(v); break;
 	default: draw_message(v); break;
 	}
 	if (v.exit_ask)

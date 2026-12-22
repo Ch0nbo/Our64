@@ -32,6 +32,7 @@
 
 #include "states.h"
 #include "pause_wiiu.h"
+#include "cheats_wiiu.h"
 #include "saves.h"
 #include "writer.h"
 #include "player.h"
@@ -703,12 +704,17 @@ int states_start(const char *root, int fresh)
 void savestates_load(void)
 {
 	OSTime t0 = OSGetSystemTime();
-	if (restore(g_load, g_load_size, g_load_version))
+	if (restore(g_load, g_load_size, g_load_version)) {
 		report_line("RESUME: the resume point does not match this build's layout; the game starts fresh");
-	else {
+		cheats_wiiu_started(1); /* a fresh start after all: GameShark boot codes at the next VI */
+	} else {
 		report_line("RESUME: state restored in %.0f ms", OSTicksToMicroseconds(OSGetSystemTime() - t0) / 1e3);
 		g_as_loaded = g_launch == LAUNCH_RESUME && !g_soon;
 		g_loaded_vi = player_vis();
+		/* its RAM is in now: the widescreen cheat's restore (when off) is armed
+		 * again, so it runs on this RAM; the one armed at the start may have run
+		 * first, on the boot's RAM, writing nothing (its writes are guarded) */
+		cheats_wiiu_started(0);
 	}
 }
 
@@ -1042,14 +1048,16 @@ int states_take_action(void)
 /* Outside go(): the card read last replaces the game. No resume point of it
  * is taken now (Zach, 2026-11-10: only HOME, exit, power-down and in-game
  * saves take one); the next of those does. */
-void states_load_now(void)
+int states_load_now(void)
 {
 	OSTime t0 = OSGetSystemTime();
-	if (restore(g_load, g_load_size, g_load_version))
+	const int r = restore(g_load, g_load_size, g_load_version) ? -1 : 0;
+	if (r)
 		report_line("STATES: the card no longer matches (checked when read); the game runs on unchanged");
 	else
 		report_line("STATES: loaded in %.0f ms", OSTicksToMicroseconds(OSGetSystemTime() - t0) / 1e3);
 	states_after_reset();
+	return r;
 }
 
 /* After a load or reset: once a resume point was taken here at once, so a crash

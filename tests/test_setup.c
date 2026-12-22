@@ -785,6 +785,224 @@ static int has_key(const pause_key *k, int n, int glyph, const char *label)
 	return 0;
 }
 
+/* ---- the GameShark button row ---- */
+
+static void gameshark_row_sits_before_dead_zone(void)
+{
+	char label[64], value[64], q[96];
+	open_pro(NULL, 0);
+	CHECK((int)MAP_GS == (int)N64_INPUTS && MAP_DEAD_ZONE == MAP_GS + 1 && MAP_RANGE == MAP_GS + 2 && MAP_ROWS == MAP_GS + 3);
+	for (int i = 0; i < N64_INPUTS; i++) mev(PEV_DOWN);
+	CHECK(g_m.row == MAP_GS);
+	mapping_row_text(&g_m, MAP_GS, label, sizeof(label), value, sizeof(value));
+	CHECK(!strcmp(label, "GameShark button") && !strcmp(value, "None"));
+	pause_key k[8];
+	int n = mapping_legend(&g_m, INPUT_PRO, k, 8);
+	CHECK(has_key(k, n, GLYPH_A, "Change") && has_key(k, n, GLYPH_Y, "Add") && has_key(k, n, GLYPH_X, "Unmap"));
+	CHECK(mev(MEV_CLEAR) == MACT_NONE && g_m.refused == 1); /* nothing to clear */
+	CHECK(mev(PEV_OK) == MACT_CAPTURE);
+	mapping_capture_text(&g_m, q, sizeof(q));
+	CHECK(!strcmp(q, "Press the button for GameShark button"));
+	mapping_event(&g_m, PEV_HOME, -1, 0);
+	CHECK(mev(MEV_ADD) == MACT_CAPTURE);
+	mapping_capture_text(&g_m, q, sizeof(q));
+	CHECK(!strcmp(q, "Press a button to add to GameShark button"));
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_MINUS))) && g_m.edit.gs == BIT(SRC_MINUS) && g_m.edit.gs_own);
+	CHECK(!g_m.line[0]); /* - pressed nothing else */
+	mapping_row_text(&g_m, MAP_GS, label, sizeof(label), value, sizeof(value));
+	CHECK(!strcmp(value, "-"));
+	CHECK(mapping_can_reset(&g_m));
+	CHECK(written(mev(MEV_CLEAR)) && g_m.edit.gs == 0 && g_m.edit.gs_own);
+	/* the N64 rows keep their place */
+	g_m.row = N64_A;
+	mapping_event(&g_m, PEV_OK, -1, 0);
+	mapping_capture_text(&g_m, q, sizeof(q));
+	CHECK(!strcmp(q, "Press the button for N64 A"));
+}
+
+static void gameshark_capture_takes_the_button_off_n64_inputs(void)
+{
+	open_pro(NULL, 0);
+	g_m.row = MAP_GS;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_ZL))));
+	CHECK(g_m.edit.gs == BIT(SRC_ZL) && g_m.edit.sources[N64_Z] == BIT(SRC_ZR));
+	CHECK(!strcmp(g_m.line, "Moved from Z to GameShark button") && g_m.other_row == N64_Z);
+	/* Change: ZR replaces ZL (no swap: ZL goes free) and Z has none left */
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_ZR))));
+	CHECK(g_m.edit.gs == BIT(SRC_ZR) && g_m.edit.sources[N64_Z] == 0);
+	CHECK(!strcmp(g_m.line, "Unmapped Z"));
+	/* Add never shares here: A leaves N64 A */
+	mev(MEV_ADD);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_A))));
+	CHECK(g_m.edit.gs == (BIT(SRC_ZR) | BIT(SRC_A)) && g_m.edit.sources[N64_A] == 0);
+	CHECK(!strcmp(g_m.line, "Unmapped A"));
+}
+
+static void gameshark_button_captured_on_an_n64_row_leaves_it(void)
+{
+	open_pro(NULL, 0);
+	g_m.row = MAP_GS;
+	mev(PEV_OK);
+	written(mapping_capture(&g_m, BIT(SRC_MINUS) | BIT(SRC_LSTICK_PRESS))); /* the lowest: - */
+	mev(MEV_ADD);
+	written(mapping_capture(&g_m, BIT(SRC_LSTICK_PRESS)));
+	CHECK(g_m.edit.gs == (BIT(SRC_MINUS) | BIT(SRC_LSTICK_PRESS)));
+	g_m.row = N64_L;
+	mev(PEV_OK); /* Change */
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_MINUS))));
+	CHECK(g_m.edit.sources[N64_L] == BIT(SRC_MINUS) && g_m.edit.gs == BIT(SRC_LSTICK_PRESS));
+	CHECK(!strcmp(g_m.line, "Moved from GameShark button to L") && g_m.other_row == MAP_GS);
+	g_m.row = N64_R;
+	mev(MEV_ADD); /* Add: still leaves the GameShark row */
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_LSTICK_PRESS))));
+	CHECK(g_m.edit.sources[N64_R] == (BIT(SRC_R) | BIT(SRC_LSTICK_PRESS)) && g_m.edit.gs == 0);
+	CHECK(!strcmp(g_m.line, "Moved from GameShark button to R"));
+}
+
+static void gameshark_free_buttons_line(void)
+{
+	char out[128];
+	input_map gp;
+	input_default_map(INPUT_GAMEPAD, &gp);
+	mapping_open(&g_m, INPUT_GAMEPAD, &gp, NULL, NULL);
+	mapping_under_line(&g_m, out, sizeof(out));
+	CHECK(!out[0]); /* only on the GameShark row */
+	g_m.row = MAP_GS;
+	mapping_under_line(&g_m, out, sizeof(out));
+	CHECK(!strcmp(out, "Free on this controller: -, Left stick press, Right stick press"));
+	mev(PEV_OK);
+	written(mapping_capture(&g_m, BIT(SRC_MINUS)));
+	mapping_under_line(&g_m, out, sizeof(out));
+	CHECK(!strcmp(out, "Free on this controller: Left stick press, Right stick press"));
+	g_m.row = N64_A;
+	mev(MEV_ADD);
+	written(mapping_capture(&g_m, BIT(SRC_LSTICK_PRESS)));
+	mev(MEV_ADD);
+	written(mapping_capture(&g_m, BIT(SRC_RSTICK_PRESS)));
+	g_m.row = MAP_GS;
+	mapping_under_line(&g_m, out, sizeof(out));
+	CHECK(!strcmp(out, "No free button: set one and it leaves its N64 input"));
+	/* a Wii Remote's defaults use every button it has */
+	input_map wm;
+	input_default_map(INPUT_WIIMOTE, &wm);
+	mapping_open(&g_m, INPUT_WIIMOTE, &wm, NULL, NULL);
+	g_m.row = MAP_GS;
+	mapping_under_line(&g_m, out, sizeof(out));
+	CHECK(!strcmp(out, "No free button: set one and it leaves its N64 input"));
+	/* every button free on every type: the whole list fits MAP_UNDER_LINE, its last name whole */
+	for (int type = 0; type < INPUT_TYPES; type++) {
+		char whole[MAP_UNDER_LINE], names[MAP_UNDER_LINE];
+		input_map none;
+		memset(&none, 0, sizeof(none));
+		mapping_open(&g_m, type, &none, NULL, NULL);
+		g_m.row = MAP_GS;
+		mapping_under_line(&g_m, whole, sizeof(whole));
+		input_sources_text(names, sizeof(names), input_type_sources(type), type);
+		CHECK(strlen(whole) + 1 < sizeof(whole) && !strncmp(whole, "Free on this controller: ", 25) && !strcmp(whole + 25, names));
+	}
+}
+
+/* D12: a game's profile with no GameShark button of its own uses All games' */
+static void gameshark_profile_uses_the_default_until_it_owns_one(void)
+{
+	char label[64], value[64];
+	input_default_map(INPUT_PRO, &g_all);
+	g_all.gs = BIT(SRC_MINUS);
+	g_all.gs_own = 1;
+	g_prof = g_all;
+	g_prof.sources[N64_CRIGHT] = BIT(SRC_ZR);
+	g_prof.gs = 0; /* stale: the file had no GameShark line */
+	g_prof.gs_own = 0;
+	mapping_open(&g_m, INPUT_PRO, &g_all, &g_prof, "Mario Kart 64");
+	CHECK(g_m.tab == MAP_TAB_GAME && g_m.edit.gs == BIT(SRC_MINUS) && !g_m.edit.gs_own);
+	mapping_row_text(&g_m, MAP_GS, label, sizeof(label), value, sizeof(value));
+	CHECK(!strcmp(value, "-"));
+	/* All games changes it: the profile, not owning one, follows */
+	mev(MEV_TAB);
+	g_m.row = MAP_GS;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_LSTICK_PRESS))) && g_m.all.gs == BIT(SRC_LSTICK_PRESS));
+	mev(MEV_TAB);
+	CHECK(g_m.tab == MAP_TAB_GAME && g_m.edit.gs == BIT(SRC_LSTICK_PRESS) && !g_m.edit.gs_own);
+	/* an unrelated change on the game's tab keeps it not owning one */
+	g_m.row = N64_A;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_X))) && !g_m.profile.gs_own);
+	/* the default's button captured on the game's N64 row: L has it, the profile
+	 * still follows All games (the resolve leaves out what L uses) */
+	g_m.row = N64_L;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_LSTICK_PRESS))));
+	CHECK(g_m.profile.sources[N64_L] == BIT(SRC_LSTICK_PRESS));
+	CHECK(g_m.profile.gs == 0 && g_m.profile.gs_own == 0 && g_m.all.gs == BIT(SRC_LSTICK_PRESS));
+	CHECK(!strcmp(g_m.line, "Moved from GameShark button to L"));
+	/* a later All games change reaches it */
+	mev(MEV_TAB);
+	g_m.row = MAP_GS;
+	mev(PEV_OK);
+	written(mapping_capture(&g_m, BIT(SRC_RSTICK_PRESS)));
+	mev(MEV_TAB);
+	CHECK(g_m.tab == MAP_TAB_GAME && g_m.edit.gs == BIT(SRC_RSTICK_PRESS) && !g_m.edit.gs_own);
+	/* owning one (Unmap on its GameShark row): All games' changes no longer reach it */
+	g_m.row = MAP_GS;
+	CHECK(written(mev(MEV_CLEAR)) && g_m.profile.gs == 0 && g_m.profile.gs_own);
+	mev(MEV_TAB);
+	g_m.row = MAP_GS;
+	mev(PEV_OK);
+	written(mapping_capture(&g_m, BIT(SRC_MINUS)));
+	mev(MEV_TAB);
+	CHECK(g_m.edit.gs == 0 && g_m.edit.gs_own);
+	/* an owning profile: the GameShark button captured on an N64 row leaves its own button, as now */
+	g_m.row = MAP_GS;
+	mev(PEV_OK);
+	written(mapping_capture(&g_m, BIT(SRC_LSTICK_PRESS))); /* takes it off L */
+	g_m.row = N64_L;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_LSTICK_PRESS))) && g_m.profile.gs == 0 && g_m.profile.gs_own);
+	/* a profile made on the game's tab does not copy All games' ownership */
+	mapping_open(&g_m, INPUT_PRO, &g_all, NULL, "Mario Kart 64");
+	mev(MEV_TAB);
+	CHECK(g_m.tab == MAP_TAB_GAME && g_m.edit.gs == BIT(SRC_MINUS) && !g_m.edit.gs_own);
+	g_m.row = N64_A;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_X))) && g_m.has_profile && !g_m.profile.gs_own);
+	CHECK(mev(MEV_RESET) == MACT_REMOVE_PROFILE);
+	mapping_profile_removed(&g_m);
+	CHECK(g_m.edit.gs == BIT(SRC_MINUS) && !g_m.edit.gs_own);
+	/* a capture on the profile's GameShark row owns it */
+	open_pro("Mario Kart 64", 1);
+	CHECK(g_m.tab == MAP_TAB_GAME && !g_m.edit.gs_own);
+	g_m.row = MAP_GS;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_MINUS))) && g_m.profile.gs == BIT(SRC_MINUS) && g_m.profile.gs_own);
+}
+
+/* The reviewer's case: the game's profile has - on N64 L, then All games sets
+ * - as its GameShark button; the game's tab keeps - on L only (C13 over D12). */
+static void gameshark_inherited_never_shares_a_profile_input(void)
+{
+	char label[64], value[64];
+	input_default_map(INPUT_PRO, &g_all);
+	g_prof = g_all;
+	g_prof.sources[N64_L] |= BIT(SRC_MINUS);
+	mapping_open(&g_m, INPUT_PRO, &g_all, &g_prof, "Game");
+	mev(MEV_TAB); /* All games */
+	g_m.row = MAP_GS;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_MINUS))) && g_m.all.gs == BIT(SRC_MINUS));
+	mev(MEV_TAB); /* the game's tab */
+	CHECK(g_m.tab == MAP_TAB_GAME && (g_m.edit.sources[N64_L] & BIT(SRC_MINUS)) && !(g_m.edit.gs & BIT(SRC_MINUS)));
+	mapping_row_text(&g_m, MAP_GS, label, sizeof(label), value, sizeof(value));
+	CHECK(!strcmp(value, "None"));
+	/* L gives up - (Change to a free button: no swap): the profile, still not owning one, now gets All games' - */
+	g_m.row = N64_L;
+	mev(PEV_OK);
+	CHECK(written(mapping_capture(&g_m, BIT(SRC_RSTICK_PRESS))) && !g_m.profile.gs_own);
+	CHECK(g_m.edit.gs == BIT(SRC_MINUS) && g_m.profile.gs == BIT(SRC_MINUS));
+}
+
 static void the_legend_follows_the_row_and_the_controller(void)
 {
 	pause_key k[8];
@@ -1055,7 +1273,7 @@ static void options_rows_without_resolution(void)
 	options_ui o;
 	char v[64];
 	options_open(&o, 0, COVER_NONE, 1, 0, 0);
-	CHECK(OPT_PICTURE == 0 && OPT_ROWS == 5 && options_rows(&o) == 5 && !strcmp(options_row_name(OPT_PICTURE), "Picture"));
+	CHECK(OPT_PICTURE == 0 && OPT_ROWS == 6 && options_rows(&o) == 6 && !strcmp(options_row_name(OPT_PICTURE), "Picture"));
 	options_value(&o, OPT_PICTURE, v, sizeof(v));
 	CHECK(!strcmp(v, "Default"));
 	CHECK(o.row == OPT_PICTURE && options_event(&o, PEV_OK, -1) == OACT_PICTURE);
@@ -1072,16 +1290,121 @@ static void options_rows_without_resolution(void)
 	options_row_rect(&o, options_rows(&o), under);
 	CHECK(under[1] >= r[1] + r[3] && under[1] + 24 <= 420);
 	options_open(&o, 0, COVER_NONE, 0, 0, 1); /* from the pause menu: no Rename or Delete */
-	CHECK(options_rows(&o) == 3);
+	CHECK(options_rows(&o) == 4);
+}
+
+/* This Game's Settings > Cheats (2026-12-16, cheats R19-R21): right after Fixes,
+ * from Our ROMs and from the pause menu. */
+static void options_cheats_row_after_fixes(void)
+{
+	static const char *const roms[] = { "Picture", "Fixes", "Cheats", "Cover", "Rename", "Delete" };
+	options_ui o;
+	options_open(&o, 0, COVER_NONE, 1, 0, 0);
+	CHECK(OPT_CHEATS == OPT_FIXES + 1 && options_rows(&o) == 6);
+	for (int row = 0; row < 6; row++)
+		CHECK(!strcmp(options_row_name(row), roms[row]));
+	options_open(&o, 0, COVER_NONE, 0, 0, 1); /* the pause menu: Picture, Fixes, Cheats, Cover */
+	CHECK(options_rows(&o) == 4 && !strcmp(options_row_name(OPT_CHEATS), "Cheats") && !strcmp(options_row_name(3), "Cover"));
+	o.row = OPT_FIXES;
+	options_event(&o, PEV_DOWN, -1);
+	CHECK(o.row == OPT_CHEATS);
+	options_event(&o, PEV_DOWN, -1);
+	options_event(&o, PEV_DOWN, -1);
+	CHECK(o.row == OPT_COVER); /* the last row from the pause menu */
+}
+
+static void options_cheats_value_names_how_many_are_on(void)
+{
+	options_ui o;
+	char v[64];
+	options_open(&o, 0, COVER_NONE, 1, 0, 0); /* no counts given: none */
+	options_value(&o, OPT_CHEATS, v, sizeof(v));
+	CHECK(!strcmp(v, "None for this game"));
+	options_cheats(&o, 7, 2);
+	options_value(&o, OPT_CHEATS, v, sizeof(v));
+	CHECK(!strcmp(v, "2 on"));
+	options_cheats(&o, 7, 0); /* never "0 on" */
+	options_value(&o, OPT_CHEATS, v, sizeof(v));
+	CHECK(!strcmp(v, "Off"));
+	options_cheats(&o, 0, 0);
+	options_value(&o, OPT_CHEATS, v, sizeof(v));
+	CHECK(!strcmp(v, "None for this game"));
+	options_cheats(&o, 1, 1);
+	options_value(&o, OPT_CHEATS, v, sizeof(v));
+	CHECK(!strcmp(v, "1 on"));
+	options_cheats(&o, 3, 2); /* B from Cheats: the caller gives the new counts */
+	options_value(&o, OPT_CHEATS, v, sizeof(v));
+	CHECK(!strcmp(v, "2 on"));
+	options_value(&o, OPT_FIXES, v, sizeof(v)); /* its neighbours keep theirs */
+	CHECK(!strcmp(v, "Auto"));
+	options_value(&o, OPT_COVER, v, sizeof(v));
+	CHECK(!strcmp(v, "None"));
+}
+
+static void options_cheats_row_opens_cheats(void)
+{
+	options_ui o;
+	pause_key keys[6];
+	for (int paused = 0; paused < 2; paused++)
+		for (int listed = 0; listed < 2; listed++) { /* "None for this game" opens it too, not greyed */
+			options_open(&o, 0, COVER_NONE, !paused, !paused, paused); /* on a USB drive too */
+			options_cheats(&o, listed, 0);
+			o.row = OPT_CHEATS;
+			CHECK(!options_row_off(&o, OPT_CHEATS));
+			int n = options_legend(&o, 0, keys, 6);
+			CHECK(n == 4 && !strcmp(keys[3].label, "OK") && !keys[3].dim);
+			CHECK(options_event(&o, PEV_OK, -1) == OACT_CHEATS);
+			CHECK(!strcmp(options_row_about(&o), "GameShark codes for this game"));
+		}
+	options_open(&o, 0, COVER_NONE, 1, 0, 0); /* a tap selects it, a tap on it opens it */
+	CHECK(options_event(&o, PEV_TOUCH_DOWN, OPT_CHEATS) == OACT_NONE && options_event(&o, PEV_TOUCH_UP, OPT_CHEATS) == OACT_NONE);
+	CHECK(o.row == OPT_CHEATS);
+	CHECK(options_event(&o, PEV_TOUCH_DOWN, OPT_CHEATS) == OACT_NONE && options_event(&o, PEV_TOUCH_UP, OPT_CHEATS) == OACT_CHEATS);
+	int r[4];
+	options_row_rect(&o, OPT_CHEATS, r);
+	CHECK(options_hit(&o, r[0] + r[2] / 2, r[1] + r[3] / 2) == OPT_CHEATS);
+}
+
+/* Six rows from Our ROMs: each as tall as the next, none overlapping (a
+ * selected row's frame grows 5 px), the about line between the last and the
+ * legend bar (412). */
+static void options_six_rows_fit_above_the_legend(void)
+{
+	options_ui o;
+	int r[4], prev[4], next[4], under[4], first[4];
+	options_open(&o, 0, COVER_NONE, 1, 0, 0);
+	options_row_rect(&o, 0, first);
+	CHECK(first[1] >= 120); /* under the game's name */
+	for (int row = 1; row < options_rows(&o); row++) {
+		options_row_rect(&o, row - 1, prev);
+		options_row_rect(&o, row, r);
+		CHECK(r[3] == first[3] && r[0] == first[0] && r[2] == first[2]);
+		CHECK(r[1] >= prev[1] + prev[3] + 5);
+	}
+	options_row_rect(&o, options_rows(&o), under);
+	CHECK(under[1] >= r[1] + r[3] + 5 && under[1] + 4 + 20 <= 412);
+	for (int row = 0; row + 1 < options_rows(&o); row++) { /* a tap in the gap under a row is that row's */
+		options_row_rect(&o, row, r);
+		options_row_rect(&o, row + 1, next);
+		for (int y = r[1] + r[3]; y < next[1]; y++)
+			CHECK(options_hit(&o, r[0] + 10, y) == row);
+		CHECK(options_hit(&o, r[0] + 10, next[1]) == row + 1);
+	}
+	options_open(&o, 0, COVER_NONE, 0, 0, 1); /* four from the pause menu: Settings' own rows */
+	options_row_rect(&o, 0, r);
+	CHECK(options_hit(&o, r[0] + 10, r[1] + r[3] + 2) == -1); /* their gaps as they were */
+	options_row_rect(&o, 3, r);
+	options_row_rect(&o, 4, under);
+	CHECK(r[3] == 54 && under[1] >= r[1] + r[3] && under[1] + 24 <= 412);
 }
 
 /* This Game's Settings > Picture > Resolution: Default (Settings'), Native, 480p, 720p. */
 static void gamepic_resolution_row(void)
 {
 	gamepic_ui g;
-	gamepic_open(&g, -1, -1, -1, -1, GAMEOPT_DEFAULT, 1);
+	gamepic_open(&g, -1, -1, -1, -1, GAMEOPT_DEFAULT, 1, 0);
 	CHECK(GAMEPIC_ROWS == 5 && g.set[PIC_RES] == -1 && gamepic_lines(&g) == GAMEOPT_DEFAULT);
-	CHECK(gamepic_columns(PIC_RES) == 4 && !strcmp(gamepic_column_name(PIC_RES, 0), "Default") &&
+	CHECK(gamepic_columns(&g, PIC_RES) == 4 && !strcmp(gamepic_column_name(PIC_RES, 0), "Default") &&
 	      !strcmp(gamepic_column_name(PIC_RES, 1), "Native") && !strcmp(gamepic_column_name(PIC_RES, 3), "720p"));
 	for (int i = 0; i < 6; i++)
 		gamepic_event(&g, PEV_DOWN, -1);
@@ -1092,7 +1415,7 @@ static void gamepic_resolution_row(void)
 	CHECK(gamepic_pick_lines(&g) == 720 && gamepic_event(&g, PEV_OK, -1) == GPACT_SET);
 	gamepic_applied(&g);
 	CHECK(gamepic_lines(&g) == 720 && g.set[PIC_RES] == 2);
-	gamepic_open(&g, -1, -1, -1, -1, 480, 1);
+	gamepic_open(&g, -1, -1, -1, -1, 480, 1, 0);
 	CHECK(gamepic_lines(&g) == 480);
 	gamepic_event(&g, PEV_UP, -1);
 	for (int i = 0; i < 6; i++)
@@ -1100,16 +1423,54 @@ static void gamepic_resolution_row(void)
 	gamepic_event(&g, PEV_LEFT, -1);
 	gamepic_event(&g, PEV_LEFT, -1);
 	CHECK(gamepic_pick_lines(&g) == GAMEOPT_DEFAULT && gamepic_event(&g, PEV_OK, -1) == GPACT_SET); /* Default clears it */
-	gamepic_open(&g, -1, -1, -1, -1, GAMEOPT_NATIVE, 1);
+	gamepic_open(&g, -1, -1, -1, -1, GAMEOPT_NATIVE, 1, 0);
 	CHECK(gamepic_lines(&g) == GAMEOPT_NATIVE);
-	gamepic_open(&g, -1, -1, -1, -1, 999, 1);
+	gamepic_open(&g, -1, -1, -1, -1, 999, 1, 0);
 	CHECK(gamepic_lines(&g) == GAMEOPT_DEFAULT);
 	/* the four columns fit in the row; a tap on 720p selects it */
 	int r[4], row[4];
 	gamepic_value_rect(PIC_RES, 3, r);
 	picture_row_rect(PIC_RES, row);
 	CHECK(r[0] + r[2] <= row[0] + row[2] && r[1] > row[1] && r[1] + r[3] < row[1] + row[3]);
-	CHECK(gamepic_hit(r[0] + 5, r[1] + 5) == PIC_RES * 8 + 4);
+	CHECK(gamepic_hit(&g, r[0] + 5, r[1] + 5) == PIC_RES * 8 + 4);
+}
+
+/* Shape's 4th column, "16:9 widescreen cheat" (2026-12-17): only on a game with a widescreen cheat. */
+static void gamepic_wide_cheat_column(void)
+{
+	gamepic_ui g;
+	int r[4], row[4];
+	gamepic_open(&g, -1, -1, -1, -1, GAMEOPT_DEFAULT, 1, 0);
+	CHECK(gamepic_columns(&g, PIC_SHAPE) == 3 && gamepic_columns(&g, PIC_RES) == 4 && gamepic_columns(&g, PIC_SPEED) == 3);
+	gamepic_value_rect(PIC_SHAPE, 3, r);
+	CHECK(gamepic_hit(&g, r[0] + 5, r[1] + 5) == PIC_SHAPE * 8); /* no column there: the row */
+	gamepic_event(&g, PEV_DOWN, -1);
+	for (int i = 0; i < 4; i++)
+		gamepic_event(&g, PEV_RIGHT, -1);
+	CHECK(g.row == PIC_SHAPE && g.pick[PIC_SHAPE] == 2);
+	gamepic_open(&g, -1, GAMEOPT_SHAPE_CHEAT, -1, -1, GAMEOPT_DEFAULT, 1, 0); /* its list changed: read as Default */
+	CHECK(g.set[PIC_SHAPE] == -1 && g.pick[PIC_SHAPE] == 0);
+
+	gamepic_open(&g, -1, -1, -1, -1, GAMEOPT_DEFAULT, 1, 1);
+	CHECK(gamepic_columns(&g, PIC_SHAPE) == 4 && gamepic_columns(&g, PIC_SCREEN) == picture_values(PIC_SCREEN) + 1 &&
+	      gamepic_columns(&g, PIC_RES) == 4 && gamepic_columns(&g, PIC_SPEED) == 3);
+	CHECK(!strcmp(gamepic_column_name(PIC_SHAPE, 3), "16:9 widescreen cheat") && !strcmp(gamepic_column_name(PIC_SHAPE, 2), "16:9 stretched"));
+	picture_row_rect(PIC_SHAPE, row);
+	CHECK(r[0] + r[2] <= row[0] + row[2] && r[1] > row[1] && r[1] + r[3] < row[1] + row[3]);
+	CHECK(gamepic_hit(&g, r[0] + 5, r[1] + 5) == PIC_SHAPE * 8 + 4);
+	gamepic_event(&g, PEV_DOWN, -1);
+	for (int i = 0; i < 4; i++)
+		gamepic_event(&g, PEV_RIGHT, -1);
+	CHECK(g.row == PIC_SHAPE && g.pick[PIC_SHAPE] == 3 && gamepic_event(&g, PEV_OK, -1) == GPACT_SET);
+	gamepic_applied(&g);
+	CHECK(g.set[PIC_SHAPE] == GAMEOPT_SHAPE_CHEAT && gamepic_event(&g, PEV_OK, -1) == GPACT_NONE);
+	/* a tap on it and A: GPACT_SET with pick 3 */
+	gamepic_open(&g, -1, PICTURE_WIDE, -1, -1, GAMEOPT_DEFAULT, 1, 1);
+	const int t = gamepic_hit(&g, r[0] + 5, r[1] + 5);
+	CHECK(gamepic_event(&g, PEV_TOUCH_DOWN, t) == GPACT_NONE && gamepic_event(&g, PEV_TOUCH_UP, t) == GPACT_NONE);
+	CHECK(g.row == PIC_SHAPE && g.pick[PIC_SHAPE] == 3 && gamepic_event(&g, PEV_OK, -1) == GPACT_SET);
+	gamepic_open(&g, -1, GAMEOPT_SHAPE_CHEAT, -1, -1, GAMEOPT_DEFAULT, 1, 1); /* set: in use */
+	CHECK(g.set[PIC_SHAPE] == GAMEOPT_SHAPE_CHEAT && g.pick[PIC_SHAPE] == 3);
 }
 
 static void start_on_picks_all_recent_or_favorites(void)
@@ -1322,6 +1683,12 @@ int main(void)
 	RUN(stick_values_step_and_stop);
 	RUN(the_list_scrolls_to_keep_the_selection_shown);
 	RUN(the_legend_follows_the_row_and_the_controller);
+	RUN(gameshark_row_sits_before_dead_zone);
+	RUN(gameshark_capture_takes_the_button_off_n64_inputs);
+	RUN(gameshark_button_captured_on_an_n64_row_leaves_it);
+	RUN(gameshark_free_buttons_line);
+	RUN(gameshark_profile_uses_the_default_until_it_owns_one);
+	RUN(gameshark_inherited_never_shares_a_profile_input);
 	RUN(each_controller_has_its_buttons_for_the_actions);
 	RUN(taps_select_a_row_then_change_it_and_switch_tabs_at_once);
 	RUN(games_rows_and_fetch_progress);
@@ -1332,7 +1699,12 @@ int main(void)
 	RUN(match_changed_roms_row);
 	RUN(picture_resolution_row);
 	RUN(options_rows_without_resolution);
+	RUN(options_cheats_row_after_fixes);
+	RUN(options_cheats_value_names_how_many_are_on);
+	RUN(options_cheats_row_opens_cheats);
+	RUN(options_six_rows_fit_above_the_legend);
 	RUN(gamepic_resolution_row);
+	RUN(gamepic_wide_cheat_column);
 	RUN(start_on_picks_all_recent_or_favorites);
 	RUN(browser_opens_drives_then_folders_and_uses_one);
 	RUN(browser_scrolls_long_lists);

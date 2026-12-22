@@ -47,6 +47,7 @@ static int g_last_id = -1;                 /* the controller pressed last */
 static int g_touch, g_touch_x, g_touch_y;  /* GamePad touch on the UI canvas */
 static int g_battery_told[INPUT_CONTROLLERS];
 static int g_vpad_battery;
+static int g_gs_held, g_gs_set;            /* the GameShark button: held on any connected controller; set in any one's mapping */
 static void motors(void);
 
 static const struct { uint32_t vpad; int src; } g_vpad_bits[] = {
@@ -85,8 +86,10 @@ void input_init(void)
 
 static void use_maps(void)
 {
-	for (int t = 0; t < INPUT_TYPES; t++)
+	for (int t = 0; t < INPUT_TYPES; t++) {
 		g_maps[t] = g_profile_types & (1u << t) ? g_profile[t] : g_all[t];
+		input_profile_resolve(&g_maps[t], &g_all[t]); /* a profile with no GameShark line uses All games' (D12) */
+	}
 }
 
 /* game_id NULL: Our ROMs, no game (all-games buttons only). */
@@ -126,6 +129,7 @@ void input_map_get(int type, input_map *m, int *profile)
 {
 	*profile = (g_profile_types >> type) & 1;
 	*m = *profile ? g_profile[type] : g_all[type];
+	input_profile_resolve(m, &g_all[type]);
 }
 
 void input_map_all(int type, input_map *m) { *m = g_all[type]; }
@@ -549,6 +553,14 @@ void input_read(void)
 		}
 	}
 	motors();
+	g_gs_held = g_gs_set = 0;
+	for (int id = 0; id < INPUT_CONTROLLERS; id++) /* every connected controller, in a port or not (cheats C5) */
+		if (g_type[id] >= 0) {
+			input_raw r = raw[id];
+			r.buttons &= ~g_withheld[id];
+			g_gs_held |= input_gs_held(&g_maps[g_type[id]], &r);
+			g_gs_set |= g_maps[g_type[id]].gs != 0;
+		}
 	for (int port = 0; port < INPUT_PORTS; port++) {
 		int id = g_ports.owner[port];
 		if (id < 0 || g_type[id] < 0) {
@@ -706,6 +718,8 @@ uint32_t input_keys(int port)
 	return port >= 0 && port < INPUT_PORTS ? g_keys[port] : 0;
 }
 int input_waiting_port(void) { return input_ports_waiting(&g_ports); }
+int input_gs_held_any(void) { return g_gs_held; }
+int input_gs_set_any(void) { return g_gs_set; }
 
 /* HOME seen by someone else who reads the controllers (the system keyboard,
  * keyboard_wiiu.cpp): a press for the next input_take_home, and not a second

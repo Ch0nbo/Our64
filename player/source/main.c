@@ -45,6 +45,7 @@
 #include "pause_wiiu.h"
 #include "gamedb.h"
 #include "fixes.h"
+#include "cheats_wiiu.h"
 #include "tpak_wiiu.h"
 #include "usbfs_wiiu.h"
 #include "update_wiiu.h"
@@ -931,6 +932,7 @@ void new_vi(void)
 		ai_stream_tick();
 	gfx_watch_vi(g_bench.vis);
 	pad_read();
+	cheats_wiiu_vi(); /* GameShark codes that are on, with the button as read just now */
 	if (g_closing && !g_quit)
 		quit(QUIT_SYSTEM);
 	if (g_sweep_s && !g_quit && report_now_us() - g_sweep_t0_us >= g_sweep_s * 1e6)
@@ -2311,6 +2313,7 @@ static int play_game(int index)
 	fixes_for(lg->file);
 	const fixes_header *fix = fixes_now();
 	const char *fixname = fix->name;
+	cheats_wiiu_game_start(!g_sweep_s); /* GameShark codes: by the ROM's own header, as the bundled list keys them; none in the sweep */
 	init_memory();
 	player_plugins_init();
 	input_game_start(); /* after the plugins: their init has only port 1 present */
@@ -2644,7 +2647,8 @@ static int play_game(int index)
 	loading("Preparing graphics", 0.7f);
 	{ /* the game's own picture settings (This Game's Settings > Picture) win over Settings > Picture; -1: none set */
 		const char *file = player_rom_file();
-		const int mode = gameopt_picture(file, GAMEOPT_MODE), shape = gameopt_picture(file, GAMEOPT_SHAPE),
+		/* Shape: its widescreen cheat is 16:9 when it runs, else Default (a list without one, the sweep) */
+		const int mode = gameopt_picture(file, GAMEOPT_MODE), shape = gameopt_shape_drawn(file, cheats_wiiu_wide_runs()),
 		          speed = gameopt_picture(file, GAMEOPT_SPEED), filter = gameopt_picture(file, GAMEOPT_FILTER);
 		video_set_picture((shape >= 0 ? shape : s.picture) == PICTURE_WIDE);
 		video_set_shader(filter >= 0 ? filter : s.shader);
@@ -2741,6 +2745,7 @@ static int play_game(int index)
 	cpuprof_start(report_sd_root(), &g_paused);
 	if (g_capture_at_start) /* the first graphics tasks, e.g. a game that goes black at once */
 		player_capture_start();
+	cheats_wiiu_started(launch != LAUNCH_RESUME); /* GameShark boot codes at the first VI of a fresh start, never a resume */
 	/* go() stops for a load or a reset chosen in the pause menu, and runs again. */
 	for (;;) {
 		go();
@@ -2760,10 +2765,14 @@ static int play_game(int index)
 			extern int our64_tlb_links; /* Not64's Recomp-Cache-Heap.c */
 			if (our64_tlb_links)
 				player_reset_machine();
-			states_load_now();
+			const int loaded = states_load_now() == 0;
 			our64_dynarec_unlink();
+			/* GameShark: a load, no boot codes and every code from the first VI;
+			 * a load that failed after the reset above is a fresh start */
+			cheats_wiiu_started(!loaded && our64_tlb_links);
 		} else {
 			player_reset_machine();
+			cheats_wiiu_started(1); /* Reset game: GameShark boot codes again at the first VI */
 			states_after_reset();
 			if (g_capture_at_start) { /* a fresh one: the start's may never have filled */
 				if (g_capture_left)
@@ -2772,6 +2781,7 @@ static int play_game(int index)
 				player_capture_start();
 			}
 		}
+		cheats_wiiu_load_or_reset();
 		report_line("PAUSE: %s done in %.0f ms; the game runs on", action == ACTION_LOAD ? "load" : "reset",
 		            OSTicksToMicroseconds(OSGetSystemTime() - t0) / 1e3);
 		g_paused = 0;
@@ -2780,6 +2790,7 @@ static int play_game(int index)
 	}
 	g_running = 0;
 	input_set_notices(0);
+	cheats_wiiu_game_end(); /* Find a code's search goes with the game */
 	result = g_quit == QUIT_ROMS ? PLAY_ROMS : PLAY_EXIT;
 	report_line("Stopped after %u VIs (%s).", g_bench.vis, result == PLAY_ROMS ? "to Our ROMs" : "leaving");
 	if (g_edges_switch && !g_sweep_s) { /* the hands-on pass's line: the sweep's own goes on its sweep line */

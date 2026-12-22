@@ -28,6 +28,7 @@
 extern "C" {
 #include "states.h"
 #include "romzip.h"
+#include "cheatsearch.h"
 }
 
 using namespace our64ui;
@@ -361,6 +362,15 @@ Checks g_check;
 Tex * g_frozen_tex;
 std::string g_out;
 
+// A shot's setup that did not reach the state the shot is for stops the run.
+void need(bool ok, const char * what)
+{
+	if (!ok) {
+		printf("SHOT SETUP FAILED: %s\n", what);
+		exit(1);
+	}
+}
+
 void shot(const char * name, const ui_view & v)
 {
 	g_px.assign(size_t(UI_W) * K * UI_H * K * 3, 0.0f);
@@ -457,6 +467,15 @@ void shots_pause()
 	pv.autosave_lines = pause_autosave_lines(&a, NOW, 1, pv.autosave, &pv.autosave_red);
 	pv.ui.failure_shown = pv.autosave_red; // as pause_wiiu.c sets it
 	shot("pause-menu-failed", v);
+	pv.ui.cheats_on = 12; // the failed layout's third column: This Game's Settings, then Cheats with its count
+	pv.ui.item = ITEM_CHEATS;
+	shot("pause-menu-failed-cheats", v);
+
+	pv = base_pause(); // cheats on for this game: the item names how many, heading the second column
+	pv.ui.cheats_on = 2;
+	shot("pause-menu-cheats", v);
+	pv.ui.item = ITEM_CHEATS;
+	shot("pause-menu-cheats-selected", v);
 
 	pv = base_pause();
 	pv.ui.screen = PAUSE_SLOTS;
@@ -736,6 +755,380 @@ void shots_roms()
 	g_rv.missing = ROMS_FOUND;
 }
 
+// A search's state as find_ui is told it, the hint and "every place" by
+// cheatsearch's own rules (a Find a code shot never shows flags a search can't have).
+const uint32_t RDRAM_8MB = 0x800000;
+find_search search_of(int wide, int known, int can_undo, uint32_t count, int nmatch = 0, const find_match * m = nullptr)
+{
+	static csearch s;
+	memset(&s, 0, sizeof(s));
+	s.size = RDRAM_8MB;
+	s.started = 1;
+	s.wide = wide;
+	s.known = known;
+	s.can_undo = can_undo;
+	s.count = count;
+	return find_search{ 1, wide, known, can_undo, csearch_every(&s), csearch_hint(&s), count, nmatch, m };
+}
+
+// The cheats pages, in every state.
+void shots_cheats()
+{
+	static cheats_view cv;
+	static cheat_list l;
+	static cheat_state st[16];
+	memset(&cv, 0, sizeof(cv));
+	cheats_free(&l);
+	static const char db[] = "crc 635A2BFF-8B022326-C:45\ngn Super Mario 64 (U)\n cn Laps of Race\\Player 1\n"
+	                         "  cd Picks how many laps\n  80000000 ???? 0001:\"1 Lap\",0002:\"2 Laps\",0003:\"3 Laps\",0005:\"5 Laps\",0009:\"9 Laps\",0063:\"99 Laps\"\n"
+	                         " cn Start With Everything\n  F0000318 0040\n";
+	static const char user[] = "Infinite Lives\n8033B21D 0064\n"
+	                           "Have All 120 Stars And Every Key For The Castle Doors And The Big Star Door Too\n8020770B 00FF\n"
+	                           "Moon Jump\n8833B1BD 0040\n"
+	                           "Laps\n80000000 0001\n"
+	                           "Broken\n80000000 00\n";
+	cheats_db_game(&l, db, 0x635A2BFF, 0x8B022326, 0x45);
+	cheats_user_parse(&l, user);
+	st[0].on = 1; // Laps of Race: 5 Laps
+	st[0].var = 3;
+	st[2].on = 1;
+	ui_view v = base_view(UI_CHEATS);
+	v.cheats = &cv;
+	snprintf(cv.game, sizeof(cv.game), "Super Mario 64");
+	cv.glyphs = INPUT_PRO;
+	cheats_ui_from from = { &l, st, "Super Mario 64 (USA).z64", "sd:/wiiu/our64/cheats/", 1, 1, 2314, 0, 0, 0 };
+	cheats_ui_open(&cv.cheats, &from); // a search is open: on Find a new code..., the path under it
+	shot("cheats-find-row", v);
+	from.search_open = 0;
+	cheats_ui_open(&cv.cheats, &from); // the first row: a variant at the right; in the panel its note and its choices, 5 Laps ringed
+	shot("cheats", v);
+	cheats_ui_event(&cv.cheats, PEV_DOWN, -1); // a game-start code
+	shot("cheats-boot", v);
+	cheats_ui_event(&cv.cheats, PEV_DOWN, -1);
+	cheats_ui_event(&cv.cheats, PEV_DOWN, -1); // a long name of the player's
+	shot("cheats-long-name", v);
+	cheats_ui_event(&cv.cheats, PEV_DOWN, -1); // a button code with no GameShark button set
+	shot("cheats-button", v);
+	cheats_ui_event(&cv.cheats, PEV_OK, -1);
+	cheats_ui_done(&cv.cheats, CUF_CONFIG);
+	shot("cheats-red", v);
+	cheats_ui_open(&cv.cheats, &from);
+	need(cheats_ui_event(&cv.cheats, PEV_OK, -1) == CUA_NONE && cv.cheats.screen == CUS_VARIANT,
+	     "cheats-variant: A puts the selection in the panel's choices"); // on 5 Laps, the row's mark quieter
+	shot("cheats-variant", v);
+	cheats_ui_open(&cv.cheats, &from);
+	cheats_ui_event(&cv.cheats, PEV_DOWN, -1);
+	cheats_ui_event(&cv.cheats, PEV_DOWN, -1);
+	cheats_ui_event(&cv.cheats, PEV_DOWN, -1); // the long name of the player's
+	cheats_ui_event(&cv.cheats, PEV_DELETE, -1);
+	shot("cheats-delete-ask", v);
+	cheat_list none;
+	memset(&none, 0, sizeof(none));
+	cheats_ui_from empty = { &none, nullptr, "Legend of Zelda, The - Ocarina of Time (USA) (Rev 2).z64", "sd:/wiiu/our64/cheats/", 0, 0, 0, 0, 0, -1 };
+	cheats_ui_open(&cv.cheats, &empty);
+	snprintf(cv.game, sizeof(cv.game), "Legend of Zelda, The - Ocarina of Time"); // the game the file is named for
+	shot("cheats-empty", v);
+	snprintf(cv.game, sizeof(cv.game), "Super Mario 64");
+	cv.page = CHEATS_PAGE_FIND;
+	find_ui_from ff = { &l, 0, -1, nullptr };
+	find_ui_open(&cv.find, &ff);
+	shot("find", v);
+	static find_match m[3] = { { 0x33B21D, 4, 5 }, { 0x33B400, 4, 4 }, { 0x3F0000, 99, 3 } };
+	find_search fs = search_of(0, 1, 1, 3, 3, m);
+	find_ui_status(&cv.find, &fs);
+	cv.count_dim = 1;
+	shot("find-during-blink", v);
+	cv.count_dim = 0;
+	find_ui_event(&cv.find, PEV_UP, -1);
+	shot("find-resume-row", v);
+	{ // before a step: Undo last step dimmed, selected, flashing after an A
+		find_search first = fs;
+		first.can_undo = 0;
+		find_ui_status(&cv.find, &first);
+		cv.find.row = FR_UNDO;
+		cv.find.top = FR_DURING - CHEATS_SHOWN; // scrolled as far as it goes, Undo in view
+		shot("find-undo-dimmed", v);
+		find_ui_status(&cv.find, &fs);
+	}
+	cv.find.row = FR_SHOW;
+	find_ui_event(&cv.find, PEV_OK, -1);
+	shot("matches", v);
+	find_ui_event(&cv.find, PEV_OK, -1);
+	shot("matches-items", v);
+	find_ui_event(&cv.find, PEV_DOWN, -1);
+	find_ui_event(&cv.find, PEV_OK, -1);
+	cv.find.runs = 1;
+	shot("make-code", v);
+	{ /* a 95-byte name (the keyboard's most): the row's value is cut, never over its label */
+		const find_ui keep = cv.find;
+		memset(cv.find.name, 0, sizeof(cv.find.name));
+		snprintf(cv.find.name, sizeof(cv.find.name), "%s",
+		         "Infinite Health For Player One In Every Level Of The Game Including The Bosses At The Very End!");
+		cv.find.krow = MR_NAME;
+		shot("make-code-long-name", v);
+		cv.find = keep;
+	}
+	find_ui_event(&cv.find, PEV_BACK, -1);
+	shot("make-code-discard", v);
+	cv.page = CHEATS_PAGE_LIST;
+	cheats_ui_open(&cv.cheats, &from);
+	snprintf(cv.game, sizeof(cv.game), "Conker's Bad Fur Day (USA) Our Own Long Title");
+	shot("cheats-long-title", v);
+	snprintf(cv.game, sizeof(cv.game), "Super Mario 64");
+
+	// Each panel line. A row is moved to by its index, as a player's presses would.
+	auto select = [&](int row) {
+		for (int i = 0; i < cheats_ui_rows(&cv.cheats) && cv.cheats.row != row; i++)
+			cheats_ui_event(&cv.cheats, PEV_DOWN, -1);
+		need(cv.cheats.row == row, "Cheats: the row to select");
+	};
+	cheats_ui_open(&cv.cheats, &from);
+	select(1); // a game-start code turned on mid-game
+	need(cheats_ui_event(&cv.cheats, PEV_OK, -1) == CUA_TOGGLE, "cheats-reset: A toggles");
+	st[1].on = 1; // as the caller does once the write worked
+	cheats_ui_done(&cv.cheats, CUF_OK);
+	shot("cheats-reset", v);
+	st[1].on = 0;
+	cheats_ui_open(&cv.cheats, &from);
+	select(2); // a code that was on, turned off mid-game
+	need(cheats_ui_event(&cv.cheats, PEV_OK, -1) == CUA_TOGGLE, "cheats-stays: A toggles");
+	st[2].on = 0;
+	cheats_ui_done(&cv.cheats, CUF_OK);
+	shot("cheats-stays", v);
+	st[2].on = 1;
+	cheats_ui_open(&cv.cheats, &from);
+	select(3); // 512 cheats on across the games: this one stays off
+	need(cheats_ui_event(&cv.cheats, PEV_OK, -1) == CUA_TOGGLE, "cheats-full: A toggles");
+	cheats_ui_done(&cv.cheats, CUF_FULL);
+	shot("cheats-full", v);
+	cheats_ui_open(&cv.cheats, &from);
+	select(5); // Delete when the player's file can't be written: the row stays, OUR-0207
+	cheats_ui_event(&cv.cheats, PEV_DELETE, -1);
+	cheats_ui_event(&cv.cheats, PEV_RIGHT, -1);
+	need(cheats_ui_event(&cv.cheats, PEV_OK, -1) == CUA_DELETE, "cheats-red-codes: the confirm's Delete");
+	cheats_ui_done(&cv.cheats, CUF_CODES);
+	shot("cheats-red-codes", v);
+	cheats_ui_open(&cv.cheats, &from);
+	select(6); // a code line the file can't read
+	shot("cheats-bad-line", v);
+	{ // Save code on Make a code, as the glue does: appended to the player's file, the list read again, the new code On
+		static cheat_list al;
+		static cheat_state ast[16];
+		cheats_free(&al);
+		cheats_db_game(&al, db, 0x635A2BFF, 0x8B022326, 0x45);
+		cheats_user_parse(&al, (std::string(user) + "New code 1\n8033B21D 0004\n").c_str());
+		memcpy(ast, st, sizeof(ast));
+		ast[al.n - 1].on = 1;
+		cheats_ui_from af = from;
+		af.list = &al;
+		af.state = ast;
+		cheats_ui_open(&cv.cheats, &af);
+		cheats_ui_added(&cv.cheats, &al, ast, al.n - 1);
+		shot("cheats-added", v);
+		cheats_free(&al);
+	}
+	{ // from Our ROMs (no Find a new code...): the last cheat's path, a standalone app's folder and a long file name, on two lines
+		static cheat_list rl; // the last cheat readable, so its line is the path
+		cheats_free(&rl);
+		cheats_db_game(&rl, "crc 5354631C-03A2DEF0-C:45\ngn Legend of Zelda, The - Majora's Mask (U)\n cn Infinite Health\n  811EF6A6 0140\n"
+		                    " cn Infinite Magic\n  801EF6A9 0060\n", 0x5354631C, 0x03A2DEF0, 0x45);
+		cheats_user_parse(&rl, "Moon Jump\n8840A1F0 0040\nAll Masks\n801EF72C 003E\n");
+		cheats_ui_from roms = from;
+		roms.list = &rl;
+		roms.paused = 0;
+		roms.file = "Legend of Zelda, The - Majora's Mask (USA) (GameCube Edition) (Collector's Edition Disc).z64";
+		roms.codes_dir = "sd:/wiiu/our64-apps/majoras-mask-collectors-edition/cheats/";
+		cheats_ui_open(&cv.cheats, &roms);
+		select(cheats_ui_rows(&cv.cheats) - 1);
+		snprintf(cv.game, sizeof(cv.game), "Legend of Zelda, The - Majora's Mask");
+		shot("cheats-path-roms", v);
+		snprintf(cv.game, sizeof(cv.game), "Super Mario 64");
+		cheats_free(&rl);
+	}
+	{ // a long name with both tags, and a cheat with 140 choices (Mupen's longest lists): the panel's choices scroll
+		static cheat_list big;
+		static cheat_state bst[4];
+		cheats_free(&big);
+		// a long note over the choices: cut at a word with "..." in the room they leave (R35)
+		std::string db = "crc 635A2BFF-8B022326-C:45\ngn Super Mario 64 (U)\n cn Level Select\\Pick The Course To Start In\n"
+		                 "  cd Starts the game in the course and star picked here, the next time a file is loaded from the castle. "
+		                 "Turn it off before saving, or the save may start there every time. Some stars need others first.\n"
+		                 "  80000000 ????";
+		char one[48];
+		for (int i = 1; i <= CHEATS_VARIANTS_MAX; i++) {
+			snprintf(one, sizeof(one), "%s%04X:\"Course %d, Star %d\"", i == 1 ? " " : ",", i, (i - 1) / 7 + 1, (i - 1) % 7 + 1);
+			db += one;
+		}
+		db += "\n";
+		cheats_db_game(&big, db.c_str(), 0x635A2BFF, 0x8B022326, 0x45);
+		cheats_user_parse(&big, "Moon Jump Anywhere In The Castle Grounds And Every Course\n8833B1BD 0040\nF0000318 0040\n");
+		memset(bst, 0, sizeof(bst));
+		bst[0].on = 1;
+		bst[0].var = 69; // Course 10, Star 7
+		cheats_ui_from bf = { &big, bst, "Super Mario 64 (USA).z64", "sd:/wiiu/our64/cheats/", 1, 0, 0, 1, 0, -1 };
+		cheats_ui_open(&cv.cheats, &bf);
+		select(1);
+		shot("cheats-long-name-tags", v);
+		select(0); // on the list: the panel's choices show the saved one (Course 10, Star 7) in view
+		shot("cheats-variant-value", v);
+		cheats_ui_event(&cv.cheats, PEV_OK, -1);
+		need(cv.cheats.screen == CUS_VARIANT && cv.cheats.pick.count == CHEATS_VARIANTS_MAX + 1, "cheats-variant-long: the choices");
+		shot("cheats-variant-long", v);
+		for (int i = 0; i < 30; i++)
+			cheats_ui_event(&cv.cheats, PEV_DOWN, -1);
+		shot("cheats-variant-long-scrolled", v);
+		for (int i = 0; i < cv.cheats.pick.count && cv.cheats.pick.row < cv.cheats.pick.count - 1; i++)
+			cheats_ui_event(&cv.cheats, PEV_DOWN, -1);
+		need(cv.cheats.pick.row == cv.cheats.pick.count - 1, "cheats-variant-long-end: the last variant");
+		shot("cheats-variant-long-end", v);
+		cheats_free(&big);
+	}
+	{ // Mario Kart 64's "Have Bonus Mode and All Gold Cups" (0000:"Off",00FF:"On"): a plain cheat, On/Off with A, no choices
+		static cheat_list mk;
+		static cheat_state mst[4];
+		cheats_free(&mk);
+		cheats_db_game(&mk, "crc 3E5055B6-2E92DA52-C:45\ngn Mario Kart 64 (U)\n cn Have Bonus Mode and All Gold Cups\n"
+		                    "  50000401 0000\n  8018ED10 ???? 0000:\"Off\",00FF:\"On\"\n cn Always Have Lap 1 Time\n  8118CB9C 0000\n",
+		                    0x3E5055B6, 0x2E92DA52, 0x45);
+		memset(mst, 0, sizeof(mst));
+		cheats_ui_from mf = { &mk, mst, "Mario Kart 64 (USA).z64", "sd:/wiiu/our64/cheats/", 1, 0, 0, 0, 0, -1 };
+		cheats_ui_open(&cv.cheats, &mf);
+		snprintf(cv.game, sizeof(cv.game), "Mario Kart 64");
+		char value[CHEATS_VALUE_MAX];
+		cheats_ui_row(&cv.cheats, 0, nullptr, 0, nullptr, 0, value, sizeof(value));
+		need(cv.cheats.row == 0 && cv.cheats.pick.count == 0 && !strcmp(value, "Off"), "cheats-bonus-plain: Off, no choices");
+		need(cheats_ui_event(&cv.cheats, PEV_OK, -1) == CUA_VARIANT && cv.cheats.act.on == 1, "cheats-bonus-plain: A turns it on");
+		mst[0].on = 1; // as the caller does once the write worked
+		mst[0].var = cv.cheats.act.var;
+		cheats_ui_done(&cv.cheats, CUF_OK);
+		cheats_ui_row(&cv.cheats, 0, nullptr, 0, nullptr, 0, value, sizeof(value));
+		need(!strcmp(value, "On") && cv.cheats.screen == CUS_LIST, "cheats-bonus-plain: On");
+		shot("cheats-bonus-plain", v);
+		snprintf(cv.game, sizeof(cv.game), "Super Mario 64");
+		cheats_free(&mk);
+	}
+	{ // Hexen 64's "Always Have\\Quietus,Wraithverge,Bloodscourge\\Player 1": a word wider than the panel, broken after a ","
+		static cheat_list hx;
+		static cheat_state hst[2];
+		cheats_free(&hx);
+		cheats_db_game(&hx, "crc 9CAB6AEA-87C61C00-C:45\ngn Hexen (U)\n cn Always Have\\Quietus,Wraithverge,Bloodscourge\\Player 1\n"
+		                    "  8013DB7B 00FF\n", 0x9CAB6AEA, 0x87C61C00, 0x45);
+		memset(hst, 0, sizeof(hst));
+		cheats_ui_from hf = { &hx, hst, "Hexen (USA).z64", "sd:/wiiu/our64/cheats/", 1, 0, 0, 0, 0, -1 };
+		cheats_ui_open(&cv.cheats, &hf);
+		snprintf(cv.game, sizeof(cv.game), "Hexen");
+		shot("cheats-long-word", v);
+		// a ROM named with underscores, from Our ROMs: its file name has no space, broken after a "_" or "-", never cut (R35)
+		hf.paused = 0;
+		hf.file = "Legend_of_Zelda_The_-_Majoras_Mask_(USA)_(GameCube_Edition).z64";
+		cheats_ui_open(&cv.cheats, &hf);
+		need(cv.cheats.row == cheats_ui_rows(&cv.cheats) - 1, "cheats-path-underscore: the last row, its line the path");
+		snprintf(cv.game, sizeof(cv.game), "Legend of Zelda, The - Majora's Mask");
+		shot("cheats-path-underscore", v);
+		snprintf(cv.game, sizeof(cv.game), "Super Mario 64");
+		cheats_free(&hx);
+	}
+	{ // a long title, a note, a two-line line ("What it changed stays ...") and the choices: the title gives up a line so the note keeps one
+		static cheat_list sq;
+		static cheat_state sst[2];
+		cheats_free(&sq);
+		cheats_db_game(&sq, "crc 635A2BFF-8B022326-C:45\ngn Super Mario 64 (U)\n cn Laps of Race For Every Player In The Grand Prix\\Player 1\n"
+		                    "  cd Picks how many laps each race of the Grand Prix runs, for every player\n"
+		                    "  80000000 ???? 0001:\"1 Lap\",0002:\"2 Laps\",0003:\"3 Laps\",0005:\"5 Laps\",0009:\"9 Laps\"\n",
+		                    0x635A2BFF, 0x8B022326, 0x45);
+		memset(sst, 0, sizeof(sst));
+		sst[0].on = 1;
+		sst[0].var = 3; // 5 Laps
+		cheats_ui_from sf = { &sq, sst, "Super Mario 64 (USA).z64", "sd:/wiiu/our64/cheats/", 1, 0, 0, 0, 0, -1 };
+		cheats_ui_open(&cv.cheats, &sf);
+		cheats_ui_event(&cv.cheats, PEV_OK, -1);
+		for (int i = 0; i < 8 && cv.cheats.pick.row > 0; i++)
+			cheats_ui_event(&cv.cheats, PEV_UP, -1);
+		need(cheats_ui_event(&cv.cheats, PEV_OK, -1) == CUA_VARIANT && cv.cheats.act.on == 0, "cheats-note-squeezed: Off from the choices");
+		sst[0].on = 0;
+		cheats_ui_done(&cv.cheats, CUF_OK);
+		char line[CHEATS_LINE_MAX];
+		need(cheats_ui_line(&cv.cheats, line, sizeof(line), nullptr) == CUL_STAYS, "cheats-note-squeezed: the stays line");
+		shot("cheats-note-squeezed", v);
+		cheats_free(&sq);
+	}
+
+	// Find a code's states
+	cv.page = CHEATS_PAGE_FIND;
+	find_ui_open(&cv.find, &ff);
+	find_ui_done(&cv.find, CUF_MEMORY); // the search could not get its memory: the page as before a search
+	shot("find-no-memory", v);
+	find_ui_open(&cv.find, &ff);
+	find_ui_keyboard_failed(&cv.find);
+	shot("find-keyboard-failed", v);
+	find_ui_open(&cv.find, &ff);
+	cv.find.row = FR_KNOWN;
+	need(find_ui_event(&cv.find, PEV_OK, -1) == FUA_TYPE, "find-refused-small: the keyboard"); // a number past Small's limit
+	need(find_ui_typed(&cv.find, "300") == FUA_TYPE, "find-refused-small: refused, the keyboard again");
+	shot("find-refused-small", v);
+	const struct { const char * name; int wide, known, hint; } nones[] = { // no matches: the hint by how the search started
+		{ "find-none-large", 0, 1, CSH_LARGE }, { "find-none-unknown", 1, 1, CSH_UNKNOWN }, { "find-none-start-over", 0, 0, CSH_START_OVER } };
+	for (auto & k : nones) {
+		find_search z = search_of(k.wide, k.known, 1, 0);
+		need(z.hint == k.hint, k.name);
+		find_ui_open(&cv.find, &ff);
+		find_ui_status(&cv.find, &z);
+		shot(k.name, v);
+	}
+	{
+		find_search z = search_of(0, 0, 1, 0);
+		find_ui_open(&cv.find, &ff);
+		find_ui_status(&cv.find, &z);
+		cv.find.row = FR_SHOW; // Show matches at 0: dimmed
+		cv.find.top = FR_SHOW - (CHEATS_SHOWN - 1);
+		shot("find-show-dimmed-none", v);
+		find_search many = search_of(1, 0, 1, RDRAM_8MB / 2); // a Large search after a step that kept every place: past 50
+		find_ui_status(&cv.find, &many);
+		cv.find.row = FR_SHOW;
+		cv.find.top = FR_SHOW - (CHEATS_SHOWN - 1);
+		shot("find-show-dimmed-many", v);
+		find_search every = search_of(1, 0, 0, RDRAM_8MB / 2); // started without a value, no step yet
+		need(every.every, "find-every: every place matches");
+		find_ui_status(&cv.find, &every);
+		shot("find-every", v);
+		static find_match one_m[1] = { { 0x33B21D, 4, 5 } };
+		find_search one = search_of(0, 1, 1, 1, 1, one_m);
+		find_ui_status(&cv.find, &one);
+		shot("find-one", v);
+	}
+	find_ui_open(&cv.find, &ff); // Matches: Set it now, then the line
+	find_ui_status(&cv.find, &fs);
+	cv.find.row = FR_SHOW;
+	find_ui_event(&cv.find, PEV_OK, -1);
+	find_ui_event(&cv.find, PEV_OK, -1); // the first match's items, Set it now
+	need(find_ui_event(&cv.find, PEV_OK, -1) == FUA_TYPE && find_ui_typed(&cv.find, "99") == FUA_SET, "matches-set: Set it now 99");
+	{
+		static find_match set_m[3] = { { 0x33B21D, 99, 5 }, { 0x33B400, 4, 4 }, { 0x3F0000, 99, 3 } };
+		find_search after = fs;
+		after.match = set_m;
+		find_ui_status(&cv.find, &after);
+		shot("matches-set", v);
+	}
+	find_ui_open(&cv.find, &ff); // Make a code: a refused name, the SD card's failure
+	find_ui_status(&cv.find, &fs);
+	cv.find.row = FR_SHOW;
+	find_ui_event(&cv.find, PEV_OK, -1);
+	find_ui_event(&cv.find, PEV_OK, -1);
+	find_ui_event(&cv.find, PEV_DOWN, -1);
+	find_ui_event(&cv.find, PEV_OK, -1);
+	need(cv.find.screen == FS_MAKE, "make-code-red: Make a code");
+	cv.find.krow = MR_SAVE;
+	need(find_ui_event(&cv.find, PEV_OK, -1) == FUA_SAVE, "make-code-red: Save code");
+	find_ui_done(&cv.find, CUF_CODES);
+	shot("make-code-red", v);
+	cv.find.krow = MR_SAVE;
+	need(find_ui_event(&cv.find, PEV_OK, -1) == FUA_SAVE, "make-code-name-refused: Save code again");
+	find_ui_done(&cv.find, CUF_OK);
+	need(find_ui_name_refused(&cv.find) == FUA_TYPE, "make-code-name-refused: refused");
+	shot("make-code-name-refused", v);
+	cv.page = CHEATS_PAGE_LIST;
+}
+
 void shots_setup()
 {
 	static setup_view sv;
@@ -952,24 +1345,31 @@ void shots_setup()
 		snprintf(sv.game, sizeof(sv.game), "Super Mario 64");
 		sv.screen = SETUP_OPTIONS;
 		options_open(&sv.options, 0, COVER_FETCHED, 1, 0, 0);
+		options_cheats(&sv.options, 7, 2);
 		shot("options", v);
 		sv.options.fixes = "Super Smash Bros.";
 		sv.options.row = OPT_FIXES;
 		shot("options-fixes", v);
+		sv.options.fixes = nullptr; // Super Mario 64's own: Auto
+		sv.options.row = OPT_CHEATS; // the Cheats row selected: how many are on
+		shot("options-cheats", v);
+		options_cheats(&sv.options, 0, 0);
+		shot("options-cheats-none", v);
 		options_open(&sv.options, 1, COVER_CUSTOM, 1, 1, 0);
 		sv.options.row = OPT_DELETE;
 		shot("options-usb-delete", v);
 		options_open(&sv.options, 1, COVER_NONE, 0, 0, 1);
+		options_cheats(&sv.options, 7, 0);
 		shot("options-paused", v);
 		sv.options.row = OPT_FIXES;
 		shot("options-paused-fixes", v);
 		sv.screen = SETUP_GAMEPIC; // This Game's Settings > Picture: Default first in each row
-		gamepic_open(&sv.gamepic, -1, PICTURE_WIDE, -1, SHADER_CRT, GAMEOPT_DEFAULT, 1);
+		gamepic_open(&sv.gamepic, -1, PICTURE_WIDE, -1, SHADER_CRT, GAMEOPT_DEFAULT, 1, 0);
 		shot("options-picture", v);
 		sv.gamepic.row = PIC_SCREEN;
 		sv.gamepic.pick[PIC_SCREEN] = 2;
 		shot("options-picture-pick", v);
-		gamepic_open(&sv.gamepic, -1, PICTURE_WIDE, -1, SHADER_CRT, GAMEOPT_NATIVE, 1);
+		gamepic_open(&sv.gamepic, -1, PICTURE_WIDE, -1, SHADER_CRT, GAMEOPT_NATIVE, 1, 0);
 		sv.gamepic.row = PIC_RES; // its own Resolution: Default, Native, 480p, 720p
 		sv.gamepic.pick[PIC_RES] = 3;
 		shot("options-picture-resolution", v);
@@ -980,6 +1380,23 @@ void shots_setup()
 		shot("options-picture-resolution-ask", v);
 		v.exit_ask = 0;
 		v.ask_title[0] = 0;
+		{ // a game with a widescreen cheat: Shape's 4th column, "16:9 widescreen cheat", in use
+			char game[sizeof(sv.game)];
+			snprintf(game, sizeof(game), "%s", sv.game);
+			snprintf(sv.game, sizeof(sv.game), "Mario Kart 64");
+			gamepic_open(&sv.gamepic, -1, GAMEOPT_SHAPE_CHEAT, -1, -1, GAMEOPT_DEFAULT, 1, 1);
+			sv.gamepic.row = PIC_SHAPE;
+			shot("game-picture-wide-cheat", v);
+			// a version without restore codes, Shape put back to Default in a running
+			// game: the line run_gamepic's GPACT_SET writes (cheats_wiiu_shape returned 1), in place of the title
+			snprintf(sv.game, sizeof(sv.game), "Star Fox 64");
+			gamepic_open(&sv.gamepic, -1, -1, -1, -1, GAMEOPT_DEFAULT, 1, 1);
+			sv.gamepic.row = PIC_SHAPE;
+			snprintf(sv.line, sizeof(sv.line), "Takes effect after Reset game");
+			shot("game-picture-wide-cheat-reset", v);
+			sv.line[0] = 0;
+			snprintf(sv.game, sizeof(sv.game), "%s", game);
+		}
 		{ // the cover picker: folders, then PNG files, the selected one's picture at the right
 			static uint8_t pic[64 * 90 * 4];
 			for (unsigned k = 0; k < sizeof(pic); k += 4) { pic[k] = 200; pic[k + 1] = 60; pic[k + 2] = 40; pic[k + 3] = 255; }
@@ -1184,6 +1601,66 @@ void shots_setup()
 		shot(row == N64_L ? "edit-buttons-l" : row == N64_R ? "edit-buttons-r" : row == N64_Z ? "edit-buttons-z"
 		     : row == N64_STICK_UP ? "edit-buttons-stick-up" : "edit-buttons-stick-left", v);
 	}
+	{ // the GameShark row (cheats): None in gold, the controller's free buttons on the line under the list
+		const mapping_ui keep = sv.mapping;
+		auto open_gs = [&](int type, const input_map & map, const char * game) { // Edit buttons on the GameShark row
+			mapping_open(&sv.mapping, type, &map, nullptr, game);
+			sv.mapping.row = MAP_GS;
+			sv.mapping.top = MAP_GS - (MAP_SHOWN - 1);
+			sv.glyphs = type;
+		};
+		open_gs(INPUT_PRO, m, "The Legend of Zelda: Majora's Mask");
+		shot("edit-buttons-gs", v);
+		sv.mapping.edit.gs = 1u << SRC_MINUS; // set: minus is no longer free
+		shot("edit-buttons-gs-set", v);
+		sv.mapping.screen = MAP_CAPTURE;
+		sv.mapping.capture_until = now_us() / 1e6 + 4.2;
+		shot("edit-buttons-gs-capture", v);
+		sv.mapping.edit.gs = 0;
+		sv.mapping.capture_add = 0;
+		for (int b = 0; b < SRC_COUNT && !sv.mapping.line[0]; b++) // a button that leaves an N64 input that keeps another: "Moved from ..."
+			if ((1u << b) & m.sources[N64_Z]) {
+				mapping_capture(&sv.mapping, 1u << b);
+				if (strncmp(sv.mapping.line, "Moved", 5)) {
+					sv.mapping.line[0] = 0;
+					sv.mapping.edit = m;
+					sv.mapping.screen = MAP_CAPTURE;
+				}
+			}
+		need(!strncmp(sv.mapping.line, "Moved from ", 11) && strstr(sv.mapping.line, "to GameShark button"), "edit-buttons-gs-moved");
+		shot("edit-buttons-gs-moved", v);
+		sv.mapping.row = N64_CRIGHT; // the GameShark button captured on an N64 row leaves the GameShark row
+		sv.mapping.top = N64_CRIGHT - 2;
+		sv.mapping.screen = MAP_CAPTURE;
+		mapping_capture(&sv.mapping, sv.mapping.edit.gs);
+		need(!strcmp(sv.mapping.line, "Moved from GameShark button to C-Right"), "edit-buttons-gs-moved-off");
+		shot("edit-buttons-gs-moved-off", v);
+		sv.mapping.line[0] = 0;
+		sv.mapping.other_row = -1;
+		input_map few = m; // the D-pad unmapped: a free list on two lines
+		for (int r : { N64_DUP, N64_DDOWN, N64_DLEFT, N64_DRIGHT })
+			few.sources[r] = 0;
+		open_gs(INPUT_PRO, few, nullptr);
+		shot("edit-buttons-gs-many-free", v);
+		for (int r : { N64_CUP, N64_CDOWN, N64_CLEFT, N64_CRIGHT }) // and the C buttons: more names than two lines hold
+			few.sources[r] = 0;
+		open_gs(INPUT_PRO, few, nullptr);
+		shot("edit-buttons-gs-all-free", v);
+		input_map full = m; // every button of the controller in use: none is free
+		full.sources[N64_START] |= input_type_sources(INPUT_PRO);
+		open_gs(INPUT_PRO, full, nullptr);
+		shot("edit-buttons-gs-none-free", v);
+		input_map nun;
+		input_default_map(INPUT_NUNCHUK, &nun); // a Wii Remote and Nunchuk: its defaults use every button
+		open_gs(INPUT_NUNCHUK, nun, nullptr);
+		shot("edit-buttons-gs-nunchuk", v);
+		input_map gp;
+		input_default_map(INPUT_GAMEPAD, &gp); // the GamePad's defaults: the Pro Controller's free buttons
+		open_gs(INPUT_GAMEPAD, gp, nullptr);
+		shot("edit-buttons-gs-gamepad", v);
+		sv.glyphs = INPUT_PRO;
+		sv.mapping = keep;
+	}
 	sv.glyphs = INPUT_WIIMOTE;
 	sv.mapping.row = N64_A;
 	sv.mapping.top = 0;
@@ -1319,6 +1796,7 @@ int main(int argc, char ** argv)
 	shots_pause();
 	shots_roms();
 	shots_setup();
+	shots_cheats();
 	shots_other();
 	if (g_check.words)
 		fclose(g_check.words);
