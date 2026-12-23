@@ -1501,9 +1501,7 @@ int game_options_run(const char *file, const char *title, int glyphs, int paused
 				options_cheats_counts(o);
 				o->picture_set = picture_set_any(file); /* the widescreen cheat is a Shape too */
 				if (r == CHEATS_RUN_HOME) /* Exit answered over the page (or closing) */
-					result = paused ? 6 : 1;
-				else if (r == CHEATS_RUN_RESUME)
-					result = 5;
+					result = paused ? 5 : 1;
 				i = f.n;
 				break;
 			}

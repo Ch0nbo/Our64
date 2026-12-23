@@ -2781,7 +2781,6 @@ static int play_game(int index)
 				player_capture_start();
 			}
 		}
-		cheats_wiiu_load_or_reset();
 		report_line("PAUSE: %s done in %.0f ms; the game runs on", action == ACTION_LOAD ? "load" : "reset",
 		            OSTicksToMicroseconds(OSGetSystemTime() - t0) / 1e3);
 		g_paused = 0;
@@ -2790,7 +2789,7 @@ static int play_game(int index)
 	}
 	g_running = 0;
 	input_set_notices(0);
-	cheats_wiiu_game_end(); /* Find a code's search goes with the game */
+	cheats_wiiu_game_end();
 	result = g_quit == QUIT_ROMS ? PLAY_ROMS : PLAY_EXIT;
 	report_line("Stopped after %u VIs (%s).", g_bench.vis, result == PLAY_ROMS ? "to Our ROMs" : "leaving");
 	if (g_edges_switch && !g_sweep_s) { /* the hands-on pass's line: the sweep's own goes on its sweep line */

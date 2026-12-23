@@ -242,9 +242,7 @@ static int act(int what)
 		const int home = r == 1;
 		input_take_home();
 		cheats_wiiu_counts(NULL, &p->cheats_on); /* its Cheats row may have changed them */
-		if (r == 5) /* Resume on Find a code: as Resume here */
-			return PAUSE_RESUME;
-		if (r == 6 && !player_closing()) /* Exit answered on a Cheats page: as Exit here */
+		if (r == 5 && !player_closing()) /* Exit answered on the Cheats page: as Exit here */
 			return leave(LEAVE_WIIU);
 		if (r == 3) { /* a new resolution, restart accepted: out as for Our ROMs, and straight back in */
 			player_restart_request();
@@ -259,8 +257,6 @@ static int act(int what)
 		const int r = cheats_run_page(player_rom_file(), g_view.title, g_view.glyphs, 1, 0);
 		input_take_home();
 		cheats_wiiu_counts(NULL, &p->cheats_on); /* "Cheats (2 on)" as they are now */
-		if (r == CHEATS_RUN_RESUME) /* Resume on Find a code: as Resume here */
-			return PAUSE_RESUME;
 		if (r == CHEATS_RUN_HOME && !player_closing()) /* Exit answered over the page: as Exit here */
 			return leave(LEAVE_WIIU);
 		g_view.ui.screen = PAUSE_MENU; /* back here, Cheats still selected */

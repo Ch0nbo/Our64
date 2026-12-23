@@ -2,7 +2,7 @@
 CC	?=	cc
 CFLAGS	:=	-std=gnu11 -O1 -g -Wall -Wextra -I../player/source
 BUILD	:=	build
-TESTS	:=	test_saves test_states test_input test_prompt test_notices test_pause test_library test_setup test_tpak test_rsp_lle test_gb_tower test_usbfs test_covers test_lwp_heap test_gameopt test_fixes test_speed test_update test_si_timing test_mk64_pace test_frame_pace test_romzip test_cheats test_cheats_m32 test_cheatstate test_cheatstate_m32 test_cheatsearch test_cheatsearch_m32 test_cheats_ui test_cheats_ui_m32
+TESTS	:=	test_saves test_states test_input test_prompt test_notices test_pause test_library test_setup test_tpak test_rsp_lle test_gb_tower test_usbfs test_covers test_lwp_heap test_gameopt test_fixes test_speed test_update test_si_timing test_mk64_pace test_frame_pace test_romzip test_cheats test_cheats_m32 test_cheatstate test_cheatstate_m32 test_cheats_ui test_cheats_ui_m32
 
 .PHONY: all clean shots
 all: $(addprefix $(BUILD)/,$(TESTS))
@@ -91,29 +91,15 @@ $(BUILD)/test_cheatstate_m32: test_cheatstate.c ../player/source/cheatstate.c ..
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(CHEATS_M32) -o $@ test_cheatstate.c ../player/source/cheatstate.c
 
-# cheatsearch.c's CSEARCH_MALLOC and CSEARCH_FREE are test_cheatsearch.c's
-# test_malloc and test_free (failing when asked to, counting what is held);
-# _m32 as above.
-CSEARCH_HOOKS := -DCSEARCH_MALLOC=test_malloc -DCSEARCH_FREE=test_free
-$(BUILD)/test_cheatsearch: test_cheatsearch.c ../player/source/cheatsearch.c ../player/source/cheatsearch.h
-	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(CSEARCH_HOOKS) -c -o $(BUILD)/cheatsearch.o ../player/source/cheatsearch.c
-	$(CC) $(CFLAGS) -o $@ test_cheatsearch.c $(BUILD)/cheatsearch.o
-
-$(BUILD)/test_cheatsearch_m32: test_cheatsearch.c ../player/source/cheatsearch.c ../player/source/cheatsearch.h
-	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(CHEATS_M32) $(CSEARCH_HOOKS) -c -o $(BUILD)/cheatsearch_m32.o ../player/source/cheatsearch.c
-	$(CC) $(CFLAGS) $(CHEATS_M32) -o $@ test_cheatsearch.c $(BUILD)/cheatsearch_m32.o
-
 # The Cheats page's logic; pause.c for the confirm's exit_ask_ and pause_button_rect;
-# cheats.c for Make a code's next name, code line and name check;
+# cheats.c for cheats_wide_off_reset;
 # _m32 as above.
 CHEATS_UI_SRC := ../player/source/cheats_ui.c ../player/source/cheats.c ../player/source/pause.c ../player/source/prompt.c ../player/source/theme.c
-$(BUILD)/test_cheats_ui: test_cheats_ui.c $(CHEATS_UI_SRC) ../player/source/cheats_ui.h ../player/source/cheats.h ../player/source/cheatsearch.h
+$(BUILD)/test_cheats_ui: test_cheats_ui.c $(CHEATS_UI_SRC) ../player/source/cheats_ui.h ../player/source/cheats.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ test_cheats_ui.c $(CHEATS_UI_SRC) -lm
 
-$(BUILD)/test_cheats_ui_m32: test_cheats_ui.c $(CHEATS_UI_SRC) ../player/source/cheats_ui.h ../player/source/cheats.h ../player/source/cheatsearch.h
+$(BUILD)/test_cheats_ui_m32: test_cheats_ui.c $(CHEATS_UI_SRC) ../player/source/cheats_ui.h ../player/source/cheats.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(CHEATS_M32) -o $@ test_cheats_ui.c $(CHEATS_UI_SRC) -lm
 
@@ -182,7 +168,7 @@ $(BUILD)/test_usbfs: test_usbfs.c usbfs_diskio_file.c ../player/source/usbfs.c .
 # Every screen drawn on the PC with the console's drawing code and font: results/shots.
 LIBGUI	:=	../third_party/libgui/source
 SHOTS_GUI :=	libgui/GuiGeometry libgui/GuiPaint libgui/GuiTextRenderer libgui/GuiMeshCache drivers/Mutex
-SHOTS_C	:=	pause.c prompt.c setup.c input.c library.c notices.c saves.c gamedb.c states.c theme.c covers.c covertitles.c covertitles_find.c covercodes.c fixes.c update.c romzip.c cheats_ui.c cheats.c cheatsearch.c
+SHOTS_C	:=	pause.c prompt.c setup.c input.c library.c notices.c saves.c gamedb.c states.c theme.c covers.c covertitles.c covertitles_find.c covercodes.c fixes.c update.c romzip.c cheats_ui.c cheats.c
 SHOTS_FLAGS :=	-O1 -g -I../player/source -I$(LIBGUI) -I$(LIBGUI)/libgui $(shell pkg-config --cflags freetype2 libpng)
 $(BUILD)/ui_shots: ui_shots.cpp ../player/source/ui_draw.cpp ../player/source/ui_draw.h ../player/source/ui.h \
 		$(addprefix ../player/source/,$(SHOTS_C)) $(addprefix $(LIBGUI)/,$(addsuffix .cpp,$(SHOTS_GUI)))

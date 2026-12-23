@@ -1,9 +1,7 @@
-/* PC tests for cheats_ui.c: the Cheats page, its panel's choices, Find a
- * code, Matches and Make a code (ux/flows/cheats screens cheats,
- * variant, find-code, matches, make-code; build rules R22-R84 in
+/* PC tests for cheats_ui.c: the Cheats page and its panel's choices
+ * (ux/flows/cheats screens cheats and variant; build rules R22-R46 in
  * docs/ux/requirements/2026-12-16-cheats.md). */
 #include "cheats_ui.h"
-#include "cheatsearch.h"
 #include "input.h"
 
 #include <stdio.h>
@@ -124,19 +122,17 @@ static int select_to(int row)
 }
 #define select_row(row) CHECK(select_to(row))
 
-static void rows_are_the_cheats_then_find_in_a_game(void)
+static void rows_are_the_cheats(void)
 {
-	char name[CHEATS_NAME_MAX], tag[CHEATS_TAG_MAX], value[CHEATS_VALUE_MAX];
-	open_at(1, -1);
-	CHECK(cheats_ui_rows(&g_u) == NCHEATS + 1 && cheats_ui_find_row(&g_u) == NCHEATS);
-	for (int i = 0; i < NCHEATS; i++) {
-		cheats_ui_row(&g_u, i, name, sizeof name, tag, sizeof tag, value, sizeof value);
-		CHECK(!strcmp(name, g_c[i].name));
+	char name[CHEATS_NAME_MAX];
+	for (int paused = 0; paused < 2; paused++) { /* the same from Our ROMs and in a game */
+		open_at(paused, -1);
+		CHECK(cheats_ui_rows(&g_u) == NCHEATS);
+		for (int i = 0; i < NCHEATS; i++) {
+			cheats_ui_row(&g_u, i, name, sizeof name, NULL, 0, NULL, 0);
+			CHECK(!strcmp(name, g_c[i].name));
+		}
 	}
-	cheats_ui_row(&g_u, NCHEATS, name, sizeof name, tag, sizeof tag, value, sizeof value);
-	CHECK(!strcmp(name, "Find a new code...") && !tag[0] && !value[0]);
-	open_at(0, -1); /* from Our ROMs: nothing to search */
-	CHECK(cheats_ui_rows(&g_u) == NCHEATS && cheats_ui_find_row(&g_u) == -1);
 }
 
 static void the_value_is_on_off_or_the_variant(void)
@@ -158,16 +154,6 @@ static void the_value_is_on_off_or_the_variant(void)
 	g_s[TYPO].on = 1;
 	cheats_ui_row(&g_u, TYPO, NULL, 0, NULL, 0, value, sizeof value);
 	CHECK(!strcmp(value, "Off"));
-	/* Find a new code... counts the matches while a search is open */
-	cheats_ui_status(&g_u, 1, 1, 2314);
-	cheats_ui_row(&g_u, NCHEATS, NULL, 0, NULL, 0, value, sizeof value);
-	CHECK(!strcmp(value, "2,314 matches"));
-	cheats_ui_matches(value, sizeof value, 1);
-	CHECK(!strcmp(value, "1 match"));
-	cheats_ui_matches(value, sizeof value, 0);
-	CHECK(!strcmp(value, "No matches"));
-	cheats_ui_matches(value, sizeof value, 8388608);
-	CHECK(!strcmp(value, "8,388,608 matches"));
 }
 
 /* R26: the tag apart from the name, so drawing cuts the name and never the tag. */
@@ -233,7 +219,7 @@ static void a_failed_save_keeps_the_cheat_and_shows_the_red_line(void)
 	ev(PEV_RIGHT);
 	CHECK(ev(PEV_OK) == CUA_DELETE);
 	cheats_ui_done(&g_u, CUF_CODES);
-	CHECK(g_u.row == MINE && cheats_ui_rows(&g_u) == NCHEATS + 1);
+	CHECK(g_u.row == MINE && cheats_ui_rows(&g_u) == NCHEATS);
 	CHECK(line(out, NULL) == CUL_RED && !strcmp(out, "Couldn't save to the SD card (full, locked or removed?). OUR-0207"));
 	/* a variant that could not be saved: back on the list, the cheat as it was, red */
 	select_row(LAPS);
@@ -302,8 +288,8 @@ static void y_asks_before_deleting_a_players_cheat(void)
 	CHECK(cheats_ui_event(&g_u, PEV_TOUCH_UP, 0) == CUA_NONE && g_u.screen == CUS_ASK && g_u.focus == 0);
 	/* HOME on the confirm: closed, CUA_HOME */
 	CHECK(ev(PEV_HOME) == CUA_HOME && g_u.screen == CUS_LIST);
-	/* Y on a bundled cheat, the bad-line one aside, and Find: nothing */
-	for (int row = 0; row <= NCHEATS; row++) {
+	/* Y on a bundled cheat, the player's two aside: nothing */
+	for (int row = 0; row < NCHEATS; row++) {
 		open_at(1, row);
 		const int r2 = ev(PEV_DELETE);
 		if (row == MINE || row == TYPO)
@@ -328,7 +314,7 @@ static void after_delete_the_row_after_is_selected(void)
 	cheats_ui_done(&g_u, CUF_OK);
 	cheats_ui_refresh(&g_u, &g_l, g_s, g_u.act.cheat);
 	cheats_ui_row(&g_u, g_u.row, name, sizeof name, NULL, 0, NULL, 0);
-	CHECK(g_u.row == MINE && !strcmp(name, "Typo Code") && cheats_ui_rows(&g_u) == NCHEATS);
+	CHECK(g_u.row == MINE && !strcmp(name, "Typo Code") && cheats_ui_rows(&g_u) == NCHEATS - 1);
 	/* the last cheat from Our ROMs: the one before it is the last row now */
 	open_at(0, TYPO);
 	ev(PEV_DELETE);
@@ -346,17 +332,14 @@ static void after_delete_the_row_after_is_selected(void)
 /* R29: up on the first row goes to the last, down on the last to the first. */
 static void up_and_down_wrap(void)
 {
-	open_at(1, -1);
-	CHECK(g_u.row == 0);
-	ev(PEV_UP);
-	CHECK(g_u.row == NCHEATS); /* Find a new code... */
-	ev(PEV_DOWN);
-	CHECK(g_u.row == 0);
-	open_at(0, -1);
-	ev(PEV_UP);
-	CHECK(g_u.row == NCHEATS - 1);
-	ev(PEV_DOWN);
-	CHECK(g_u.row == 0);
+	for (int paused = 0; paused < 2; paused++) {
+		open_at(paused, -1);
+		CHECK(g_u.row == 0);
+		ev(PEV_UP);
+		CHECK(g_u.row == NCHEATS - 1);
+		ev(PEV_DOWN);
+		CHECK(g_u.row == 0);
+	}
 	/* an empty list from Our ROMs: no rows, nothing moves */
 	open_at(0, -1);
 	g_l.n = 0;
@@ -369,21 +352,21 @@ static void up_and_down_wrap(void)
 /* R13: the selected row is in view after every move, the wrap included. */
 static void the_list_scrolls_with_the_selection(void)
 {
-	open_at(1, -1);
-	for (int i = 0; i < 2 * (NCHEATS + 1); i++) {
+	open_long(1, -1, 4); /* 10 rows, 7 in view */
+	for (int i = 0; i < 2 * (NCHEATS + 4); i++) {
 		CHECK(g_u.row >= g_u.top && g_u.row < g_u.top + CHEATS_SHOWN);
 		ev(PEV_DOWN);
 	}
-	for (int i = 0; i < 2 * (NCHEATS + 1); i++) {
+	for (int i = 0; i < 2 * (NCHEATS + 4); i++) {
 		ev(PEV_UP);
 		CHECK(g_u.row >= g_u.top && g_u.row < g_u.top + CHEATS_SHOWN);
 	}
 	/* opened on a row far down, it is in view */
-	open_at(1, NCHEATS);
+	open_long(1, NCHEATS + 3, 4);
 	CHECK(g_u.row >= g_u.top && g_u.row < g_u.top + CHEATS_SHOWN && g_u.top + CHEATS_SHOWN <= cheats_ui_rows(&g_u));
 }
 
-/* R28, cheats D8: the row last used, else the first; Find while a search is open. */
+/* R28, cheats D8: the row last used, else the first. */
 static void it_opens_on_the_row_last_used(void)
 {
 	open_at(1, -1);
@@ -391,18 +374,6 @@ static void it_opens_on_the_row_last_used(void)
 	open_at(1, STARS);
 	CHECK(g_u.row == STARS);
 	open_at(1, 99); /* a list that got shorter */
-	CHECK(g_u.row == 0);
-	list();
-	g_f.row = STARS;
-	g_f.search_open = 1;
-	g_f.matches = 12;
-	cheats_ui_open(&g_u, &g_f);
-	CHECK(g_u.row == NCHEATS);
-	open_at(0, NCHEATS); /* Find's row from a game is past the list from Our ROMs */
-	CHECK(g_u.row == 0);
-	open_at(0, -1);
-	g_f.search_open = 1; /* no search outside a game */
-	cheats_ui_open(&g_u, &g_f);
 	CHECK(g_u.row == 0);
 }
 
@@ -426,7 +397,7 @@ static void the_line_takes_the_first_that_applies(void)
 	g_c[TYPO].bad_line = 0;
 	g_c[TYPO].button = 1;
 	snprintf(g_c[TYPO].note, sizeof(g_c[TYPO].note), "A note");
-	cheats_ui_status(&g_u, 0, g_u.search_open, g_u.matches);
+	cheats_ui_status(&g_u, 0);
 	select_row(TYPO);
 	CHECK(line(out, NULL) == CUL_SET_GS);
 	/* Can't read line beats Set a GameShark button */
@@ -457,7 +428,7 @@ static void a_button_code_asks_for_a_gameshark_button(void)
 	char out[CHEATS_LINE_MAX];
 	open_at(1, JUMP);
 	CHECK(line(out, NULL) == CUL_NONE); /* gs_set */
-	cheats_ui_status(&g_u, 0, g_u.search_open, g_u.matches);
+	cheats_ui_status(&g_u, 0);
 	CHECK(line(out, NULL) == CUL_SET_GS && !strcmp(out, "Set a GameShark button: Settings > Controllers > Edit buttons"));
 	ev(PEV_OK);
 	apply(CUF_OK);
@@ -599,28 +570,13 @@ static void the_widescreen_cheat_off_needs_reset_without_restore_codes(void)
 	CHECK(!cheats_wide_off_reset(0, 0, 0, 1, 1) && !cheats_wide_off_reset(1, 1, 0, 1, 1) && !cheats_wide_off_reset(0, 1, 0, 1, 1));
 }
 
-static void added_to_your_codes(void)
-{
-	char out[CHEATS_LINE_MAX];
-	open_at(1, LIVES);
-	cheats_ui_added(&g_u, &g_l, g_s, MINE);
-	CHECK(g_u.row == MINE && line(out, NULL) == CUL_ADDED && !strcmp(out, "Added to your codes"));
-	ev(PEV_DOWN);
-	ev(PEV_UP);
-	CHECK(line(out, NULL) != CUL_ADDED);
-	/* Set a GameShark button comes first: a button code made with no button set */
-	g_c[MINE].button = 1;
-	cheats_ui_status(&g_u, 0, g_u.search_open, g_u.matches);
-	cheats_ui_added(&g_u, &g_l, g_s, MINE);
-	CHECK(line(out, NULL) == CUL_SET_GS);
-}
-
 /* R34, R35, cheats D3 D4: the path on the last row, a place to wrap before it. */
 static void the_last_row_says_where_your_codes_go(void)
 {
 	char out[CHEATS_LINE_MAX];
 	int wrap = -1;
-	open_at(1, NCHEATS);
+	open_at(1, TYPO);
+	g_c[TYPO].bad_line = 0;
 	CHECK(line(out, &wrap) == CUL_PATH);
 	CHECK(!strcmp(out, "Your codes: sd:/wiiu/our64/cheats/Mario Kart 64 (USA).z64.txt"));
 	CHECK(wrap == (int)strlen("Your codes: ") && !strncmp(out + wrap, "sd:/", 4));
@@ -663,19 +619,17 @@ static void the_last_row_says_where_your_codes_go(void)
 static void an_empty_list_says_where_your_codes_go(void)
 {
 	char out[CHEATS_LINE_MAX];
-	int wrap = -1;
-	open_at(1, -1);
-	g_l.n = 0;
-	cheats_ui_refresh(&g_u, &g_l, g_s, 0);
-	CHECK(cheats_ui_rows(&g_u) == 1 && g_u.row == 0); /* Find a new code... */
-	CHECK(line(out, &wrap) == CUL_EMPTY);
-	CHECK(!strcmp(out, "No cheats for this game. Your codes: sd:/wiiu/our64/cheats/Mario Kart 64 (USA).z64.txt"));
-	CHECK(!strncmp(out + wrap, "sd:/", 4));
-	CHECK(ev(PEV_OK) == CUA_FIND);
-	open_at(0, -1);
-	g_l.n = 0;
-	cheats_ui_refresh(&g_u, &g_l, g_s, 0);
-	CHECK(cheats_ui_rows(&g_u) == 0 && line(out, &wrap) == CUL_EMPTY);
+	for (int paused = 0; paused < 2; paused++) {
+		int wrap = -1;
+		open_at(paused, -1);
+		g_l.n = 0;
+		cheats_ui_refresh(&g_u, &g_l, g_s, 0);
+		CHECK(cheats_ui_rows(&g_u) == 0 && g_u.row == 0);
+		CHECK(line(out, &wrap) == CUL_EMPTY);
+		CHECK(!strcmp(out, "No cheats for this game. Your codes: sd:/wiiu/our64/cheats/Mario Kart 64 (USA).z64.txt"));
+		CHECK(!strncmp(out + wrap, "sd:/", 4));
+		CHECK(ev(PEV_OK) == CUA_NONE && ev(PEV_BACK) == CUA_BACK);
+	}
 }
 
 /* R22, R8: one warning line under the headline. */
@@ -715,8 +669,7 @@ static void the_legend_names_what_a_does(void)
 	CHECK(!has_key(INPUT_PRO, GLYPH_Y, NULL));
 	select_row(LAPS);
 	CHECK(!strcmp(ok_label(), "OK")); /* Our64's (A) OK (setup.c) */
-	select_row(NCHEATS);
-	CHECK(!strcmp(ok_label(), "OK") && !has_key(INPUT_PRO, GLYPH_Y, NULL));
+	CHECK(!has_key(INPUT_PRO, GLYPH_Y, NULL));
 	select_row(MINE);
 	CHECK(!strcmp(ok_label(), "Turn on") && has_key(INPUT_PRO, GLYPH_Y, "Delete"));
 	CHECK(has_key(INPUT_WIIMOTE, GLYPH_MINUS, "Delete") && has_key(INPUT_WIIMOTE, GLYPH_2, "Turn on"));
@@ -1039,7 +992,8 @@ static void a_tap_selects_and_a_second_tap_acts(void)
 	cheats_ui_event(&g_u, PEV_TOUCH_DOWN, 1);
 	CHECK(cheats_ui_event(&g_u, PEV_TOUCH_UP, 0) == CUA_NONE && g_u.row == JUMP);
 	/* scrolled: the shown-th row is top + shown */
-	select_row(NCHEATS);
+	open_long(1, 12, 10);
+	CHECK(g_u.top > 0);
 	cheats_ui_row_rect(0, r);
 	CHECK(cheats_ui_hit(&g_u, r[0] + 4, r[1] + 4) == g_u.top);
 	/* the panel's choices: a tap sets one at once */
@@ -1048,10 +1002,6 @@ static void a_tap_selects_and_a_second_tap_acts(void)
 	cheats_ui_choice_rect(3, 4, r);
 	CHECK(cheats_ui_hit(&g_u, r[0] + 4, r[1] + 4) == CHEATS_HIT_CHOICE + 3);
 	CHECK(tap(CHEATS_HIT_CHOICE + 3) == CUA_VARIANT && g_u.act.var == 2 && g_u.screen == CUS_LIST);
-	/* Find a new code... */
-	open_at(1, -1);
-	select_row(NCHEATS);
-	CHECK(ev(PEV_OK) == CUA_FIND);
 	CHECK(ev(PEV_BACK) == CUA_BACK && ev(PEV_HOME) == CUA_HOME);
 }
 
@@ -1062,13 +1012,13 @@ static void never_two_lines(void)
 	for (int paused = 0; paused < 2; paused++)
 		for (int gs = 0; gs < 2; gs++)
 			for (int fail = 0; fail < 4; fail++)
-				for (int row = 0; row < NCHEATS + paused; row++) {
+				for (int row = 0; row < NCHEATS; row++) {
 					open_at(paused, row);
-					cheats_ui_status(&g_u, gs, g_u.search_open, g_u.matches);
+					cheats_ui_status(&g_u, gs);
 					g_u.resumes = 1;
 					for (int i = 0; i < NCHEATS; i++)
 						snprintf(g_c[i].note, sizeof(g_c[i].note), "Note %d", i);
-					g_s[row < NCHEATS ? row : 0].on = 1;
+					g_s[row].on = 1;
 					const int a = ev(PEV_OK);
 					if (g_u.screen == CUS_VARIANT)
 						ev(PEV_OK);
@@ -1076,7 +1026,7 @@ static void never_two_lines(void)
 						apply(fail);
 					const int k = line(out, NULL);
 					CHECK(!strchr(out, '\n') && (k == CUL_NONE) == !out[0]);
-					CHECK((k == CUL_RED) == (fail != CUF_OK && a != CUA_NONE && a != CUA_FIND));
+					CHECK((k == CUL_RED) == (fail != CUF_OK && a != CUA_NONE));
 				}
 }
 
@@ -1125,17 +1075,12 @@ static void a_refresh_keeps_the_list_where_it_was(void)
 /* cheats_ui_status: what the caller learns while the page is up. */
 static void the_status_follows_the_caller(void)
 {
-	char out[CHEATS_LINE_MAX], value[CHEATS_VALUE_MAX];
+	char out[CHEATS_LINE_MAX];
 	open_at(1, JUMP);
-	cheats_ui_status(&g_u, 0, 0, 0);
+	cheats_ui_status(&g_u, 0);
 	CHECK(line(out, NULL) == CUL_SET_GS);
-	cheats_ui_status(&g_u, 1, 1, 12);
+	cheats_ui_status(&g_u, 1);
 	CHECK(line(out, NULL) == CUL_NONE);
-	cheats_ui_row(&g_u, NCHEATS, NULL, 0, NULL, 0, value, sizeof value);
-	CHECK(!strcmp(value, "12 matches"));
-	open_at(0, JUMP); /* no search outside a game */
-	cheats_ui_status(&g_u, 1, 1, 12);
-	CHECK(!g_u.search_open);
 }
 
 /* ==== layout B: the list at the left, the panel at the right ==== */
@@ -1171,12 +1116,12 @@ static void rows_and_panel_rects(void)
 /* 7 rows in view: a list of 7 does not scroll; a longer one keeps the selection in view. */
 static void seven_rows_shown_and_scroll(void)
 {
-	open_at(1, -1); /* 6 cheats and Find a new code... */
+	open_long(1, -1, 1); /* 7 cheats */
 	for (int i = 0; i < NCHEATS + 1; i++) {
 		CHECK(g_u.top == 0);
 		ev(PEV_DOWN);
 	}
-	open_long(1, -1, 10); /* 17 rows */
+	open_long(1, -1, 11); /* 17 rows */
 	CHECK(cheats_ui_rows(&g_u) == 17);
 	for (int i = 0; i < 6; i++)
 		ev(PEV_DOWN);
@@ -1192,7 +1137,7 @@ static void seven_rows_shown_and_scroll(void)
 	cheats_ui_row_rect(6, r); /* the 7th shown row is top + 6 */
 	CHECK(cheats_ui_hit(&g_u, r[0] + 4, r[1] + 4) == g_u.top + 6);
 	/* opened far down: in view, near the middle */
-	open_long(1, 12, 10);
+	open_long(1, 12, 11);
 	CHECK(g_u.row == 12 && g_u.top <= 12 && 12 < g_u.top + CHEATS_SHOWN && g_u.top + CHEATS_SHOWN <= 17);
 }
 
@@ -1211,8 +1156,8 @@ static void a_and_right_enter_the_panel_on_the_saved_choice(void)
 	g_s[LAPS].on = 1;
 	g_s[LAPS].var = 1;
 	CHECK(ev(PEV_RIGHT) == CUA_NONE && g_u.screen == CUS_VARIANT && v->row == 2 && variant_ring(v, 2));
-	/* right on a plain cheat, Find a new code... and a bad line: nothing */
-	for (int row = 0; row <= NCHEATS; row++) {
+	/* right on a plain cheat and a bad line: nothing */
+	for (int row = 0; row < NCHEATS; row++) {
 		if (row == LAPS)
 			continue;
 		open_at(1, row);
@@ -1317,7 +1262,7 @@ static void a_refresh_in_the_choices_goes_back_to_the_list(void)
 	open_at(0, LAPS);
 	ev(PEV_OK);
 	CHECK(g_u.screen == CUS_VARIANT && g_u.pick.count == 4);
-	/* the list shrinks below the row (from Our ROMs: no Find a new code...): the last row, LIVES, a plain cheat, selected */
+	/* the list shrinks below the row: the last row, LIVES, a plain cheat, selected */
 	g_l.n = 1;
 	cheats_ui_refresh(&g_u, &g_l, g_s, LAPS);
 	CHECK(g_u.screen == CUS_LIST && g_u.row == LIVES && g_u.pick.count == 0);
@@ -1401,7 +1346,7 @@ static void the_legend_per_state_has_no_dpad(void)
 {
 	static const int types[] = { INPUT_GAMEPAD, INPUT_PRO, INPUT_WIIMOTE, INPUT_NUNCHUK, INPUT_CLASSIC };
 	for (unsigned t = 0; t < sizeof types / sizeof types[0]; t++) {
-		for (int row = 0; row <= NCHEATS; row++) {
+		for (int row = 0; row < NCHEATS; row++) {
 			open_at(1, row);
 			CHECK(!has_dpad(types[t]) && has_key(types[t], GLYPH_HOME, "Wii U Menu"));
 			ev(PEV_OK);
@@ -1457,10 +1402,6 @@ static void the_panel_holds_the_name_note_and_line(void)
 	CHECK(panel(title, note, out) == CUL_RED && !strcmp(note, "Lives stay at 9"));
 	CHECK(!strcmp(out, "Couldn't save to the SD card (full, locked or removed?). OUR-0203") && g_wrap == 0);
 	/* the path on the last row, with or without a note, and where it starts (R35: the panel breaks there) */
-	select_row(NCHEATS);
-	CHECK(panel(title, note, out) == CUL_PATH && !strcmp(title, "Find a new code...") && !note[0]);
-	CHECK(!strcmp(out, "Your codes: sd:/wiiu/our64/cheats/Mario Kart 64 (USA).z64.txt"));
-	CHECK(g_wrap == (int)strlen("Your codes: ") && !strncmp(out + g_wrap, "sd:/", 4));
 	open_at(0, TYPO);
 	g_c[TYPO].bad_line = 0;
 	snprintf(g_c[TYPO].note, sizeof(g_c[TYPO].note), "A note");
@@ -1483,890 +1424,10 @@ static void the_panel_holds_the_name_note_and_line(void)
 	CHECK(!strcmp(small, "Laps Of"));
 }
 
-/* ==== Find a code, Matches, Make a code ==== */
-
-static find_ui g_fu;
-static find_search g_fs;
-static find_match g_fm[FIND_MATCHES_MAX];
-
-static int fev(int e) { return find_ui_event(&g_fu, e, -1); }
-
-static int ftap(int target)
-{
-	find_ui_event(&g_fu, PEV_TOUCH_DOWN, target);
-	return find_ui_event(&g_fu, PEV_TOUCH_UP, target);
-}
-
-static int fline(char *out) { return find_ui_line(&g_fu, out, FIND_LINE_MAX); }
-
-static void frow_name(int row, char *name)
-{
-	find_ui_row(&g_fu, row, name, CHEATS_NAME_MAX, NULL, 0);
-}
-
-static int fselect_to(int row)
-{
-	for (int i = 0; i < 60 && g_fu.screen == FS_FIND && g_fu.row != row; i++)
-		fev(PEV_DOWN);
-	return g_fu.row == row;
-}
-#define fselect(row) CHECK(fselect_to(row))
-
-/* Opened with no search (size: Size for the session). */
-static void fopen_before(int size)
-{
-	list();
-	memset(&g_fs, 0, sizeof(g_fs));
-	find_ui_from from = { &g_l, size, -1, NULL };
-	find_ui_open(&g_fu, &from);
-}
-
-/* The caller's side: a search as csearch would give it. */
-static void fsearch(int wide, int known, uint32_t count, int can_undo, int hint)
-{
-	memset(&g_fs, 0, sizeof(g_fs));
-	g_fs.started = 1;
-	g_fs.wide = wide;
-	g_fs.known = known;
-	g_fs.count = count;
-	g_fs.can_undo = can_undo;
-	g_fs.hint = hint;
-	g_fs.every = !known && !can_undo && count == (wide ? 0x400000u : 0x800000u);
-	g_fs.nmatch = count <= FIND_MATCHES_MAX ? (int)count : 0;
-	for (int i = 0; i < g_fs.nmatch; i++)
-		g_fm[i] = (find_match){ 0x100000u + 0x10u * (uint32_t)i, 12, 13 };
-	g_fs.match = g_fm;
-	find_ui_status(&g_fu, &g_fs);
-}
-
-/* Opened during a search, on row. */
-static void fopen_during(int row, uint32_t count, int can_undo)
-{
-	fopen_before(0);
-	fsearch(0, 1, count, can_undo, CSH_LARGE);
-	find_ui_from from = { &g_l, 0, row, &g_fs };
-	find_ui_open(&g_fu, &from);
-}
-
-static void find_before_a_search_has_size_and_two_starts(void)
-{
-	char name[CHEATS_NAME_MAX], value[FIND_VALUE_MAX], count[FIND_COUNT_MAX];
-	fopen_before(0);
-	CHECK(g_fu.screen == FS_FIND && find_ui_rows(&g_fu) == FR_BEFORE && g_fu.row == FR_SIZE);
-	CHECK(!strcmp(find_ui_headline(&g_fu), "FIND A CODE"));
-	find_ui_row(&g_fu, FR_SIZE, name, sizeof name, value, sizeof value);
-	CHECK(!strcmp(name, "Size") && !strcmp(value, "Small numbers 0-255"));
-	frow_name(FR_KNOWN, name);
-	CHECK(!strcmp(name, "Start: I know the value"));
-	frow_name(FR_UNKNOWN, name);
-	CHECK(!strcmp(name, "Start: I don't know the value"));
-	CHECK(find_ui_count(&g_fu, count, sizeof count) == 0 && !count[0]); /* no count before a search */
-	/* R58: A on Size switches it at once */
-	CHECK(fev(PEV_OK) == FUA_NONE && g_fu.size == 1);
-	find_ui_row(&g_fu, FR_SIZE, NULL, 0, value, sizeof value);
-	CHECK(!strcmp(value, "Large numbers 0-65535"));
-	fev(PEV_OK);
-	CHECK(g_fu.size == 0);
-	/* R59: the session's Size comes in on open */
-	fopen_before(1);
-	find_ui_row(&g_fu, FR_SIZE, NULL, 0, value, sizeof value);
-	CHECK(!strcmp(value, "Large numbers 0-65535"));
-}
-
-static void find_start_known_asks_a_number_then_starts(void)
-{
-	char pre[CHEATS_NAME_MAX] = "x";
-	fopen_before(1);
-	fselect(FR_KNOWN);
-	CHECK(fev(PEV_OK) == FUA_TYPE && g_fu.typing == FT_START);
-	find_ui_prefill(&g_fu, pre, sizeof pre);
-	CHECK(!pre[0]);
-	CHECK(find_ui_typed(&g_fu, "300") == FUA_START);
-	CHECK(g_fu.act.known == 1 && g_fu.act.wide == 1 && g_fu.act.value == 300 && g_fu.typing == FT_NONE);
-	/* R68: when the search starts It is now... is selected and the count shows */
-	fsearch(1, 1, 2314, 0, CSH_UNKNOWN);
-	CHECK(find_ui_rows(&g_fu) == FR_DURING && g_fu.row == FR_NOW);
-	char count[FIND_COUNT_MAX];
-	CHECK(find_ui_count(&g_fu, count, sizeof count) == 1 && !strcmp(count, "2,314 matches"));
-	/* Cancel changes nothing (R12) */
-	fopen_before(0);
-	fselect(FR_KNOWN);
-	fev(PEV_OK);
-	CHECK(find_ui_typed(&g_fu, NULL) == FUA_NONE && g_fu.typing == FT_NONE && g_fu.row == FR_KNOWN);
-	fev(PEV_OK);
-	CHECK(find_ui_typed(&g_fu, "") == FUA_NONE && g_fu.typing == FT_NONE);
-}
-
-static void find_start_unknown_says_every_place_matches(void)
-{
-	char count[FIND_COUNT_MAX];
-	fopen_before(0);
-	fselect(FR_UNKNOWN);
-	CHECK(fev(PEV_OK) == FUA_START && g_fu.act.known == 0 && g_fu.act.wide == 0);
-	fsearch(0, 0, 0x800000u, 0, CSH_START_OVER);
-	find_ui_count(&g_fu, count, sizeof count);
-	CHECK(!strcmp(count, "Every place matches: change the value in the game, then come back"));
-	fsearch(0, 0, 0x800000u, 1, CSH_START_OVER); /* a step that removed nothing: the number */
-	find_ui_count(&g_fu, count, sizeof count);
-	CHECK(!strcmp(count, "8,388,608 matches"));
-}
-
-static void find_counts_with_a_comma_and_one_match(void)
-{
-	char count[FIND_COUNT_MAX];
-	fopen_during(FR_NOW, 1, 0);
-	find_ui_count(&g_fu, count, sizeof count);
-	CHECK(!strcmp(count, "1 match"));
-	fsearch(0, 1, 1234567, 0, CSH_LARGE);
-	find_ui_count(&g_fu, count, sizeof count);
-	CHECK(!strcmp(count, "1,234,567 matches"));
-}
-
-static void find_no_matches_says_the_next_step(void)
-{
-	char count[FIND_COUNT_MAX], name[CHEATS_NAME_MAX];
-	fopen_during(FR_NOW, 0, 1);
-	fsearch(0, 1, 0, 1, CSH_LARGE);
-	find_ui_count(&g_fu, count, sizeof count);
-	CHECK(!strcmp(count, "No matches: try Large numbers"));
-	fsearch(1, 1, 0, 1, CSH_UNKNOWN);
-	find_ui_count(&g_fu, count, sizeof count);
-	CHECK(!strcmp(count, "No matches: try I don't know the value"));
-	fsearch(0, 0, 0, 1, CSH_START_OVER);
-	find_ui_count(&g_fu, count, sizeof count);
-	CHECK(!strcmp(count, "No matches: Start over"));
-	/* R65: Undo last step and Start over are not dimmed at 0 */
-	CHECK(!find_ui_row(&g_fu, FR_UNDO, name, sizeof name, NULL, 0) && !strcmp(name, "Undo last step"));
-	CHECK(!find_ui_row(&g_fu, FR_OVER, name, sizeof name, NULL, 0) && !strcmp(name, "Start over"));
-}
-
-static void find_during_a_search_has_the_step_rows(void)
-{
-	static const char *names[FR_DURING] = { "It is now...", "It went up", "It went down", "It changed",
-		                                "It stayed the same", "Undo last step", "Show matches", "Start over",
-		                                "Resume" };
-	char name[CHEATS_NAME_MAX];
-	fopen_during(FR_NOW, 2314, 1);
-	CHECK(find_ui_rows(&g_fu) == FR_DURING);
-	for (int i = 0; i < FR_DURING; i++) {
-		frow_name(i, name);
-		CHECK(!strcmp(name, names[i]));
-	}
-}
-
-static void find_steps_ask_and_the_count_blinks(void)
-{
-	static const int how[] = { CS_UP, CS_DOWN, CS_CHANGED, CS_SAME };
-	fopen_during(FR_NOW, 2314, 0);
-	for (int i = 0; i < 4; i++) {
-		fselect(FR_UP + i);
-		CHECK(fev(PEV_OK) == FUA_STEP && g_fu.act.how == how[i]);
-		CHECK(g_fu.blink == 0);
-		fsearch(0, 1, 2314, 1, CSH_LARGE); /* R60: the same number still blinks */
-		CHECK(g_fu.blink == FIND_BLINK_FRAMES);
-		int on = 0;
-		for (int k = 0; k < FIND_BLINK_FRAMES + 5; k++)
-			on += find_ui_blink(&g_fu);
-		CHECK(on == FIND_BLINK_FRAMES && g_fu.blink == 0);
-	}
-	/* a status without a step does not blink */
-	fsearch(0, 1, 2000, 1, CSH_LARGE);
-	CHECK(g_fu.blink == 0);
-	/* It is now...: a number, then the step */
-	fselect(FR_NOW);
-	CHECK(fev(PEV_OK) == FUA_TYPE && g_fu.typing == FT_NOW);
-	CHECK(find_ui_typed(&g_fu, "12") == FUA_STEP && g_fu.act.how == CS_NOW && g_fu.act.value == 12);
-	fsearch(0, 1, 7, 1, CSH_LARGE);
-	CHECK(g_fu.blink == FIND_BLINK_FRAMES && g_fu.row == FR_NOW);
-}
-
-static void find_undo_is_dimmed_before_a_step(void)
-{
-	pause_key keys[8];
-	fopen_during(FR_UNDO, 2314, 0);
-	CHECK(g_fu.row == FR_UNDO && find_ui_row(&g_fu, FR_UNDO, NULL, 0, NULL, 0) == 1);
-	CHECK(fev(PEV_OK) == FUA_NONE && g_fu.refused == 1);
-	int n = find_ui_legend(&g_fu, INPUT_GAMEPAD, keys, 8), a = 0;
-	for (int i = 0; i < n; i++)
-		a += keys[i].glyph == GLYPH_A;
-	CHECK(a == 0); /* no (A) where A does nothing */
-	fsearch(0, 1, 2314, 1, CSH_LARGE);
-	CHECK(find_ui_row(&g_fu, FR_UNDO, NULL, 0, NULL, 0) == 0 && fev(PEV_OK) == FUA_UNDO);
-	fsearch(0, 1, 3000, 0, CSH_LARGE); /* R63: after an undo, dimmed until the next step */
-	CHECK(find_ui_row(&g_fu, FR_UNDO, NULL, 0, NULL, 0) == 1 && fev(PEV_OK) == FUA_NONE);
-}
-
-static void find_show_matches_opens_at_1_to_50(void)
-{
-	char out[FIND_LINE_MAX];
-	fopen_during(FR_SHOW, 0, 1);
-	CHECK(find_ui_row(&g_fu, FR_SHOW, NULL, 0, NULL, 0) == 1 && fev(PEV_OK) == FUA_NONE && g_fu.screen == FS_FIND);
-	CHECK(fline(out) == FUL_NONE);
-	fsearch(0, 1, 51, 1, CSH_LARGE);
-	CHECK(find_ui_row(&g_fu, FR_SHOW, NULL, 0, NULL, 0) == 1 && fev(PEV_OK) == FUA_NONE && g_fu.screen == FS_FIND);
-	CHECK(fline(out) == FUL_NARROW && !strcmp(out, "Narrow it to 50 to see them"));
-	fev(PEV_UP); /* the line is Show matches' */
-	CHECK(fline(out) == FUL_NONE);
-	fev(PEV_DOWN);
-	fsearch(0, 1, 50, 1, CSH_LARGE);
-	CHECK(find_ui_row(&g_fu, FR_SHOW, NULL, 0, NULL, 0) == 0 && fline(out) == FUL_NONE);
-	CHECK(fev(PEV_OK) == FUA_MATCHES && g_fu.screen == FS_MATCHES && g_fu.mrow == 0);
-	CHECK(!strcmp(find_ui_headline(&g_fu), "MATCHES") && find_ui_rows(&g_fu) == 50);
-}
-
-static void find_start_over_asks_naming_the_count(void)
-{
-	char ask[FIND_ASK_MAX], count[FIND_COUNT_MAX];
-	fopen_before(1);
-	fselect(FR_UNKNOWN);
-	fev(PEV_OK);
-	fsearch(1, 1, 2314, 1, CSH_LARGE);
-	fselect(FR_OVER);
-	CHECK(fev(PEV_OK) == FUA_NONE && g_fu.screen == FS_ASK && g_fu.focus == 0);
-	find_ui_ask(&g_fu, ask, sizeof ask);
-	CHECK(!strcmp(ask, "Start over? The 2,314 matches are dropped"));
-	CHECK(!strcmp(find_ui_ask_button(&g_fu), "Start over"));
-	CHECK(fev(PEV_OK) == FUA_NONE && g_fu.screen == FS_FIND && g_fu.row == FR_OVER); /* Cancel focused */
-	fev(PEV_OK);
-	CHECK(fev(PEV_BACK) == FUA_NONE && g_fu.screen == FS_FIND && g_fu.row == FR_OVER); /* B keeps it */
-	fev(PEV_OK);
-	fev(PEV_RIGHT);
-	CHECK(fev(PEV_OK) == FUA_START_OVER);
-	memset(&g_fs, 0, sizeof g_fs);
-	find_ui_status(&g_fu, &g_fs);
-	/* R68: the rows before a search, Size selected, no count; R59: Size kept */
-	CHECK(g_fu.screen == FS_FIND && find_ui_rows(&g_fu) == FR_BEFORE && g_fu.row == FR_SIZE && g_fu.size == 1);
-	CHECK(find_ui_count(&g_fu, count, sizeof count) == 0);
-	/* a tap on Start over selects it, a tap on the selected one acts */
-	fopen_during(FR_OVER, 1, 1);
-	fev(PEV_OK);
-	CHECK(ftap(1) == FUA_NONE && g_fu.focus == 1 && g_fu.screen == FS_ASK);
-	CHECK(ftap(1) == FUA_START_OVER);
-	fopen_during(FR_OVER, 1, 1);
-	fev(PEV_OK);
-	find_ui_ask(&g_fu, ask, sizeof ask);
-	CHECK(!strcmp(ask, "Start over? The 1 match is dropped"));
-	fopen_during(FR_OVER, 0, 1); /* nothing to name at 0 */
-	fev(PEV_OK);
-	find_ui_ask(&g_fu, ask, sizeof ask);
-	CHECK(!strcmp(ask, "Start over?"));
-	fopen_before(0); /* every place matches: not the size of memory */
-	fsearch(0, 0, 0x800000u, 0, CSH_START_OVER);
-	fselect(FR_OVER);
-	fev(PEV_OK);
-	find_ui_ask(&g_fu, ask, sizeof ask);
-	CHECK(!strcmp(ask, "Start over?"));
-}
-
-static void find_resume_back_and_home(void)
-{
-	fopen_during(FR_RESUME, 10, 1);
-	CHECK(fev(PEV_OK) == FUA_RESUME);
-	CHECK(fev(PEV_BACK) == FUA_BACK);
-	CHECK(fev(PEV_HOME) == FUA_HOME);
-	fopen_during(FR_OVER, 10, 1);
-	fev(PEV_OK);
-	CHECK(fev(PEV_HOME) == FUA_HOME && g_fu.screen == FS_FIND); /* the confirm closes, nothing done */
-}
-
-static void find_reopens_on_the_row_last_used(void)
-{
-	fopen_during(FR_SAME, 10, 1);
-	CHECK(g_fu.row == FR_SAME);
-	fopen_during(99, 10, 1); /* past the rows: the first */
-	CHECK(g_fu.row == FR_NOW);
-	fopen_before(0); /* before a search: Size, whatever was used */
-	CHECK(g_fu.row == FR_SIZE);
-	/* up from the first row wraps to Resume */
-	fopen_during(FR_NOW, 10, 1);
-	fev(PEV_UP);
-	CHECK(g_fu.row == FR_RESUME);
-}
-
-/* The row last used is the last row A acted on, never Resume or B: after
- * Resume the page reopens on the step, in view. */
-static void find_row_last_used_is_the_last_a(void)
-{
-	fopen_during(FR_NOW, 2314, 1);
-	CHECK(g_fu.used == FR_NOW);
-	fselect(FR_DOWN);
-	CHECK(g_fu.used == FR_NOW); /* moving is not using */
-	CHECK(fev(PEV_OK) == FUA_STEP && g_fu.used == FR_DOWN);
-	fsearch(0, 1, 2000, 1, CSH_LARGE);
-	fselect(FR_RESUME);
-	CHECK(fev(PEV_OK) == FUA_RESUME && g_fu.used == FR_DOWN);
-	find_ui_from from = { &g_l, 0, g_fu.used, &g_fs };
-	find_ui_open(&g_fu, &from);
-	CHECK(g_fu.row == FR_DOWN && g_fu.top <= FR_DOWN && FR_DOWN < g_fu.top + CHEATS_SHOWN);
-	/* B leaves it too; a dimmed row does nothing, so it is not used */
-	fsearch(0, 1, 10, 1, CSH_LARGE);
-	fselect(FR_SHOW);
-	CHECK(fev(PEV_OK) == FUA_MATCHES && g_fu.used == FR_SHOW);
-	fev(PEV_BACK);
-	CHECK(fev(PEV_BACK) == FUA_BACK && g_fu.used == FR_SHOW);
-	fsearch(0, 1, 2000, 0, CSH_LARGE);
-	fselect(FR_UNDO);
-	CHECK(fev(PEV_OK) == FUA_NONE && g_fu.used == FR_SHOW);
-	/* a start: It is now... */
-	fopen_before(0);
-	fselect(FR_UNKNOWN);
-	fev(PEV_OK);
-	fsearch(0, 0, 0x800000u, 0, CSH_START_OVER);
-	CHECK(g_fu.used == FR_NOW);
-}
-
-static void find_not_enough_memory_stays_before_a_search(void)
-{
-	char out[FIND_LINE_MAX];
-	fopen_before(0);
-	fselect(FR_UNKNOWN);
-	CHECK(fev(PEV_OK) == FUA_START);
-	find_ui_done(&g_fu, CUF_MEMORY);
-	CHECK(fline(out) == FUL_MEMORY && !strcmp(out, "Not enough memory to search"));
-	CHECK(find_ui_rows(&g_fu) == FR_BEFORE && g_fu.row == FR_UNKNOWN);
-	fev(PEV_UP);
-	CHECK(fline(out) == FUL_NONE);
-}
-
-static void numbers_are_digits_within_the_limit(void)
-{
-	uint32_t v = 7;
-	CHECK(find_ui_number("255", 255, &v) == 1 && v == 255);
-	CHECK(find_ui_number("256", 255, &v) == -1);
-	CHECK(find_ui_number("65535", 65535, &v) == 1 && v == 65535);
-	CHECK(find_ui_number("65536", 65535, &v) == -1);
-	CHECK(find_ui_number("0", 255, &v) == 1 && v == 0);
-	CHECK(find_ui_number("007", 255, &v) == 1 && v == 7);
-	CHECK(find_ui_number(" 12 ", 255, &v) == 1 && v == 12);
-	CHECK(find_ui_number("99999999999999999999", 65535, &v) == -1);
-	CHECK(find_ui_number("-1", 255, &v) == -1);
-	CHECK(find_ui_number("+1", 255, &v) == -1);
-	CHECK(find_ui_number("1 2", 255, &v) == -1);
-	CHECK(find_ui_number("12a", 255, &v) == -1);
-	CHECK(find_ui_number("", 255, &v) == 0 && find_ui_number("  ", 255, &v) == 0 && find_ui_number(NULL, 255, &v) == 0);
-}
-
-static void a_number_over_the_limit_is_refused_and_typed_again(void)
-{
-	char out[FIND_LINE_MAX];
-	fopen_before(0);
-	fselect(FR_KNOWN);
-	fev(PEV_OK);
-	CHECK(find_ui_typed(&g_fu, "256") == FUA_TYPE && g_fu.typing == FT_START);
-	CHECK(fline(out) == FUL_REFUSED && !strcmp(out, "Small numbers: 0-255"));
-	char pre[CHEATS_NAME_MAX];
-	find_ui_prefill(&g_fu, pre, sizeof pre);
-	CHECK(!strcmp(pre, "256")); /* R11: the keyboard opens again on the text typed */
-	CHECK(find_ui_typed(&g_fu, "abc") == FUA_TYPE && fline(out) == FUL_REFUSED);
-	CHECK(find_ui_typed(&g_fu, "255") == FUA_START && g_fu.act.value == 255 && fline(out) == FUL_NONE);
-	fopen_before(1);
-	fselect(FR_KNOWN);
-	fev(PEV_OK);
-	CHECK(find_ui_typed(&g_fu, "65536") == FUA_TYPE);
-	CHECK(fline(out) == FUL_REFUSED && !strcmp(out, "Large numbers: 0-65535"));
-	CHECK(find_ui_typed(&g_fu, NULL) == FUA_NONE && fline(out) == FUL_NONE);
-	fev(PEV_OK); /* Cancel forgot the text */
-	find_ui_prefill(&g_fu, pre, sizeof pre);
-	CHECK(!pre[0]);
-	find_ui_typed(&g_fu, NULL);
-	/* during a search the limit is the search's, whatever Size reads */
-	fopen_during(FR_NOW, 10, 1); /* a Small search */
-	g_fu.size = 1;
-	fev(PEV_OK);
-	CHECK(find_ui_typed(&g_fu, "256") == FUA_TYPE && fline(out) == FUL_REFUSED && !strcmp(out, "Small numbers: 0-255"));
-}
-
-/* Show matches open on 3 matches. */
-static void fmatches(void)
-{
-	fopen_during(FR_SHOW, 3, 1);
-	g_fm[1] = (find_match){ 0x123456u, 12, 13 };
-	find_ui_status(&g_fu, &g_fs);
-	fev(PEV_OK);
-}
-
-static void matches_rows_read_now_and_was_with_the_address(void)
-{
-	char text[FIND_TEXT_MAX], addr[FIND_TEXT_MAX];
-	fmatches();
-	CHECK(g_fu.screen == FS_MATCHES && find_ui_rows(&g_fu) == 3);
-	find_ui_match(&g_fu, 1, text, sizeof text, addr, sizeof addr);
-	CHECK(!strcmp(text, "12 (was 13)") && !strcmp(addr, "80123456"));
-	find_ui_match(&g_fu, 0, text, sizeof text, addr, sizeof addr);
-	CHECK(!strcmp(addr, "80100000"));
-	/* down, then up from the first wraps to the last */
-	fev(PEV_UP);
-	CHECK(g_fu.mrow == 2);
-	/* a list that empties (no step can do it from here, but the caller decides): Find a code on Show matches */
-	fsearch(0, 1, 60, 1, CSH_LARGE);
-	CHECK(g_fu.screen == FS_FIND && g_fu.row == FR_SHOW);
-	fmatches();
-	fev(PEV_UP);
-	/* B: back to Find a code on Show matches */
-	CHECK(fev(PEV_BACK) == FUA_NONE && g_fu.screen == FS_FIND && g_fu.row == FR_SHOW);
-}
-
-static void a_on_a_match_offers_set_it_now_and_make_a_code(void)
-{
-	char name[CHEATS_NAME_MAX], out[FIND_LINE_MAX];
-	fmatches();
-	fev(PEV_DOWN);
-	CHECK(fev(PEV_OK) == FUA_NONE && g_fu.screen == FS_ITEMS && g_fu.irow == IR_SET && find_ui_rows(&g_fu) == 2);
-	frow_name(IR_SET, name);
-	CHECK(!strcmp(name, "Set it now"));
-	frow_name(IR_MAKE, name);
-	CHECK(!strcmp(name, "Make a code"));
-	CHECK(fline(out) == FUL_MATCH && !strcmp(out, "80123456: 12 (was 13)"));
-	/* R72: B closes them, nothing done, the same match selected */
-	CHECK(fev(PEV_BACK) == FUA_NONE && g_fu.screen == FS_MATCHES && g_fu.mrow == 1);
-}
-
-static void set_it_now_writes_and_says_resume(void)
-{
-	char pre[CHEATS_NAME_MAX], text[FIND_TEXT_MAX], out[FIND_LINE_MAX];
-	fmatches();
-	fev(PEV_DOWN);
-	fev(PEV_OK);
-	CHECK(fev(PEV_OK) == FUA_TYPE && g_fu.typing == FT_SET);
-	find_ui_prefill(&g_fu, pre, sizeof pre);
-	CHECK(!strcmp(pre, "12")); /* R73 */
-	CHECK(find_ui_typed(&g_fu, "256") == FUA_TYPE && fline(out) == FUL_REFUSED);
-	CHECK(find_ui_typed(&g_fu, NULL) == FUA_NONE && g_fu.screen == FS_ITEMS); /* Cancel writes nothing */
-	fev(PEV_OK);
-	CHECK(find_ui_typed(&g_fu, "99") == FUA_SET && g_fu.act.addr == 0x123456u && g_fu.act.value == 99);
-	g_fm[1] = (find_match){ 0x123456u, 99, 3 };
-	find_ui_status(&g_fu, &g_fs);
-	CHECK(g_fu.screen == FS_MATCHES && g_fu.mrow == 1 && g_fu.blink == 0);
-	find_ui_match(&g_fu, 1, text, sizeof text, NULL, 0);
-	CHECK(!strcmp(text, "99 (was 3)"));
-	CHECK(fline(out) == FUL_SET && !strcmp(out, "Set: resume to see it"));
-	fev(PEV_DOWN); /* the line is the row's */
-	CHECK(fline(out) == FUL_NONE);
-}
-
-/* Make a code on match 1 (0x123456, 12). */
-static void fmake(void)
-{
-	fmatches();
-	fev(PEV_DOWN);
-	fev(PEV_OK);
-	fev(PEV_DOWN);
-	fev(PEV_OK);
-}
-
-/* A status while a match's items are open keeps the match by address. */
-static void a_status_keeps_the_match_by_address(void)
-{
-	fmatches();
-	fev(PEV_DOWN);
-	fev(PEV_OK);
-	CHECK(g_fu.screen == FS_ITEMS && g_fu.mrow == 1);
-	g_fm[0] = (find_match){ 0x123456u, 14, 12 }; /* the first place went: the match is now row 0 */
-	g_fm[1] = (find_match){ 0x200000u, 1, 1 };
-	g_fs.count = 2;
-	g_fs.nmatch = 2;
-	find_ui_status(&g_fu, &g_fs);
-	CHECK(g_fu.screen == FS_ITEMS && g_fu.mrow == 0 && g_fu.match[g_fu.mrow].addr == 0x123456u);
-	g_fm[0] = (find_match){ 0x100000u, 1, 1 }; /* it went: items closed, Matches */
-	find_ui_status(&g_fu, &g_fs);
-	CHECK(g_fu.screen == FS_MATCHES && g_fu.mrow == 0);
-	/* a status while Set it now's keyboard is open, its place gone: the keyboard's text sets nothing */
-	fev(PEV_OK);
-	CHECK(g_fu.screen == FS_ITEMS && fev(PEV_OK) == FUA_TYPE && g_fu.typing == FT_SET);
-	g_fm[0] = (find_match){ 0x300000u, 1, 1 };
-	find_ui_status(&g_fu, &g_fs);
-	CHECK(g_fu.screen == FS_MATCHES && g_fu.typing == FT_NONE);
-	CHECK(find_ui_typed(&g_fu, "5") == FUA_NONE && g_fu.act_kind == FUA_NONE);
-}
-
-/* B from Make a code with no matches left: Find a code on Show matches. */
-static void make_a_code_back_with_no_matches_goes_to_find(void)
-{
-	fmake();
-	fsearch(0, 1, 60, 1, CSH_LARGE); /* no list now */
-	CHECK(g_fu.screen == FS_MAKE);
-	CHECK(fev(PEV_BACK) == FUA_NONE && g_fu.screen == FS_FIND && g_fu.row == FR_SHOW);
-	fmake(); /* the same after Discard */
-	fev(PEV_DOWN);
-	fev(PEV_DOWN);
-	fev(PEV_OK);
-	fsearch(0, 1, 60, 1, CSH_LARGE);
-	fev(PEV_BACK);
-	fev(PEV_RIGHT);
-	CHECK(fev(PEV_OK) == FUA_NONE && g_fu.screen == FS_FIND && g_fu.row == FR_SHOW);
-}
-
-static void make_a_code_opens_on_value_with_defaults(void)
-{
-	char name[CHEATS_NAME_MAX], value[FIND_VALUE_MAX];
-	fmake();
-	CHECK(g_fu.screen == FS_MAKE && g_fu.krow == MR_VALUE && find_ui_rows(&g_fu) == MR_ROWS);
-	CHECK(!strcmp(find_ui_headline(&g_fu), "MAKE A CODE"));
-	find_ui_row(&g_fu, MR_VALUE, name, sizeof name, value, sizeof value);
-	CHECK(!strcmp(name, "Value") && !strcmp(value, "12"));
-	find_ui_row(&g_fu, MR_NAME, name, sizeof name, value, sizeof value);
-	CHECK(!strcmp(name, "Name") && !strcmp(value, "New code 1"));
-	find_ui_row(&g_fu, MR_RUNS, name, sizeof name, value, sizeof value);
-	CHECK(!strcmp(name, "Runs") && !strcmp(value, "Always"));
-	find_ui_row(&g_fu, MR_SAVE, name, sizeof name, value, sizeof value);
-	CHECK(!strcmp(name, "Save code") && !value[0]);
-	/* A on Runs switches it */
-	fev(PEV_DOWN);
-	fev(PEV_DOWN);
-	fev(PEV_OK);
-	find_ui_row(&g_fu, MR_RUNS, NULL, 0, value, sizeof value);
-	CHECK(!strcmp(value, "While the GameShark button is held"));
-	/* R76: Always every time it opens */
-	fev(PEV_BACK);
-	fev(PEV_RIGHT);
-	fev(PEV_OK); /* Discard */
-	CHECK(g_fu.screen == FS_MATCHES);
-	fev(PEV_OK);
-	fev(PEV_DOWN);
-	fev(PEV_OK);
-	find_ui_row(&g_fu, MR_RUNS, NULL, 0, value, sizeof value);
-	CHECK(g_fu.screen == FS_MAKE && !strcmp(value, "Always"));
-	/* the next free name: New code 1 is the player's */
-	snprintf(g_c[MINE].name, sizeof g_c[MINE].name, "New code 1");
-	fev(PEV_BACK);
-	fev(PEV_OK);
-	fev(PEV_DOWN);
-	fev(PEV_OK);
-	find_ui_row(&g_fu, MR_NAME, NULL, 0, value, sizeof value);
-	CHECK(!strcmp(value, "New code 2"));
-}
-
-static void make_a_code_value_and_name_by_keyboard(void)
-{
-	char pre[CHEATS_NAME_MAX], value[FIND_VALUE_MAX], out[FIND_LINE_MAX];
-	fmake();
-	CHECK(fev(PEV_OK) == FUA_TYPE && g_fu.typing == FT_VALUE);
-	find_ui_prefill(&g_fu, pre, sizeof pre);
-	CHECK(!strcmp(pre, "12"));
-	CHECK(find_ui_typed(&g_fu, "256") == FUA_TYPE && fline(out) == FUL_REFUSED && !strcmp(out, "Small numbers: 0-255"));
-	find_ui_prefill(&g_fu, pre, sizeof pre);
-	CHECK(!strcmp(pre, "256"));
-	CHECK(find_ui_typed(&g_fu, "99") == FUA_NONE && g_fu.typing == FT_NONE && g_fu.value == 99);
-	fev(PEV_OK); /* a success forgot the refused text: the value now */
-	find_ui_prefill(&g_fu, pre, sizeof pre);
-	CHECK(!strcmp(pre, "99"));
-	find_ui_typed(&g_fu, NULL);
-	fev(PEV_OK);
-	CHECK(find_ui_typed(&g_fu, "") == FUA_NONE && g_fu.value == 99); /* empty: as it was */
-	fev(PEV_DOWN);
-	CHECK(fev(PEV_OK) == FUA_TYPE && g_fu.typing == FT_NAME);
-	find_ui_prefill(&g_fu, pre, sizeof pre);
-	CHECK(!strcmp(pre, "New code 1"));
-	CHECK(find_ui_typed(&g_fu, "  ") == FUA_NONE); /* R78: an empty name keeps the one shown */
-	find_ui_row(&g_fu, MR_NAME, NULL, 0, value, sizeof value);
-	CHECK(!strcmp(value, "New code 1"));
-	fev(PEV_OK);
-	CHECK(find_ui_typed(&g_fu, "// lives") == FUA_TYPE && fline(out) == FUL_REFUSED && !strcmp(out, "Can't use that name"));
-	find_ui_prefill(&g_fu, pre, sizeof pre);
-	CHECK(!strcmp(pre, "// lives"));
-	CHECK(find_ui_typed(&g_fu, "80123456 0001") == FUA_TYPE);
-	CHECK(find_ui_typed(&g_fu, NULL) == FUA_NONE && fline(out) == FUL_NONE);
-	fev(PEV_OK);
-	CHECK(find_ui_typed(&g_fu, " Lives 99 ") == FUA_NONE);
-	find_ui_row(&g_fu, MR_NAME, NULL, 0, value, sizeof value);
-	CHECK(!strcmp(value, "Lives 99"));
-}
-
-/* Save code refused by the file's rules (cheats_wiiu_append -2): the
- * keyboard opens again on the name with "Can't use that name" (R11). */
-static void a_name_the_file_refuses_is_typed_again(void)
-{
-	char pre[CHEATS_NAME_MAX], out[FIND_LINE_MAX], value[FIND_VALUE_MAX];
-	fmake();
-	fev(PEV_UP); /* Save code */
-	CHECK(fev(PEV_OK) == FUA_SAVE);
-	find_ui_done(&g_fu, CUF_OK);
-	CHECK(find_ui_name_refused(&g_fu) == FUA_TYPE);
-	CHECK(g_fu.screen == FS_MAKE && g_fu.krow == MR_NAME && g_fu.typing == FT_NAME);
-	CHECK(fline(out) == FUL_REFUSED && !strcmp(out, "Can't use that name"));
-	find_ui_prefill(&g_fu, pre, sizeof pre);
-	CHECK(!strcmp(pre, "New code 1")); /* the name refused, to correct */
-	CHECK(find_ui_typed(&g_fu, "Lives") == FUA_NONE && fline(out) == FUL_NONE);
-	find_ui_row(&g_fu, MR_NAME, NULL, 0, value, sizeof value);
-	CHECK(!strcmp(value, "Lives") && g_fu.screen == FS_MAKE);
-	CHECK(fev(PEV_DOWN) == FUA_NONE && fev(PEV_DOWN) == FUA_NONE && fev(PEV_OK) == FUA_SAVE); /* Save code again */
-	/* Cancel on the keyboard: the name as it was, no line */
-	find_ui_done(&g_fu, CUF_OK);
-	CHECK(find_ui_name_refused(&g_fu) == FUA_TYPE);
-	CHECK(find_ui_typed(&g_fu, NULL) == FUA_NONE && fline(out) == FUL_NONE);
-	find_ui_row(&g_fu, MR_NAME, NULL, 0, value, sizeof value);
-	CHECK(!strcmp(value, "Lives"));
-}
-
-/* The keyboard could not be shown: "Couldn't open the keyboard." on the line,
- * as Rename says it; nothing typed changes; it goes at the next A or move. */
-static void a_keyboard_that_fails_says_so(void)
-{
-	char out[FIND_LINE_MAX];
-	fmake();
-	CHECK(fev(PEV_OK) == FUA_TYPE && g_fu.typing == FT_VALUE);
-	find_ui_keyboard_failed(&g_fu);
-	CHECK(g_fu.typing == FT_NONE && g_fu.value == 12 && g_fu.screen == FS_MAKE);
-	CHECK(fline(out) == FUL_KEYBOARD && !strcmp(out, "Couldn't open the keyboard."));
-	CHECK(find_ui_typed(&g_fu, "99") == FUA_NONE && g_fu.value == 12); /* no keyboard open: nothing typed */
-	fev(PEV_DOWN);
-	CHECK(fline(out) == FUL_NONE);
-	/* after a refusal too: the keyboard's second opening failed */
-	fev(PEV_UP);
-	fev(PEV_OK);
-	CHECK(find_ui_typed(&g_fu, "300") == FUA_TYPE);
-	find_ui_keyboard_failed(&g_fu);
-	CHECK(fline(out) == FUL_KEYBOARD && g_fu.typing == FT_NONE);
-	CHECK(fev(PEV_OK) == FUA_TYPE && fline(out) == FUL_NONE); /* the next A: the line goes */
-	char pre[CHEATS_NAME_MAX];
-	find_ui_prefill(&g_fu, pre, sizeof pre);
-	CHECK(!strcmp(pre, "12")); /* not the refused text */
-}
-
-static void save_code_returns_the_code_line_once(void)
-{
-	char out[FIND_LINE_MAX];
-	fmake();
-	fev(PEV_UP); /* wraps to Save code */
-	CHECK(g_fu.krow == MR_SAVE);
-	CHECK(fev(PEV_OK) == FUA_SAVE && !strcmp(g_fu.act.name, "New code 1") && !strcmp(g_fu.act.line, "80123456 000C"));
-	CHECK(fev(PEV_OK) == FUA_NONE); /* R81: a second A before the caller reports back */
-	find_ui_done(&g_fu, CUF_CODES); /* R84: the page stays, the red line */
-	CHECK(g_fu.screen == FS_MAKE && g_fu.value == 12 && fline(out) == FUL_RED);
-	CHECK(!strcmp(out, "Couldn't save to the SD card (full, locked or removed?). OUR-0207"));
-	CHECK(fev(PEV_OK) == FUA_SAVE); /* again */
-	find_ui_done(&g_fu, CUF_OK);
-	CHECK(fline(out) == FUL_NONE);
-	/* a button code, wide */
-	fopen_before(1);
-	fsearch(1, 1, 1, 1, CSH_UNKNOWN);
-	g_fm[0] = (find_match){ 0x2000u, 500, 400 };
-	find_ui_status(&g_fu, &g_fs);
-	fselect(FR_SHOW);
-	fev(PEV_OK);
-	fev(PEV_OK);
-	fev(PEV_DOWN);
-	fev(PEV_OK);
-	fev(PEV_DOWN);
-	fev(PEV_DOWN);
-	fev(PEV_OK); /* Runs: While held */
-	fev(PEV_DOWN);
-	CHECK(fev(PEV_OK) == FUA_SAVE && !strcmp(g_fu.act.line, "89002000 01F4"));
-}
-
-static void discard_is_asked_only_after_a_change(void)
-{
-	char ask[FIND_ASK_MAX];
-	fmake();
-	CHECK(fev(PEV_BACK) == FUA_NONE && g_fu.screen == FS_MATCHES && g_fu.mrow == 1); /* nothing changed */
-	fev(PEV_OK);
-	fev(PEV_DOWN);
-	fev(PEV_OK);
-	fev(PEV_OK);
-	find_ui_typed(&g_fu, "50"); /* Value changed */
-	fev(PEV_BACK);
-	CHECK(g_fu.screen == FS_DISCARD && g_fu.focus == 0);
-	find_ui_ask(&g_fu, ask, sizeof ask);
-	CHECK(!strcmp(ask, "Discard changes?") && !strcmp(find_ui_ask_button(&g_fu), "Discard"));
-	CHECK(fev(PEV_BACK) == FUA_NONE && g_fu.screen == FS_MAKE && g_fu.value == 50); /* Cancel keeps it */
-	fev(PEV_BACK);
-	fev(PEV_RIGHT);
-	CHECK(fev(PEV_OK) == FUA_NONE && g_fu.screen == FS_MATCHES && g_fu.mrow == 1);
-	/* Name changed */
-	fev(PEV_OK);
-	fev(PEV_DOWN);
-	fev(PEV_OK);
-	fev(PEV_DOWN);
-	fev(PEV_OK);
-	find_ui_typed(&g_fu, "Lives");
-	fev(PEV_BACK);
-	CHECK(g_fu.screen == FS_DISCARD);
-	fev(PEV_BACK);
-	/* Runs changed */
-	fev(PEV_BACK);
-	fev(PEV_RIGHT);
-	fev(PEV_OK);
-	fev(PEV_OK);
-	fev(PEV_DOWN);
-	fev(PEV_OK);
-	fev(PEV_DOWN);
-	fev(PEV_DOWN);
-	fev(PEV_OK);
-	fev(PEV_BACK);
-	CHECK(g_fu.screen == FS_DISCARD);
-	/* the same value typed again is no change */
-	fev(PEV_BACK);
-	fev(PEV_OK); /* Runs back to Always */
-	fev(PEV_UP);
-	fev(PEV_UP);
-	fev(PEV_OK);
-	find_ui_typed(&g_fu, "12");
-	CHECK(fev(PEV_BACK) == FUA_NONE && g_fu.screen == FS_MATCHES);
-}
-
-static void find_pages_taps_select_then_act(void)
-{
-	fopen_during(FR_NOW, 10, 1);
-	CHECK(ftap(FR_UP) == FUA_NONE && g_fu.row == FR_UP);
-	CHECK(ftap(FR_UP) == FUA_STEP && g_fu.act.how == CS_UP);
-	/* hits: the rows in view */
-	int r[4];
-	cheats_ui_row_rect(1, r);
-	CHECK(find_ui_hit(&g_fu, r[0] + 5, r[1] + 5) == g_fu.top + 1);
-	/* a touch begun on Find a code is not a tap on Matches */
-	fmatches();
-	fev(PEV_BACK);
-	find_ui_event(&g_fu, PEV_TOUCH_DOWN, FR_SHOW);
-	fev(PEV_OK);
-	CHECK(g_fu.screen == FS_MATCHES && find_ui_event(&g_fu, PEV_TOUCH_UP, FR_SHOW) == FUA_NONE && g_fu.screen == FS_MATCHES);
-	CHECK(ftap(2) == FUA_NONE && g_fu.mrow == 2 && ftap(2) == FUA_NONE && g_fu.screen == FS_ITEMS);
-	CHECK(ftap(IR_MAKE) == FUA_NONE && g_fu.irow == IR_MAKE && ftap(IR_MAKE) == FUA_NONE && g_fu.screen == FS_MAKE);
-	CHECK(ftap(MR_RUNS) == FUA_NONE && g_fu.krow == MR_RUNS && ftap(MR_RUNS) == FUA_NONE && g_fu.runs == 1);
-	/* HOME on every page */
-	CHECK(fev(PEV_HOME) == FUA_HOME);
-	fev(PEV_BACK);
-	CHECK(g_fu.screen == FS_DISCARD && fev(PEV_HOME) == FUA_HOME && g_fu.screen == FS_MAKE);
-	fev(PEV_BACK);
-	fev(PEV_RIGHT);
-	fev(PEV_OK);
-	CHECK(fev(PEV_HOME) == FUA_HOME && g_fu.screen == FS_MATCHES);
-	fev(PEV_OK);
-	CHECK(fev(PEV_HOME) == FUA_HOME && g_fu.screen == FS_MATCHES);
-}
-
-static int find_has_dpad(int type)
-{
-	pause_key k[8];
-	int n = find_ui_legend(&g_fu, type, k, 8);
-	for (int i = 0; i < n; i++)
-		if (k[i].glyph == GLYPH_DPAD)
-			return 1;
-	return 0;
-}
-
-/* Wii U Menu, Back, A; the confirms Wii U Menu, Cancel, OK; no D-pad entry on any page (Zach). */
-static void find_legends_have_no_dpad(void)
-{
-	static const int types[] = { INPUT_GAMEPAD, INPUT_PRO, INPUT_WIIMOTE, INPUT_NUNCHUK, INPUT_CLASSIC };
-	pause_key keys[8];
-	for (unsigned t = 0; t < sizeof types / sizeof types[0]; t++) {
-		fopen_before(0);
-		CHECK(!find_has_dpad(types[t]));
-		fopen_during(FR_NOW, 10, 1);
-		CHECK(!find_has_dpad(types[t]));
-		fmatches();
-		CHECK(g_fu.screen == FS_MATCHES && !find_has_dpad(types[t]));
-		fev(PEV_OK);
-		CHECK(g_fu.screen == FS_ITEMS && !find_has_dpad(types[t]));
-		fev(PEV_DOWN);
-		fev(PEV_OK);
-		CHECK(g_fu.screen == FS_MAKE && !find_has_dpad(types[t]));
-		fev(PEV_OK);
-		find_ui_typed(&g_fu, "50"); /* Value changed: B asks */
-		fev(PEV_BACK);
-		CHECK(g_fu.screen == FS_DISCARD && !find_has_dpad(types[t]));
-		fopen_during(FR_OVER, 10, 1);
-		fev(PEV_OK);
-		CHECK(g_fu.screen == FS_ASK && !find_has_dpad(types[t]));
-	}
-	fopen_during(FR_NOW, 10, 1);
-	int n = find_ui_legend(&g_fu, INPUT_GAMEPAD, keys, 8);
-	CHECK(n == 3 && keys[0].glyph == GLYPH_HOME && keys[1].glyph == GLYPH_B && !strcmp(keys[1].label, "Back"));
-	CHECK(keys[2].glyph == GLYPH_A && !strcmp(keys[2].label, "OK"));
-	n = find_ui_legend(&g_fu, INPUT_WIIMOTE, keys, 8);
-	CHECK(n == 3 && keys[1].glyph == GLYPH_1 && keys[2].glyph == GLYPH_2);
-	fselect(FR_OVER);
-	fev(PEV_OK);
-	n = find_ui_legend(&g_fu, INPUT_GAMEPAD, keys, 8);
-	CHECK(n == 3 && keys[0].glyph == GLYPH_HOME && keys[1].glyph == GLYPH_B && !strcmp(keys[1].label, "Cancel"));
-	CHECK(keys[2].glyph == GLYPH_A && !strcmp(keys[2].label, "OK"));
-}
-
-/* Find a code's 9 rows: 7 in view, scrolled by 2 on Resume; Matches' 12 by 5 on the last. */
-static void find_hits_follow_the_scroll(void)
-{
-	int r[4];
-	fopen_during(FR_RESUME, 10, 1);
-	CHECK(g_fu.row == FR_RESUME && g_fu.top == FR_DURING - CHEATS_SHOWN && g_fu.top == 2);
-	cheats_ui_row_rect(CHEATS_SHOWN - 1, r); /* the last row in view: Resume, row 8 */
-	CHECK(find_ui_hit(&g_fu, r[0] + 4, r[1] + 4) == FR_RESUME);
-	cheats_ui_row_rect(4, r); /* row 6, Show matches */
-	CHECK(find_ui_hit(&g_fu, r[0] + 4, r[1] + 4) == FR_SHOW);
-	cheats_ui_row_rect(0, r);
-	CHECK(find_ui_hit(&g_fu, r[0] + 4, r[1] + 4) == FR_DOWN); /* row 2 */
-	cheats_ui_row_rect(CHEATS_SHOWN, r); /* under the last row in view: none */
-	CHECK(find_ui_hit(&g_fu, r[0] + 4, r[1] + 4) == -1);
-	CHECK(ftap(FR_SHOW) == FUA_NONE && g_fu.row == FR_SHOW);
-	/* Matches */
-	fopen_during(FR_SHOW, 12, 1);
-	fev(PEV_OK);
-	CHECK(g_fu.screen == FS_MATCHES && find_ui_rows(&g_fu) == 12);
-	fev(PEV_UP); /* wraps to the last */
-	CHECK(g_fu.mrow == 11 && g_fu.mtop == 12 - CHEATS_SHOWN);
-	cheats_ui_row_rect(CHEATS_SHOWN - 1, r);
-	CHECK(find_ui_hit(&g_fu, r[0] + 4, r[1] + 4) == 11);
-	cheats_ui_row_rect(1, r);
-	CHECK(find_ui_hit(&g_fu, r[0] + 4, r[1] + 4) == 6);
-	cheats_ui_row_rect(3, r);
-	CHECK(find_ui_hit(&g_fu, r[0] + 4, r[1] + 4) == 8);
-}
-
-/* The panel, top to bottom: Find a code's count (or the every line, or the
- * no-match hint), then the row's line; Matches and Make a code the line only. */
-static void find_panel_holds_the_count_then_the_line(void)
-{
-	char count[FIND_COUNT_MAX], out[FIND_LINE_MAX];
-	fopen_before(0); /* before a search: nothing */
-	CHECK(find_ui_panel(&g_fu, count, sizeof count, out, sizeof out) == FUL_NONE && !*count && !*out);
-	fopen_during(FR_UP, 2314, 1);
-	CHECK(find_ui_panel(&g_fu, count, sizeof count, out, sizeof out) == FUL_NONE && !*out);
-	CHECK(!strcmp(count, "2,314 matches"));
-	fselect(FR_SHOW); /* past 50 */
-	CHECK(find_ui_panel(&g_fu, count, sizeof count, out, sizeof out) == FUL_NARROW);
-	CHECK(!strcmp(count, "2,314 matches") && !strcmp(out, "Narrow it to 50 to see them"));
-	fsearch(0, 1, 0, 1, CSH_LARGE); /* no matches: the hint in the count's place */
-	CHECK(find_ui_panel(&g_fu, count, sizeof count, out, sizeof out) == FUL_NONE);
-	CHECK(!strcmp(count, "No matches: try Large numbers"));
-	fopen_before(0);
-	fsearch(0, 0, 0x800000u, 0, CSH_START_OVER);
-	find_ui_panel(&g_fu, count, sizeof count, out, sizeof out);
-	CHECK(!strcmp(count, "Every place matches: change the value in the game, then come back"));
-	/* the Start over confirm: the page's count stays */
-	fopen_during(FR_OVER, 2314, 1);
-	fev(PEV_OK);
-	CHECK(g_fu.screen == FS_ASK);
-	find_ui_panel(&g_fu, count, sizeof count, out, sizeof out);
-	CHECK(!strcmp(count, "2,314 matches"));
-	/* Matches: no count; the items name the match */
-	fmatches();
-	CHECK(find_ui_panel(&g_fu, count, sizeof count, out, sizeof out) == FUL_NONE && !*count && !*out);
-	fev(PEV_DOWN);
-	fev(PEV_OK);
-	CHECK(find_ui_panel(&g_fu, count, sizeof count, out, sizeof out) == FUL_MATCH && !*count);
-	CHECK(!strcmp(out, "80123456: 12 (was 13)"));
-	/* Make a code: the red line */
-	fev(PEV_DOWN);
-	fev(PEV_OK);
-	g_fu.krow = MR_SAVE;
-	CHECK(fev(PEV_OK) == FUA_SAVE);
-	find_ui_done(&g_fu, CUF_CODES);
-	CHECK(find_ui_panel(&g_fu, count, sizeof count, out, sizeof out) == FUL_RED && !*count);
-	CHECK(!strcmp(out, "Couldn't save to the SD card (full, locked or removed?). OUR-0207"));
-	/* NULL outs */
-	CHECK(find_ui_panel(&g_fu, NULL, 0, NULL, 0) == FUL_RED);
-	/* the Discard confirm: Make a code's panel, no count */
-	g_fu.krow = MR_VALUE;
-	CHECK(fev(PEV_OK) == FUA_TYPE && find_ui_typed(&g_fu, "50") == FUA_NONE);
-	fev(PEV_BACK);
-	CHECK(g_fu.screen == FS_DISCARD);
-	find_ui_panel(&g_fu, count, sizeof count, out, sizeof out);
-	CHECK(!*count);
-}
-
 int main(void)
 {
 	setvbuf(stdout, NULL, _IOLBF, 0);
-	RUN(rows_are_the_cheats_then_find_in_a_game);
+	RUN(rows_are_the_cheats);
 	RUN(the_value_is_on_off_or_the_variant);
 	RUN(tags_come_apart_from_the_name);
 	RUN(a_toggles_a_plain_cheat);
@@ -2384,7 +1445,6 @@ int main(void)
 	RUN(turned_off_mid_game_says_what_stays);
 	RUN(the_widescreen_cheat_off_mid_game);
 	RUN(the_widescreen_cheat_off_needs_reset_without_restore_codes);
-	RUN(added_to_your_codes);
 	RUN(the_last_row_says_where_your_codes_go);
 	RUN(an_empty_list_says_where_your_codes_go);
 	RUN(the_warning_line);
@@ -2409,37 +1469,6 @@ int main(void)
 	RUN(a_tap_on_a_choice_sets_it);
 	RUN(the_legend_per_state_has_no_dpad);
 	RUN(the_panel_holds_the_name_note_and_line);
-	RUN(find_before_a_search_has_size_and_two_starts);
-	RUN(find_start_known_asks_a_number_then_starts);
-	RUN(find_start_unknown_says_every_place_matches);
-	RUN(find_counts_with_a_comma_and_one_match);
-	RUN(find_no_matches_says_the_next_step);
-	RUN(find_during_a_search_has_the_step_rows);
-	RUN(find_steps_ask_and_the_count_blinks);
-	RUN(find_undo_is_dimmed_before_a_step);
-	RUN(find_show_matches_opens_at_1_to_50);
-	RUN(find_start_over_asks_naming_the_count);
-	RUN(find_resume_back_and_home);
-	RUN(find_reopens_on_the_row_last_used);
-	RUN(find_row_last_used_is_the_last_a);
-	RUN(find_not_enough_memory_stays_before_a_search);
-	RUN(numbers_are_digits_within_the_limit);
-	RUN(a_number_over_the_limit_is_refused_and_typed_again);
-	RUN(matches_rows_read_now_and_was_with_the_address);
-	RUN(a_on_a_match_offers_set_it_now_and_make_a_code);
-	RUN(set_it_now_writes_and_says_resume);
-	RUN(a_status_keeps_the_match_by_address);
-	RUN(make_a_code_back_with_no_matches_goes_to_find);
-	RUN(make_a_code_opens_on_value_with_defaults);
-	RUN(make_a_code_value_and_name_by_keyboard);
-	RUN(save_code_returns_the_code_line_once);
-	RUN(a_name_the_file_refuses_is_typed_again);
-	RUN(a_keyboard_that_fails_says_so);
-	RUN(discard_is_asked_only_after_a_change);
-	RUN(find_pages_taps_select_then_act);
-	RUN(find_legends_have_no_dpad);
-	RUN(find_hits_follow_the_scroll);
-	RUN(find_panel_holds_the_count_then_the_line);
 	printf("%d of %d failed\n", g_failed, g_run);
 	return g_failed != 0;
 }

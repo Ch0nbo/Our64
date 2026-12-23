@@ -83,8 +83,7 @@ static void copy_cut(char *out, size_t size, const char *s, size_t len)
  * (the bundled list's, after "\\" became ": ") keeps its start and its end:
  * the start cut to fit, "...", then its last 32 bytes from the first word in
  * them, spaces at both seams trimmed, so "Player 1" and "Player 2" cheats
- * keep apart. The player's are cut at the end (cheats_user_append refuses
- * names over 95 bytes). */
+ * keep apart. The player's are cut at the end. */
 static void copy_name(char *out, size_t size, const char *s, size_t len, int keep_end)
 {
 	while (len > 0 && s[len - 1] == ' ')
@@ -469,89 +468,6 @@ int cheats_user_delete(const char *text, int nth, char *out, unsigned size)
 		return -2;
 	}
 	return put_end(out, size, o);
-}
-
-/* a line holds no "\r" or "\n"; its length */
-static int one_line(const char *s, size_t *len)
-{
-	*len = strcspn(s, "\r\n");
-	return !s[*len];
-}
-
-/* The name, trimmed as the parser reads it, comes back as a name line: 1,
- * with where it starts and its length; 0 not. */
-static int name_span(const char *name, const char **start, size_t *len)
-{
-	size_t nl;
-	uint32_t w, v;
-	int t;
-	if (!name || !one_line(name, &nl))
-		return 0;
-	while (nl > 0 && (name[nl - 1] == ' ' || name[nl - 1] == '\t'))
-		nl--;
-	if (user_line(name, name + nl, start, &w, &v, &t) != UL_NAME)
-		return 0;
-	*len = nl - (size_t)(*start - name);
-	return *len < sizeof(((cheat *)0)->name);
-}
-
-int cheats_name_ok(const char *name)
-{
-	const char *p;
-	size_t nl;
-	return name_span(name, &p, &nl);
-}
-
-int cheats_user_append(const char *text, const char *name, const char *code_line, char *out, unsigned size)
-{
-	size_t nl, cl, o = 0;
-	const char *p;
-	uint32_t w, v;
-	int t;
-	if (!text)
-		text = "";
-	if (size)
-		out[0] = 0;
-	/* the name must come back as a name line; the code line as one code */
-	if (!code_line || !name_span(name, &p, &nl) || !one_line(code_line, &cl))
-		return -2;
-	const char *ce = code_line + cl;
-	while (ce > code_line && (ce[-1] == ' ' || ce[-1] == '\t'))
-		ce--;
-	if (user_line(code_line, ce, &code_line, &w, &v, &t) != UL_CODE)
-		return -2;
-	size_t tl = strlen(text);
-	put(out, size, &o, text, tl);
-	if (tl && text[tl - 1] != '\n')
-		put(out, size, &o, "\n", 1);
-	put(out, size, &o, p, nl);
-	put(out, size, &o, "\n", 1);
-	put(out, size, &o, code_line, (size_t)(ce - code_line));
-	put(out, size, &o, "\n", 1);
-	return put_end(out, size, o);
-}
-
-void cheats_user_next_name(const cheat_list *l, char *out, unsigned size)
-{
-	char name[32];
-	for (int n = 1;; n++) {
-		snprintf(name, sizeof(name), "New code %d", n);
-		int used = 0;
-		for (int i = 0; i < l->n && !used; i++)
-			used = l->c[i].mine && !strcmp(l->c[i].name, name);
-		if (!used)
-			break;
-	}
-	if (size)
-		snprintf(out, size, "%s", name);
-}
-
-void cheats_code_line(char *out, unsigned size, uint32_t addr, uint32_t value, int wide, int button)
-{
-	unsigned first = (button ? 0x88u : 0x80u) | (wide ? 1u : 0u);
-	unsigned v = (unsigned)(value & (wide ? 0xFFFFu : 0xFFu));
-	if (size)
-		snprintf(out, size, "%02X%06X %04X", first, (unsigned)(addr & 0xFFFFFF), v);
 }
 
 void cheats_free(cheat_list *l)

@@ -81,23 +81,6 @@ void cheats_free(cheat_list *l);
  *   and blank lines between its lines too, is kept byte for byte (CRLF too).
  *   0 done; -2 no nth cheat (out ""). */
 int  cheats_user_delete(const char *text, int nth, char *out, unsigned size);
-/* - append: text, a "\n" when it has none at its end, then "name\n" (name
- *   trimmed of spaces and tabs at both ends, as the parser reads it) and
- *   "code_line\n" (trimmed the same). 0 done; -2 (out "") when the name would
- *   not read back as this cheat's name line (empty, holds "\r" or "\n", starts
- *   with "//" or "#", over 95 bytes, or read as a code or bad line), or
- *   code_line would not read back as one code. */
-int  cheats_user_append(const char *text, const char *name, const char *code_line, char *out, unsigned size);
-/* 1: cheats_user_append takes name (its rules above; spaces and tabs at the
- * ends ignored); 0: it would refuse it, or name is NULL. */
-int  cheats_name_ok(const char *name);
-/* "New code N": the lowest N from 1 that no cheat of the player's (mine=1)
- * is named, exactly. */
-void cheats_user_next_name(const cheat_list *l, char *out, unsigned size);
-/* "80XXXXXX 00YY", the parser's input format: the address's low 24 bits after
- * 80 (8-bit), 81 (wide), 88 (button) or 89 (wide button); the value as 4
- * uppercase hex digits (8-bit: its low byte). */
-void cheats_code_line(char *out, unsigned size, uint32_t addr, uint32_t value, int wide, int button);
 
 /* Running the codes. */
 typedef struct { int on; int var; } cheat_state;           /* s[i] for l->c[i]; var: index into its variants */

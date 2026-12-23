@@ -154,8 +154,7 @@ This Game's Settings.
   changes a retail game. None uses the ROM's own header alone, for a hack Auto gets wrong. Or pick the game
   here and the hack gets its fixes. The list holds the games most hacks are made from and the games whose
   fixes no other game has. A change in a running game restarts it.
-- **Cheats:** this game's GameShark codes, as in the pause menu (see [Cheats](#cheats)). From Our ROMs it has no
-  Find a new code..., which needs the game running.
+- **Cheats:** this game's GameShark codes, as in the pause menu (see [Cheats](#cheats)).
 - **Cover:** the fetched cover (fetched now for this game when the card has none), or a PNG image you choose from the SD card. A PNG named like the ROM file in
   `sd:/wiiu/our64/art/custom/` (`My Game.z64` or `My Game.zip` takes `My Game.png`) works too.
 - **Rename:** changes the ROM file's name. Its favorite star, options, cover, codes file and cheats' On/Off go
@@ -198,15 +197,6 @@ Cheats page warns, cheats can crash the game or corrupt its saves.
 - **GameShark button:** cheats with codes starting with 88 or 89 run only while you hold it; the list tags them
   "(GameShark button)". Set it in Settings > Controllers > Edit buttons, the GameShark button row. Hold it on any
   controller.
-- **Find a new code...:** finds where the game keeps a number, such as lives or coins, and makes a code that sets
-  it. It is the last row of the Cheats list in a paused game.
-  1. Size: Small numbers (0-255) or Large numbers (0-65535).
-  2. Start: I know the value (type the number the game shows), or Start: I don't know the value.
-  3. Choose Resume, play until the number changes, pause, and open Find a new code... again. Say what happened:
-     It is now... (type the new number), It went up, It went down, It changed or It stayed the same.
-  4. Repeat until Show matches lists the places (50 or fewer).
-  5. Choose one. Set it now changes it once, to test. Make a code: set its Value and Name, then Save code: the code
-     goes into your codes file and is switched On.
 
 ## Reporting a problem
 

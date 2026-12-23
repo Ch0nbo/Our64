@@ -32,7 +32,7 @@ enum {
 	UI_PAUSE,    /* the pause menu, save state screen or a confirm dialog, over the frozen game */
 	UI_ROMS,     /* Our ROMs */
 	UI_SETUP,    /* Our Settings, Our Controllers, Change order or Edit buttons */
-	UI_CHEATS,   /* Cheats, its variant picker, Find a code, Matches and Make a code */
+	UI_CHEATS,   /* Cheats, its panel's choices and its Delete confirm */
 };
 
 /* Our ROMs (library_wiiu.c fills it): the letter bar, and the category's
@@ -119,15 +119,10 @@ typedef struct {
 	int deleting_done, deleting_total; /* SETUP_DELETING: Auto-Resume turned off, game folders done of all */
 } setup_view;
 
-/* The cheats pages (cheats_wiiu.c fills it; ux/flows/cheats): the Cheats
- * page with its picker and Delete confirm, or Find a code with Matches and
- * Make a code (cheats_ui.h owns what each shows). */
-enum { CHEATS_PAGE_LIST, CHEATS_PAGE_FIND };
+/* The Cheats page (cheats_wiiu.c fills it; ux/flows/cheats; cheats_ui.h owns
+ * what it shows). */
 typedef struct {
-	int page;                /* CHEATS_PAGE_ */
 	cheats_ui cheats;
-	find_ui find;
-	int count_dim;           /* Find a code's count is drawn blinked this frame (find_ui_blink) */
 	char game[64];           /* the game's title */
 	int glyphs;              /* INPUT_ type pressed last, for the legend */
 } cheats_view;
