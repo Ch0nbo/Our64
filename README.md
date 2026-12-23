@@ -52,7 +52,8 @@ Used as they are:
 3. Copy your games into `sd:/wiiu/our64/roms`, the default ROM folder. To use another folder instead, on the
    SD card or on a FAT32 or exFAT USB drive, choose it in Settings > Games > ROM folder. A `.zip` holds one
    game: Our64 plays the first `.z64`, `.n64` or `.v64` inside it, unpacked as it loads. Zips with a password,
-   or packed some way other than Deflate or Store, show OUR-0107.
+   or packed some way other than Deflate or Store, show OUR-0107. A zip that replaces a ROM of the same name keeps
+   its settings and save states.
 4. Start Our64 from the Wii U Menu.
 
 ## Updating
@@ -175,11 +176,11 @@ Cheats page warns, cheats can crash the game or corrupt its saves.
   off in a running game, or in one that will resume, it gives back the game's own picture at once, or after Reset
   game for some games (the box says so).
 - **Your codes:** a text file in `sd:/wiiu/our64/cheats/`, the ROM file's name with `.txt` added
-  (`My Game.z64` takes `My Game.z64.txt`). With the last row selected, the box beside the list names it. Each
-  cheat is a name line, then its code lines: 8 hex digits (0-9, A-F), a space, 4 hex digits. Lines starting with
-  `//` or `#` are skipped. A cheat with a line Our64 can't read can't be turned on, and the Cheats page names that
-  line. Codes work only on the game version they were made for. Y (minus on a Wii Remote) deletes one of your
-  codes, after asking.
+  (`My Game.z64` takes `My Game.z64.txt`; a game in a zip takes the zip's name, `My Game.zip.txt`). With the last
+  row selected, the box beside the list names it. Each cheat is a name line, then its code lines: 8 hex digits
+  (0-9, A-F), a space, 4 hex digits. Lines starting with `//` or `#` are skipped. A cheat with a line Our64 can't
+  read can't be turned on, and the Cheats page names that line. Codes work only on the game version they were made
+  for. Y (minus on a Wii Remote) deletes one of your codes, after asking.
 
   An example codes file, `Legend of Zelda, The - Ocarina of Time (USA).z64.txt`:
 
